@@ -1,0 +1,93 @@
+name: Deploy to Oracle Cloud
+
+# Runs on the self-hosted runner that lives on the target VM (deployment/README.md): no SSH hop.
+# The job never starts the stack itself: the runner kills every process a job spawned once the
+# job ends, so a `systemctl --user` unit (topend.service) owns `docker compose up --build` and
+# the job only restarts it.
+#
+# Public repo + self-hosted runner: this workflow must never get a `pull_request` trigger.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy API (self-hosted runner)
+    # A manual run from another branch must not reach production.
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, oci]
+    environment:
+      name: Production
+      url: ${{ vars.SITE_HOST && format('https://{0}', vars.SITE_HOST) || '' }}
+    timeout-minutes: 25
+    env:
+      TOPEND_PORT: ${{ vars.TOPEND_PORT || '8091' }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Write .env.prod
+        env:
+          SPRING_AI_DEFAULT: ${{ vars.SPRING_AI_DEFAULT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          FDC_API_KEY: ${{ secrets.FDC_API_KEY }}
+        run: |
+          umask 077
+          cat > .env.prod <<EOF
+          TOPEND_PORT=$TOPEND_PORT
+          SPRING_AI_DEFAULT=$SPRING_AI_DEFAULT
+          ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY
+          OPENAI_API_KEY=$OPENAI_API_KEY
+          FDC_API_KEY=$FDC_API_KEY
+          EOF
+
+      # Build while the old container still serves: a broken build fails here and leaves
+      # production running. The unit's `up --build` then reuses the cached layers.
+      - name: Build image
+        timeout-minutes: 15
+        run: docker compose -f docker-compose.prod.yml --env-file .env.prod build
+
+      - name: Restart the stack
+        run: |
+          systemctl --user daemon-reload
+          systemctl --user restart topend.service
+          # `restart` on a Type=simple unit returns once the process is spawned: check it did
+          # not die at once (e.g. a compose config error). Readiness is the next step.
+          sleep 5
+          systemctl --user is-active topend.service
+          docker image prune -f
+
+      # podman-compose has no `up --wait`, so poll.
+      - name: Health check
+        timeout-minutes: 10
+        run: |
+          for i in $(seq 1 100); do
+            if curl -fs --max-time 5 "http://127.0.0.1:$TOPEND_PORT/actuator/health" | grep -q '"status":"UP"'; then
+              echo "/actuator/health reports UP (attempt $i)."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "/actuator/health did not report UP in time."
+          exit 1
+
+      # On failure dump logs only. Never stop the stack here: a teardown after a slow start
+      # leaves production down until the next push, whose restart replaces it anyway.
+      - name: Dump logs on failure
+        if: failure()
+        run: |
+          systemctl --user status topend.service --no-pager || true
+          journalctl --user -u topend.service --no-pager -n 200 || true
+          docker compose -f docker-compose.prod.yml --env-file .env.prod ps || true
