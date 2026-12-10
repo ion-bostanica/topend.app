@@ -9,3 +9,6 @@ GEMINI.md
 .agents/
 skills-lock.json
 graphify-out/
+
+# written on the VM by the deploy workflow
+.env.prod
