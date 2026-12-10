@@ -3,6 +3,8 @@
 Open source personal fitness app, built in public. Every feature ships alongside a short
 write-up of what was learned building it.
 
+Where the product is going and why: [STRATEGY.md](STRATEGY.md).
+
 The API is a Spring Boot (WebFlux) service that talks to **both Claude and OpenAI** through
 separate connectors, switchable by config.
 
@@ -30,7 +32,8 @@ topend.app/
 │   ├── dbml/                               # data model (DBML)
 │   ├── structurizr/                        # C4 model (Structurizr DSL)
 │   └── FUNCTIONAL_SPEC.md
-└── medium/                                 # article drafts and publishing assets
+├── medium/                                 # article drafts and publishing assets
+└── STRATEGY.md                             # product strategy
 ```
 
 Each published article is tagged, so a tag always points at the repo state described by
