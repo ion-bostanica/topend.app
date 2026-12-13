@@ -14,14 +14,10 @@ Plan: docs/plans/2026-12-13-002-feat-first-release-step1-foundation-plan.md (D1,
 | D7 | Coach by sport (later step) | D7-coach.prompt.md | https://claude.ai/artifact/Apixc5Z8FoqKHwtR32iRkp | 2026-12-13 | D7-coach/ |
 | D8 | Connections and Settings, shorter (later step) | D8-connections-settings.prompt.md | https://claude.ai/artifact/Apixc5Z8FoqKHwtR32iRkp | 2026-12-13 | D8-connections-settings/ |
 
-Each folder holds the approved page (version 1797189090-38c9). The 3D models it loads (`anatomy/*.b64.txt`, open-anatomy-3d 0.1.0, CC BY 4.0) stay in the artifact only; they are too large for the repo.
+Each folder holds the approved page (version 1797190790-3ed6, approved 2026-12-13: both palettes at WCAG 2.2 AA, tissue-coloured 3D body). The 3D models it loads (`anatomy/*.b64.txt`, open-anatomy-3d 0.1.0, CC BY 4.0) stay in the artifact only; they are too large for the repo.
 
 ## Deviations
 
 | D-ID | what the code does instead | authorised by | kit |
 |---|---|---|---|
 | D1, D2 | No in-app theme switch: the app follows the device's light or dark setting only (no settings screen in step 1) | owner, 2026-12-13 | after 2026-12-13-002-feat-first-release-step1-foundation-plan |
-
-## Kit changes owed
-
-- Both palettes to WCAG 2.2 AA, and more realistic 3D model colours that still meet AA for non-text contrast (owner, 2026-12-13). The D1 and D2 folders are re-copied from the fixed kit page before the step-1 wave starts.

@@ -92,7 +92,7 @@ R12 in step 1 adds the Google client's secret and the database credentials to th
 - The go-live pull request (`feat/go-live-oci`, PR 3) is not merged, and only the owner decides when it merges. U4 changes its files (`docker-compose.prod.yml`, `api/Dockerfile`, `.github/workflows/deploy.yml`, `deployment/README.md`), so the wave branch merges `origin/feat/go-live-oci` in before U4 runs, and the step-1 pull request merges only after PR 3 is merged (its item waits on it with `--after pr:3`).
 - Operator steps 1 to 4 are done before the step-1 pull request merges: merging deploys at once, and the service refuses to start without the owner setting. Steps 2 to 4 run while the item waits on PR 3.
 - The branch also stacks on PR 4 (`docs/strategy-and-persistence-adr`), which holds the requirements document and ADR 0007/0008; it targets `main` once PR 4 merges.
-- The kit fix the owner asked for on 2026-12-13 (both palettes to WCAG 2.2 AA, more realistic 3D model colours) lands in the D1 and D2 exports before the wave starts; U2 and U3 build from the fixed exports.
+- The D1 and D2 exports are the kit version the owner approved on 2026-12-13 (both palettes at WCAG 2.2 AA, tissue-coloured 3D body); U2 and U3 build from them.
 - Google's sign-in and its published keys are reachable from the Oracle machine.
 - The owner's Google account identifier is read once during Operator step 3 and stored as deployment configuration, not in the repository.
 
