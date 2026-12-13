@@ -77,9 +77,9 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 - F3. Garmin daily sync
   - **Trigger:** Once a day, and when the owner asks.
   - **Actors:** A3
-  - **Steps:** The app signs in to Garmin as the owner, fetches the days it does not have yet, and saves sleep and training records.
+  - **Steps:** The app signs in to Garmin as the owner, fetches the days it does not have yet and today and yesterday again, and saves sleep and training records.
   - **Outcome:** Sleep and training are on the same timeline as meals and intake.
-  - **Covered by:** R36 to R40
+  - **Covered by:** R36 to R40, R73
 - F4. Goals, habits and dependency tracking
   - **Trigger:** The owner sets or reviews a goal, a habit or a dependency track, or logs a value.
   - **Actors:** A1
@@ -103,16 +103,19 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
   - **Actors:** A1
   - **Steps:** The step's import reads the old files and saves them as records marked as imported.
   - **Outcome:** History starts before the app did.
-  - **Covered by:** R59 to R61
+  - **Covered by:** R29, R40, R59 to R61, R72, R74, R76
 
 ### Requirements
+
+Requirement numbers are stable. Requirements added by the review of 2026-12-13 carry R65 and up and sit in the section they belong to.
 
 **Access and sign-in**
 
 - R1. The app shall be one installable web app that works on a phone and on a laptop from one address.
 - R2. When a signed-out person opens the app, the app shall send them to Sport Hub's sign-in server and bring them back signed in.
-- R3. If the signed-in account is not the owner's, then the app shall refuse access and shall save nothing for that account.
-- R4. The service shall refuse every request that carries no valid sign-in.
+- R3. If the signed-in account is not the owner's, then the app shall refuse access, shall save nothing for that account, and shall offer to sign out and sign in with another account.
+- R65. The app shall recognise the owner by the fixed account identifier the sign-in server issues, not by email or name. The identifier is set in the deployment's configuration, outside the repository.
+- R4. The service shall refuse every request that does not carry a valid sign-in issued for TopEnd and belonging to the owner's account. The service makes this check itself, not only the app.
 - R5. If the sign-in server cannot be reached, then the app shall say that sign-in is unavailable.
 
 **Saved data**
@@ -120,17 +123,20 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 - R6. The app shall keep every confirmed record across restarts and deploys.
 - R7. The app shall save with every record its source (typed, AI proposal, Garmin or import), its time and who wrote it.
 - R8. The owner shall be able to export all of their data in an open format at any time, from the first saved record.
-- R9. The owner shall be able to erase their data, as a whole or one part at a time, from the first saved record.
+- R9. The owner shall be able to erase their data, as a whole or one part at a time, from the first saved record. Erasure shall cover the database, the logs and the backups, and the app shall state that copies already sent to the AI providers are outside its reach.
+- R66. Before erasing, the app shall name what will be erased, offer the export in R8, and ask the owner to confirm twice.
 - R10. The app shall show times in the owner's time zone and amounts in metric units.
 - R11. The repository, its test data and its articles shall hold no real personal or health data.
 - R12. The Garmin sign-in and the AI providers' keys shall be kept in a secret store, never in a repository file and never shown or logged.
+- R67. The database shall require a sign-in of its own and shall be reachable only by the TopEnd service. Its data and its backups shall be encrypted at rest.
+- R68. R6 to R9, R12 and R67 shall hold from the first step that saves or sends a record. Each step shall deliver saving, source marking, export and erasure for its own records.
 
 **AI rules**
 
 - R13. The app shall treat every AI output as a proposal and shall save it as the owner's record only after the owner confirms or edits it.
 - R14. When the owner confirms a meal proposal, the app shall keep the AI proposal beside the confirmed meal so the difference can be measured.
 - R15. Every AI feature shall work on Claude and on OpenAI, chosen by a setting.
-- R16. The app may send any of the owner's records, including medication and dependency records, to the AI providers to produce proposals and plans.
+- R16. The app may send any of the owner's records, including medication and dependency records, to the AI providers to produce proposals and plans, only under provider terms that exclude training on the data and with the shortest retention the provider offers.
 - R17. A meal-photo proposal shall take at most 5,000 ms and at most 15,000 tokens.
 - R18. Each AI plan shall name the records it was built from.
 - R19. The AI shall give no diagnosis, no dosing and no treatment advice.
@@ -140,6 +146,7 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 - R20. When step 1 is live, the owner shall be able to sign in at the production address on a phone and on a laptop, install the app and see its shell.
 - R21. The app's menu shall show only the parts that are built.
 - R22. The live service shall answer a health check, and every pull request shall run the project's checks before merge.
+- R69. Step 1 shall update `STRATEGY.md` to match decisions 1 and 13: an owner-only first release, one article per step, and the three measures as confirmed.
 
 **Step 2: meals and targets**
 
@@ -150,6 +157,8 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 - R27. The app shall show each day's confirmed totals against that day's targets.
 - R28. While a fasting window covers a day, the app shall not flag that day's empty log as a shortfall.
 - R29. Step 2 shall import the prototype's past meals.
+- R70. If a proposal fails, takes longer than 5,000 ms or finds no food, then the app shall say so, keep the photo, and let the owner try again or type the meal instead.
+- R71. A meal's time shall default to the photo's capture time, or to now for a typed meal, and the owner shall be able to change it before confirming.
 
 **Step 3: medication, supplements and care routines**
 
@@ -159,32 +168,37 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 - R33. When the owner opens the app, the app shall list everything due today from the plans and routines.
 - R34. The owner shall be able to mark each due item done or skipped, and the app shall save the time.
 - R35. The app shall send no reminders and no notifications.
+- R72. Step 3 shall import the prototype's medication plans, supplement plans, care routines and past intake records, where the prototype's files hold them.
 
 **Step 4: Garmin sleep and training**
 
 - R36. The app shall sign in to Garmin with the owner's account and sync sleep and training data once a day and on request.
 - R37. The app shall save sleep sessions with their stages and recovery measures, and training activities with their load and readiness measures.
-- R38. The app shall not fetch a day it has already saved, and a repeated sync shall neither duplicate nor change saved days.
+- R38. On every sync the app shall fetch today and yesterday again and replace what it saved for them. It shall not fetch an earlier day it has already saved, except to fill in what an imported day lacks. A repeated sync shall create no duplicates.
 - R39. If a sync fails or Garmin refuses the sign-in, then the app shall keep showing the last saved data and shall say when the last sync worked.
 - R40. Step 4 shall import the prototype's Garmin archive.
+- R73. The app shall show the saved sleep sessions and training activities by day, with the date of the last sync that worked.
 
 **Step 5: goals, habits and dependency tracking**
 
 - R41. The owner shall be able to define a goal with a measure, a target value, a deadline and a priority rank.
-- R42. The app shall show for each goal whether it is ahead, on track, at risk, off track or stalled, with the evidence.
+- R42. The app shall show for each goal whether it is ahead, on track, at risk, off track or stalled, with the evidence, or "not enough data yet" where the saved data cannot tell.
 - R43. The owner shall be able to log body weight, and a goal shall be able to use it as its measure.
 - R44. The owner shall be able to define a habit as a measurable condition over a period.
-- R45. Where a habit's condition can be checked from saved data, the app shall check it without the owner ticking it.
+- R45. Where a habit's condition can be checked from saved data, the app shall check it without the owner ticking it, and shall show "not enough data yet" where the saved data does not cover the period.
 - R46. The owner shall be able to keep a dependency track as abstinence (time elapsed and milestones) or as reduction (a target per period and the trend against it).
 - R47. The app shall present dependency tracking as measurement only and shall point to professional support, offering no treatment and no crisis help.
+- R74. Step 5 shall import the prototype's body-weight history, goals, habits and dependency tracks with their start dates, where the prototype's files hold them.
 
 **Step 6: training and day plans**
 
 - R48. When the owner asks, the AI shall write a training plan for the week and a day plan for today from the saved records.
 - R49. The app shall hold the owner's rules: their priority order and the hard rules no plan may break.
-- R50. If a plan breaks one of the owner's rules, then the app shall not show it and shall have it written again.
+- R50. If a plan breaks one of the owner's hard rules, then the app shall not show it and shall have it written again, at most three times. While a plan is rewritten the app shall say that the plan is being written. After the third failure the app shall show no plan and shall name the rule that kept failing.
 - R51. Each planned session shall say which goal it serves.
 - R52. The owner shall be able to confirm, edit or reject a plan, and only a confirmed plan shall be saved as the plan.
+- R75. A day plan shall schedule only the sessions it proposes and the items already in the owner's plans and routines. It shall add no substance and change no dose, and the check in R50 shall reject a plan whose medication or supplement items differ from the saved plans.
+- R76. Step 6 shall import the owner's priority order and hard rules from the prototype, where its files hold them.
 
 **Step 7: dashboards**
 
@@ -192,7 +206,7 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 - R54. Each area shall have its own view with its goals, trends and habits.
 - R55. The owner shall be able to overlay two or more measures on one time axis.
 - R56. The app shall show measured, confirmed and AI-estimated values so that they can be told apart.
-- R57. The app shall show the measured AI error: the difference between proposed and confirmed meals over time.
+- R57. The app shall show the measured AI error: the difference between proposed and confirmed meals over time, counting only meals captured in the app, not imported ones.
 - R58. Each goal shall have a roadmap view with its milestones and its projected landing date.
 
 **Import**
@@ -209,21 +223,24 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 
 ### Acceptance Examples
 
-- AE1. **Covers R3.** Given a person who created an account on the shared sign-in server, when they open TopEnd and sign in, then they see a refusal and no record exists for them.
+- AE1. **Covers R3, R4.** Given a person who created an account on the shared sign-in server, when they open TopEnd and sign in, then they see a refusal and no record exists for them, and a request sent straight to the service with that account's sign-in is refused too.
 - AE2. **Covers R14, R57.** Given a photo proposal of 620 kcal that the owner edits to 800 kcal and confirms, when the owner opens the AI error view, then that meal counts as 180 kcal under.
 - AE3. **Covers R15.** Given the setting is switched from Claude to OpenAI, when the owner submits a meal photo and asks for a day plan, then both work without any other change.
 - AE4. **Covers R28.** Given a weekly fasting day with no meals logged, when the day ends, then the day shows as a fast and not as a missed target.
 - AE5. **Covers R31, R33.** Given a course that halves its dose in its second week and ends after the third, when the owner opens the app in the second week, then the today list shows the halved dose, and in the fourth week it shows nothing for that course.
-- AE6. **Covers R38.** Given a sync that already saved the last seven days, when the sync runs again, then no day is fetched twice and no saved value changes.
+- AE6. **Covers R38.** Given a sync that already saved the last seven days, when the sync runs again, then only today and yesterday are fetched again, no day appears twice and no value older than yesterday changes.
 - AE7. **Covers R39.** Given Garmin refuses the sign-in, when the owner opens the sleep view, then yesterday's saved data is shown with the date of the last sync that worked.
 - AE8. **Covers R50.** Given a rule that forbids two hard days in a row, when the AI writes a week with hard sessions on two days in a row, then the owner never sees that plan and receives one that keeps the rule.
 - AE9. **Covers R60.** Given the meals import has run once, when it runs again on the same files, then the number of saved meals is unchanged.
+- AE10. **Covers R38.** Given a sync at noon and a workout that evening, when the next sync runs, then that day shows the workout.
+- AE11. **Covers R65.** Given an account that is not the owner's but carries the owner's email address, when it signs in, then it is refused.
+- AE12. **Covers R50.** Given every rewrite of a plan still breaks the same rule, when the third rewrite fails, then the owner sees no plan and the name of that rule.
 
 ### Success Criteria
 
 - All seven steps are deployed to production and each passes its checks.
 - From step 2 on, the owner can do that step's part of the routine in the app without the prototype.
-- Every confirmed meal has its AI proposal beside it, and the measured error is visible in step 7.
+- Every confirmed meal captured in the app has its AI proposal beside it, and the measured error is visible in step 7.
 - Every AI feature has run on both providers.
 - A meal-photo proposal stays within 5,000 ms and 15,000 tokens.
 - Seven articles are published, one per step.
@@ -253,9 +270,10 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 
 - Sport Hub's sign-in server is live on the same machine before TopEnd's step 1 goes live. Today it has no entry for TopEnd, anyone may create an account on it, and its emails, sign-up fields and terms are shared by every app on it; Sport Hub's plan records that a second app needs its own answer for those.
 - Signing in through Sport Hub's server makes TopEnd depend on it while running. `docs/adr/0008-standalone-connector-to-sport-hub.md` says nothing in TopEnd depends on the platform at run time and that a TopEnd user needs no platform account, so step 1 amends it. TopEnd keeps its own repository, codebase, database and deploy.
-- Decisions 4, 6 and 15 replace parts of `docs/FUNCTIONAL_SPEC.md` for this release: local-first storage and offline use (P1, P5, NFR-1, NFR-3), keeping dependency and clinical data from hosted models by default (FR-ADD-2, NFR-2), and the phone as a separate capture surface (NFR-10). Step 1 records the amendment in the spec.
+- Decisions 4, 6 and 15 replace parts of `docs/FUNCTIONAL_SPEC.md` for this release: local-first storage and offline use (P1, P5, the local-first clause of NFR-1, NFR-3), keeping dependency and clinical data from hosted models by default (FR-ADD-2, NFR-2), and the phone as a separate capture surface (NFR-10). NFR-1's encryption at rest stays in force (R67). Step 1 records the amendment in the spec.
 - Assumption: TopEnd runs on the same Oracle machine as Sport Hub's sign-in server. The go-live work is an open pull request and is not merged.
 - The owner supplies the prototype's files before step 2 is planned. Their formats are unknown until then.
+- Step 2's planning starts by measuring the present photo proposal on both providers against the limits in R17 (5,000 ms, 15,000 tokens), and cuts what the food database sends back if it is over.
 - Garmin's unofficial sign-in can stop working without notice; step 4 can then only show saved data.
 - `docs/adr/0007-mongodb-persistence.md` already decides the database and requires export and erasure from the first saved record.
 - TopEnd has no UI kit yet. One is designed and approved before the first screen is built.
@@ -271,9 +289,9 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 - [Affects R23 to R58][Product] Per-step detail is settled when that step is planned, with the prototype's files at hand: one-tap repeat of an earlier meal, logging sessions the watch does not record (taekwondo, mobility), urge and trigger logging, streak policies, which areas the main view shows.
 - [Affects R6, R7][Product] Whether a correction keeps the earlier version of a record (the spec's append-only principle) in this release.
 - [Affects R12, R36][Technical] Where the Garmin sign-in is stored and how it is renewed.
-- [Affects R29, R40][Needs research] The import formats, once the files arrive.
+- [Affects R29, R40, R72, R74, R76][Needs research] The import formats, and which of these records the prototype's files hold, once the files arrive.
 - [Affects R1][Technical] How the web app is built and served beside the service.
-- [Affects R3][Technical] How TopEnd admits only the owner's account on a sign-in server where anyone can sign up.
+- [Affects R3, R4, R65][Technical] How the service checks the owner's account identifier and TopEnd's own entry on a sign-in server where anyone can sign up.
 - [Affects R15, R17][Technical] How both providers are exercised in the checks without spending on every run.
 - [Affects all steps][Process] One plan per step, or steps grouped.
 
