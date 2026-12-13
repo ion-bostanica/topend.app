@@ -1,0 +1,1799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TopEnd — app prototype</title>
+<script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<meta name="claude:search" content="A clickable phone prototype of TopEnd, a personal fitness app for nutrition, sleep, training, goals, habits and an AI coach. You tap through onboarding, log a meal from a mock photo, correct the AI proposal, see what the AI call cost in tokens and time, and manage connections, consent, export and erase. Every quantity is a level rising toward its top end and the big figure is the headroom left above it. It also holds the first release's step 1 screens: Google sign-in for the owner only, with its refused and unavailable states, and the app shell with the day ring, offline and install notices and captures not sent yet, at phone and laptop widths. A body exploration lights each part of a 3D figure by whether its routine was kept. Dark and light themes, example data only.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&display=swap">
+<style>
+:root, [data-theme="dark"] { --ground: #000000; --well: #17122b; --ink: #ffffff; --ink-soft: #c9c3dc; --glow-1: #4a1fe0; --glow-2: #a81fc2; --glow-3: #d81f84; --over: #ff9a1f; --over-ink: #000000; --glass: rgba(0, 0, 0, 0.26); --glass-float: rgba(0, 0, 0, 0.6); --sheet: rgba(12, 8, 24, 0.66); --sheet-solid: #0c0818; --rim: rgba(255, 255, 255, 0.22); --scrim: rgba(0, 0, 0, 0.6); --glow-field: 0 -18px 70px rgba(216, 31, 132, 0.62); --glow-line: 0 1px 14px rgba(216, 31, 132, 0.8); --glow-over: 0 -26px 60px rgba(255, 154, 31, 0.5); color-scheme: dark; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --ground: #f6f3ff; --well: #e9e3fa; --ink: #000000; --ink-soft: #4b445f; --glow-1: #a08bff; --glow-2: #e58ee6; --glow-3: #ff9cc0; --over: #ff8a1f; --over-ink: #000000; --glass: rgba(255, 255, 255, 0.5); --glass-float: rgba(255, 255, 255, 0.5); --sheet: rgba(255, 255, 255, 0.78); --sheet-solid: #ffffff; --rim: rgba(255, 255, 255, 0.9); --scrim: rgba(0, 0, 0, 0.6); --glow-field: 0 -18px 70px rgba(255, 156, 192, 0.62); --glow-line: 0 1px 14px rgba(255, 156, 192, 0.8); --glow-over: 0 -26px 60px rgba(255, 138, 31, 0.6); color-scheme: light; } }
+[data-theme="light"] { --ground: #f6f3ff; --well: #e9e3fa; --ink: #000000; --ink-soft: #4b445f; --glow-1: #a08bff; --glow-2: #e58ee6; --glow-3: #ff9cc0; --over: #ff8a1f; --over-ink: #000000; --glass: rgba(255, 255, 255, 0.5); --glass-float: rgba(255, 255, 255, 0.5); --sheet: rgba(255, 255, 255, 0.78); --sheet-solid: #ffffff; --rim: rgba(255, 255, 255, 0.9); --scrim: rgba(0, 0, 0, 0.6); --glow-field: 0 -18px 70px rgba(255, 156, 192, 0.62); --glow-line: 0 1px 14px rgba(255, 156, 192, 0.8); --glow-over: 0 -26px 60px rgba(255, 138, 31, 0.6); color-scheme: light; }
+:root { --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px; --gutter: 20px; --inset: 10px; --radius-pill: 999px; --radius-glass: 26px; --radius-field: 16px; --radius-sheet: 32px; --frost: blur(18px) saturate(1.5); --frost-sheet: blur(26px); --dur-ack: 80ms; --dur-rise: 900ms; --dur-over: 500ms; --dur-breathe: 1600ms; --ease-settle: cubic-bezier(0.3, 1.4, 0.5, 1); --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1); --font-sans: "Geist", system-ui, "Helvetica Neue", Arial, sans-serif; }
+.figure { font-family: var(--font-sans); font-size: 140px; line-height: 112px; font-weight: 300; letter-spacing: -0.07em; }
+.figure-md { font-family: var(--font-sans); font-size: 56px; line-height: 45px; font-weight: 600; letter-spacing: -0.07em; }
+.display { font-family: var(--font-sans); font-size: 40px; line-height: 42px; font-weight: 300; letter-spacing: -0.04em; }
+.title { font-family: var(--font-sans); font-size: 24px; line-height: 28px; font-weight: 700; letter-spacing: -0.02em; }
+.heading { font-family: var(--font-sans); font-size: 19px; line-height: 24px; font-weight: 600; letter-spacing: -0.01em; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 23px; font-weight: 500; }
+.body-strong { font-family: var(--font-sans); font-size: 17px; line-height: 22px; font-weight: 600; }
+.small { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 13px; line-height: 16px; font-weight: 600; }
+
+/* TopEnd kit: Headroom, drawn as Glow. Every quantity is a level rising toward its top end, and the level is light:
+   a violet-to-magenta field that glows up from the floor and is held in frosted glass. What you read is the room left above it.
+   Text rules, checked by the build: ink on ground, well, the field, glass over the field and floating glass;
+   ink-soft on ground, well and sheets only; over-ink on amber only. */
+@property --lv { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --pv { syntax: "<number>"; inherits: true; initial-value: 0; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); font-size: 16px; line-height: 23px; font-weight: 500; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.te-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.te-soft { color: var(--ink-soft); }
+.te-small { font-size: 14px; line-height: 20px; }
+.te-label { font-size: 13px; line-height: 16px; font-weight: 600; }
+.te-stage { display: grid; gap: var(--space-4); align-content: start; padding: var(--space-5) var(--gutter); background: var(--ground); color: var(--ink); }
+.te-stage--bleed { padding: 0; gap: var(--space-2); }
+.te-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.te-row--between { justify-content: space-between; }
+.te-stack { display: grid; gap: var(--space-3); }
+.te-pad { padding-inline: var(--gutter); }
+
+/* ---- glass: a tint, a blur of what is behind it, a 1px rim ---- */
+.te-layer, .te-tube__glass, .te-nav, .te-toast { -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); box-shadow: inset 0 0 0 1px var(--rim); }
+.te-layer, .te-tube__glass { background: var(--glass); }
+
+/* ---- the level: light rising from the floor toward the top-end line ---- */
+.te-level { --cap: 52px; --gut: var(--gutter); --at: min(var(--lv) + var(--pv), 1); position: relative; height: var(--h, 480px); overflow: hidden; background: var(--ground); color: var(--ink);
+  transition: --lv var(--dur-rise) var(--ease-settle), --pv var(--dur-rise) var(--ease-settle); }
+.te-level--over { --cap: 150px; }
+.te-rise { animation: te-rise var(--dur-rise) var(--ease-settle) backwards; }
+@keyframes te-rise { from { --lv: var(--from, 0); --pv: var(--pfrom, 0); } }
+.te-top { position: absolute; z-index: 2; left: 0; right: 0; top: calc(var(--cap) - 30px); height: 30px; display: flex; justify-content: space-between; align-items: center; gap: var(--space-2);
+  padding: 0 var(--gut); font-size: 13px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.te-top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--ink); box-shadow: var(--glow-line); } /* the line glows, the row does not */
+.te-light { position: absolute; inset: auto 0 0; height: calc(min(var(--lv), 1) * (100% - var(--cap))); display: flex; flex-direction: column-reverse; gap: var(--space-2); padding: 12px var(--inset) calc(12px + var(--foot, 0px)); overflow: hidden;
+  background: linear-gradient(to top, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); box-shadow: var(--glow-field); }
+.te-layer { container-type: size; flex: var(--w, 1) 1 0; min-height: 0; display: flex; border-radius: var(--radius-glass); }
+.te-layer > div { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: 0 18px; }
+.te-layer span { min-width: 0; }
+.te-layer b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; }
+.te-layer b, .te-layer small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.te-layer small { display: block; font-size: 13px; line-height: 16px; font-weight: 500; }
+.te-layer i { font-style: normal; font-size: 26px; line-height: 28px; font-weight: 300; letter-spacing: -0.03em; white-space: nowrap; }
+@container (max-height: 43px) { .te-layer small { display: none; } }
+@container (max-height: 27px) { .te-layer b, .te-layer i { font-size: 13px; line-height: 16px; letter-spacing: 0; } .te-layer i { font-weight: 500; } }
+@container (max-height: 15px) { .te-layer > div { display: none; } }
+.te-hero { position: absolute; z-index: 1; left: var(--gut); right: var(--gut); bottom: calc(var(--at) * (100% - var(--cap)) + 6px); }
+.te-hero span { display: block; margin: 10px 0 14px; font-weight: 600; }
+.te-hero { pointer-events: none; }
+.te-level--high .te-hero { bottom: auto; top: calc(var(--cap) + (1 - var(--hl, var(--at))) * (100% - var(--cap))); padding: 16px 0 0; }
+.te-level--high .te-light { padding-top: calc(12px + var(--hero-h, 150px)); }
+.te-light:empty { padding-block: 0; } /* a level with nothing in it shows no light, only the glow at the floor */
+.te-fig { display: block; font-size: var(--fs, 140px); line-height: 0.8; letter-spacing: -0.07em; margin-left: -0.055em; white-space: nowrap;
+  font-weight: calc(200 + var(--at, min(var(--lv), 1)) * 500); }
+.te-fig--md { --fs: 92px; }
+.te-fig--sm { --fs: 56px; }
+/* a proposed level: light that is not counted yet, breathing above the counted field */
+.te-mist { position: absolute; left: 0; right: 0; bottom: calc(min(var(--lv), 1) * (100% - var(--cap))); height: calc(min(var(--pv), 1 - min(var(--lv), 1)) * (100% - var(--cap))); overflow: hidden; }
+.te-mist::before { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, var(--glow-3), var(--glow-2)); opacity: 0.42; animation: te-breathe var(--dur-breathe) ease-in-out infinite alternate; }
+@keyframes te-breathe { to { opacity: 0.55; } }
+a.te-mist { color: var(--ink); }
+a.te-mist:focus-visible { outline-offset: -5px; }
+.te-mist em { position: absolute; right: var(--gut); top: 12px; font-style: normal; font-size: 13px; line-height: 16px; font-weight: 600; }
+.te-level--thru .te-mist em { display: none; }
+/* past the top end the light is amber */
+.te-past { position: absolute; left: 0; right: 0; top: 0; height: var(--cap); background: var(--over); color: var(--over-ink); padding: 16px var(--gut) 0; }
+.te-level--over .te-top { color: var(--over-ink); }
+.te-rise .te-past { animation: te-past var(--dur-over) var(--ease-out) calc(var(--dur-rise) * 0.6) backwards; }
+@keyframes te-past { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+.te-past .te-fig { font-size: var(--sfs, 64px); font-weight: 700; }
+.te-past span { display: block; margin-top: 8px; font-size: 14px; line-height: 18px; font-weight: 600; }
+
+/* ---- tubes: two levels side by side, each a glass vessel with its reading under it ---- */
+.te-tubes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); padding-top: var(--space-5); }
+.te-tube { --at: min(var(--lv), 1); display: grid; gap: var(--space-4); align-content: start; transition: --lv var(--dur-rise) var(--ease-settle); }
+.te-tube__glass { position: relative; height: 300px; border-radius: var(--radius-pill); overflow: hidden; }
+.te-tube__glass i { position: absolute; inset: auto 0 0; height: calc(var(--at) * 100%); background: linear-gradient(to top, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); }
+.te-tube--over .te-tube__glass { box-shadow: inset 0 0 0 1px var(--rim), var(--glow-over); }
+.te-tube--over .te-tube__glass i { background: linear-gradient(to top, var(--glow-1), var(--glow-3) 60%, var(--over)); }
+.te-tube figcaption span { display: block; margin-top: 8px; font-size: 13px; line-height: 16px; font-weight: 600; }
+
+/* ---- a band: one level lying down, the top end at its right edge ---- */
+.te-bands { display: grid; gap: var(--space-2); }
+.te-band { position: relative; display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: 76px; margin-inline: var(--inset); padding: 12px 18px; border-radius: var(--radius-glass); overflow: hidden;
+  color: var(--ink); text-decoration: none; background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); transition: --lv var(--dur-rise) var(--ease-settle); }
+.te-band::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(min(var(--lv), 1) * 100%); background: linear-gradient(to right, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); }
+.te-band > * { position: relative; }
+.te-band--over::before { width: calc(100% / var(--lv)); }
+.te-band--over::after { content: ""; position: absolute; inset: 0 0 0 calc(100% / var(--lv)); background: var(--over); border-left: 1px solid var(--ink); }
+.te-band--over { padding-right: calc(18px + 100% - 100% / var(--lv)); } /* text stays inside the top end; the amber is past it */
+.te-band > :first-child { min-width: 0; }
+.te-band b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; }
+.te-band small { display: block; font-size: 13px; line-height: 17px; font-weight: 500; }
+.te-band > :last-child { text-align: right; flex: none; }
+.te-band i { font-style: normal; display: block; font-size: 26px; line-height: 28px; font-weight: 300; letter-spacing: -0.03em; }
+a.te-band:focus-visible, .te-day:focus-visible { outline-offset: -3px; }
+
+/* ---- a week: seven tubes under one top-end line ---- */
+.te-week { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 220px; }
+.te-week::after { content: ""; position: absolute; left: 0; right: 0; bottom: 80%; height: 1px; background: var(--ink); box-shadow: var(--glow-line); pointer-events: none; }
+.te-day { border: 0; padding: 0 0 12px; display: flex; align-items: flex-end; justify-content: center; border-radius: var(--radius-pill); font-size: 13px; line-height: 16px; font-weight: 600; color: var(--ink); cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--rim); transition: --lv var(--dur-rise) var(--ease-settle);
+  background: linear-gradient(to top, var(--glow-1), var(--glow-3) calc(min(var(--lv), 1) * 80%), var(--over) 0 calc(min(var(--lv), 1.25) * 80%), var(--well) 0); }
+.te-day span { padding: 3px 7px; border-radius: var(--radius-pill); }
+.te-day[aria-pressed="true"] span { background: var(--ink); color: var(--ground); }
+
+/* ---- pressing things ---- */
+.te-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border: 0; border-radius: var(--radius-pill); background: var(--well); color: var(--ink);
+  font-size: 15px; line-height: 20px; font-weight: 600; text-decoration: none; cursor: pointer; transition: transform var(--dur-ack); }
+.te-btn:active { transform: scale(0.96); }
+.te-btn--primary { background: var(--ink); color: var(--ground); font-weight: 700; }
+.te-btn--danger { background: var(--over); color: var(--over-ink); }
+.te-btn--small { min-height: 44px; padding: 0 18px; font-size: 14px; }
+.te-btn--block { display: flex; width: 100%; }
+.te-btn:disabled { color: var(--ink-soft); background: var(--well); cursor: default; }
+.te-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0; border: 0; background: none; color: inherit; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px; cursor: pointer; }
+.te-tag { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: var(--radius-pill); background: var(--well); font-size: 13px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.te-tag--on { background: var(--ink); color: var(--ground); }
+.te-tag--over { background: var(--over); color: var(--over-ink); }
+.te-nav { display: flex; padding: 4px; border-radius: var(--radius-glass); background: var(--glass-float); color: var(--ink); }
+.te-nav a { flex: auto; display: grid; place-items: center; min-height: 44px; padding: 0 8px; border-radius: var(--radius-pill); color: inherit; font-size: 13px; line-height: 16px; font-weight: 600; text-decoration: none; }
+.te-nav a[aria-current] { background: var(--ink); color: var(--ground); }
+.te-nav a:focus-visible { outline-offset: -5px; }
+.te-nav a[aria-current]:focus-visible { outline-color: var(--ground); }
+
+/* ---- fields ---- */
+.te-field { display: grid; gap: var(--space-2); }
+.te-field > label, .te-legend { font-size: 13px; line-height: 16px; font-weight: 600; }
+.te-hint { font-size: 13px; line-height: 18px; color: var(--ink-soft); }
+.te-input { width: 100%; height: 52px; padding: 0 16px; border: 0; border-radius: var(--radius-field); background: var(--field, var(--well)); color: var(--ink); font-size: 17px; font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--ink-soft); }
+.te-input.is-ai { background: linear-gradient(to top, color-mix(in srgb, var(--glow-3) 42%, var(--ground)), color-mix(in srgb, var(--glow-2) 42%, var(--ground))); }
+.te-input--num { width: 104px; text-align: right; }
+.te-unit { font-size: 14px; font-weight: 600; }
+.te-seg { display: flex; padding: 4px; border-radius: var(--radius-pill); background: var(--field, var(--well)); }
+.te-seg label { flex: 1; position: relative; }
+.te-seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.te-seg span { display: grid; place-items: center; min-height: 44px; padding: 0 10px; border-radius: var(--radius-pill); font-size: 14px; font-weight: 600; text-align: center; }
+.te-seg input:checked + span { background: var(--ink); color: var(--ground); }
+.te-seg input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 3px; }
+.te-switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 60px; height: 36px; margin: 4px 0; border-radius: var(--radius-pill); background: var(--field, var(--well)); box-shadow: inset 0 0 0 1px var(--rim); cursor: pointer; }
+.te-switch::before { content: ""; position: absolute; top: 5px; left: 5px; width: 26px; height: 26px; border-radius: 50%; background: var(--ink-soft); transition: transform var(--dur-ack); }
+.te-switch::after { content: ""; position: absolute; inset: -4px 0; }
+.te-switch:checked { background: linear-gradient(to right, var(--glow-1), var(--glow-3)); }
+.te-switch:checked::before { background: var(--ink); transform: translateX(24px); }
+input[type="range"] { width: 100%; height: 44px; accent-color: var(--ink); }
+
+/* ---- rows on ground: no rules, no boxes ---- */
+.te-meal, .te-session, .te-habit, .te-conn, .te-consent, .te-item { display: grid; gap: var(--space-1); padding: var(--space-3) 0; }
+.te-meal__top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.te-meal__top h3, .te-habit strong, .te-session strong, .te-item strong { font-size: 17px; line-height: 22px; font-weight: 600; }
+.te-num { font-size: 26px; line-height: 28px; font-weight: 300; letter-spacing: -0.03em; white-space: nowrap; }
+.te-num small { font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.te-session { grid-template-columns: 44px 1fr; column-gap: var(--space-3); }
+.te-session__date { grid-row: span 2; font-size: 26px; line-height: 28px; font-weight: 300; letter-spacing: -0.03em; }
+.te-session__date small { display: block; font-size: 13px; line-height: 16px; font-weight: 600; letter-spacing: 0; }
+.te-session__nums { display: flex; gap: var(--space-5); font-size: 14px; line-height: 20px; }
+.te-session__nums dt { color: var(--ink-soft); }
+.te-session__nums dd { font-weight: 600; }
+.te-habit__top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.te-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: var(--space-2); }
+.te-days li { display: grid; place-items: center; height: 32px; border-radius: var(--radius-pill); background: var(--well); font-size: 13px; font-weight: 600; }
+.te-days .is-met { background: linear-gradient(to top, var(--glow-1), var(--glow-3)); }
+.te-days .is-today { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.te-days .is-future { color: var(--ink-soft); }
+.te-consent { grid-template-columns: 1fr auto; column-gap: var(--space-4); align-items: start; }
+.te-consent label { font-size: 17px; line-height: 22px; font-weight: 600; }
+.te-conn__head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.te-conn__head h2 { font-size: 22px; line-height: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.te-scopes { display: grid; gap: var(--space-2); margin: var(--space-2) 0; }
+.te-scopes li { display: grid; grid-template-columns: 96px 1fr; gap: var(--space-2); align-items: start; font-size: 15px; line-height: 21px; }
+.te-scopes .te-tag { justify-self: start; }
+.te-lines { display: grid; gap: var(--space-1); }
+.te-lines > div { display: flex; justify-content: space-between; gap: var(--space-4); font-size: 15px; line-height: 22px; }
+.te-lines dt { color: var(--ink-soft); }
+.te-lines dd { font-weight: 600; text-align: right; }
+.te-lines .is-sum dt { color: var(--ink); font-weight: 600; }
+.te-lines .is-sum dd { font-size: 26px; line-height: 28px; font-weight: 300; letter-spacing: -0.03em; }
+
+/* ---- the AI proposal: rows you correct, in a sheet docked on a level that is not counted yet ---- */
+.te-item { grid-template-columns: 1fr auto; column-gap: var(--space-3); align-items: center; }
+.te-item__qty { display: flex; align-items: center; gap: var(--space-2); }
+.te-item__foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); font-size: 13px; line-height: 18px; }
+.te-totals { display: grid; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-field); background: var(--well); }
+
+/* ---- coach, toast, sheet, empty ---- */
+.te-coach { display: grid; gap: var(--space-2); justify-self: start; max-width: 100%; padding: var(--space-4); border-radius: var(--radius-field) var(--radius-field) var(--radius-field) 4px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); }
+.te-coach .te-btn:not(.te-btn--primary) { background: var(--ground); }
+.te-coach--you { justify-self: end; max-width: 85%; border-radius: var(--radius-field) var(--radius-field) 4px var(--radius-field); background: var(--ink); color: var(--ground); box-shadow: none; }
+.te-coach--dismissed > p { color: var(--ink-soft); text-decoration: line-through; }
+.te-why summary { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px; cursor: pointer; list-style: none; }
+.te-why summary::-webkit-details-marker { display: none; }
+.te-why ul { display: grid; gap: var(--space-3); padding-bottom: var(--space-2); }
+.te-why li { display: grid; gap: 2px; font-size: 15px; line-height: 21px; }
+/* a running job is a level too: the toast lights up from the left as the work goes */
+.te-toast { --lv: 0; display: grid; gap: var(--space-1); padding: 14px 18px; border-radius: var(--radius-glass); color: var(--ink); transition: --lv 120ms linear;
+  background: linear-gradient(to right, var(--glow-1), var(--glow-2) 72%, var(--glow-3)) 0 0 / calc(var(--lv) * 100%) 100% no-repeat, var(--glass-float); }
+.te-toast--done { --lv: 1; }
+.te-toast__top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.te-toast strong { font-size: 16px; font-weight: 600; }
+.te-toast .te-link { font-size: 14px; }
+.te-sheet { display: grid; gap: var(--space-3); padding: var(--gutter); border-radius: var(--radius-sheet); background: var(--sheet); color: var(--ink);
+  -webkit-backdrop-filter: var(--frost-sheet); backdrop-filter: var(--frost-sheet); box-shadow: inset 0 0 0 1px var(--rim); }
+.te-sheet--dock { position: relative; z-index: 3; margin: -56px var(--inset) 0; }
+.te-empty { position: relative; display: grid; gap: var(--space-3); justify-items: start; padding: var(--space-5) var(--gutter) var(--space-6); border-top: 1px solid var(--ink); }
+.te-empty .te-fig { --lv: 0; margin-bottom: var(--space-2); }
+.te-empty h3 { font-size: 19px; line-height: 24px; font-weight: 600; }
+
+/* Where the browser cannot blur what is behind glass, floating glass is solid. Glass in a level keeps its tint: only the field is behind it. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .te-nav, .te-toast, .te-sheet { background-color: var(--sheet-solid); }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Prototype shell: phone frame, guide rail, screens. Components come from the kit above. */
+html, body { height: 100%; }
+body { background: var(--well); overflow: hidden; }
+.shell { height: 100%; display: flex; justify-content: center; align-items: center; gap: var(--space-7); padding: var(--space-4); }
+.rail { --field: var(--ground); width: 264px; max-height: 100%; overflow: auto; display: grid; gap: var(--space-4); align-content: start; padding: var(--space-1); }
+.rail__mark { width: 190px; }
+.rail nav a { display: block; padding: 5px 0; color: var(--ink-soft); text-decoration: none; font-size: 15px; line-height: 20px; font-weight: 500; }
+.rail nav a[aria-current] { color: var(--ink); font-weight: 700; }
+
+.phone { position: relative; flex: none; width: 390px; height: min(844px, 100%); background: var(--ground); border-radius: 44px; overflow: hidden; isolation: isolate; box-shadow: 0 0 0 10px var(--ground), 0 0 0 11px var(--rim); }
+.screen { height: 100%; overflow-y: auto; display: grid; gap: var(--space-5); align-content: start; padding: 0 0 116px; outline: none; }
+.screen > * { min-width: 0; }
+.top { display: grid; gap: var(--space-1); padding: var(--space-5) var(--gutter) 0; }
+.top .te-link { justify-self: start; }
+.top__row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: 44px; }
+.top + .te-level { margin-top: calc(var(--space-2) - var(--space-5)); }
+.blk { display: grid; gap: var(--space-3); padding-inline: var(--gutter); }
+.blk--rows { gap: 0; }
+.blk > .te-bands { margin-inline: calc(-1 * var(--gutter)); }
+.blk > .te-week { margin-inline: calc(var(--inset) - var(--gutter)); }
+.tabs { position: absolute; z-index: 4; left: 14px; right: 14px; bottom: 16px; }
+.tabs[hidden] { display: none; }
+.toasts { position: absolute; z-index: 5; top: var(--space-3); left: var(--inset); right: var(--inset); display: grid; gap: var(--space-2); }
+.sheet-wrap { position: absolute; inset: 0; z-index: 10; background: var(--scrim); }
+.sheet { position: absolute; left: var(--inset); right: var(--inset); bottom: var(--inset); max-height: calc(92% - var(--inset)); overflow-y: auto; animation: sheet-in 320ms var(--ease-out); }
+@keyframes sheet-in { from { transform: translateY(40%); opacity: 0; } }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.chips .te-btn { height: auto; padding: 10px 16px; text-align: left; }
+.coach-form { display: flex; gap: var(--space-2); }
+.coach-form .te-input { flex: 1; min-width: 0; }
+.check { display: flex; align-items: center; gap: var(--space-3); min-height: 48px; }
+
+/* Mock camera: a flat plate, drawn with circles. */
+.viewfinder { position: relative; display: grid; place-items: center; height: 300px; margin-inline: var(--inset); border-radius: var(--radius-glass); background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); }
+.viewfinder .te-tag { position: absolute; top: var(--space-3); left: var(--space-3); background: var(--ground); }
+.plate { position: relative; width: 210px; height: 210px; border-radius: 50%; background: var(--ground); }
+.plate i { position: absolute; border-radius: 50%; }
+.plate .f1 { left: 30px; top: 40px; width: 96px; height: 80px; background: linear-gradient(to top, var(--glow-1), var(--glow-3)); }
+.plate .f2 { right: 28px; top: 62px; width: 70px; height: 70px; background: var(--glow-2); }
+.plate .f3 { left: 62px; bottom: 26px; width: 86px; height: 56px; background: var(--ink-soft); }
+
+/* Onboarding: the screen itself is the level. Its light rises from the floor one step at a time, and only ink is used over it. */
+.ob { --ink-soft: var(--ink); margin-bottom: -116px; display: grid; gap: var(--space-5); align-content: start; padding: var(--space-6) var(--gutter) var(--space-6); transition: --lv var(--dur-rise) var(--ease-settle); }
+.ob::before { content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: calc(var(--lv) * 100%); background: linear-gradient(to top, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); box-shadow: var(--glow-field); }
+.ob-mark { width: 250px; }
+.ob-step { font-size: 13px; line-height: 16px; font-weight: 600; }
+
+.history { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
+.history th { text-align: left; font-size: 13px; font-weight: 600; color: var(--ink-soft); padding: 0 var(--space-2) var(--space-2) 0; }
+.history td { vertical-align: top; padding: var(--space-2) var(--space-2) var(--space-2) 0; }
+.history td:last-child { font-weight: 600; }
+
+@media (max-width: 760px) {
+  .rail { display: none; }
+  .shell { padding: 0; }
+  .phone { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
+}
+
+/* ===== First release, step 1: sign-in (D1) and app shell (D2), plus the body status exploration (D3). Same kit, same rules. ===== */
+.phone { container: app / inline-size; }
+.phone.is-wide { width: 1440px; height: 900px; border-radius: 16px; zoom: var(--k, 1); }
+.screen.is-s1 { display: block; padding: 0; overflow: hidden; }
+.s1 { height: 100%; }
+.s1-strip { display: none; }
+@media (max-width: 760px) { .s1-strip { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--gutter); background: var(--well); } .s1-strip .te-input { --field: var(--ground); height: 44px; font-size: 15px; } }
+.s1-g { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 12px; border-radius: 50%; background: #fff; } /* the Google mark keeps its own white disc in both themes */
+.s1-g svg { width: 16px; height: 16px; }
+
+/* the day ring: 06:00 on the left, noon on top, the light where the clock is now */
+.s1-ring { display: block; width: 100%; max-width: var(--ring, 300px); margin-inline: auto; overflow: visible; }
+.s1-ring__night { fill: none; stroke: var(--well); stroke-width: 10; stroke-linecap: round; }
+.s1-ring__day { fill: none; stroke-width: 10; stroke-linecap: round; stroke-dasharray: 1; }
+.s1-ring__day.is-draw { animation: s1-draw 1600ms var(--ease-out) backwards; } /* drawn once, when the screen opens */
+@keyframes s1-draw { from { stroke-dashoffset: 1; } }
+.s1-ring__horizon { stroke: var(--ink); stroke-width: 1; filter: drop-shadow(0 1px 6px var(--glow-3)); }
+.s1-ring__tick { fill: var(--ink-soft); font: 600 13px var(--font-sans); }
+.s1-ring__sun { fill: var(--ink); filter: drop-shadow(0 0 14px var(--glow-3)); }
+.s1-ring__sun.is-night { fill: var(--ground); stroke: var(--ink); stroke-width: 2; filter: none; }
+.s1-ring__now { fill: var(--ink); font: 600 15px var(--font-sans); }
+
+/* D1: the sign-in screen is a level. Signing in fills it with light. */
+.s1-in { --ink-soft: var(--ink); position: relative; isolation: isolate; overflow-y: auto; display: grid; grid-template-areas: "strip" "art" "body"; grid-template-rows: auto auto 1fr; transition: --lv var(--dur-rise) var(--ease-settle); }
+.s1-in::before { content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: calc(min(var(--lv), 1) * 100%); background: linear-gradient(to top, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); box-shadow: var(--glow-field); }
+.s1-in > .s1-strip { grid-area: strip; }
+.s1-in__art { grid-area: art; padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--space-7) 0; }
+.s1-in__body { grid-area: body; display: grid; gap: var(--space-4); align-content: end; padding: var(--space-5) var(--gutter) calc(var(--space-6) + env(safe-area-inset-bottom)); }
+.s1-tag { justify-self: start; }
+.s1-mini { width: 120px; }
+.s1-in__body .te-row { margin-top: var(--space-2); }
+.s1-mark { width: 200px; }
+.s1-mail { overflow-wrap: anywhere; font-weight: 700; }
+@container app (min-width: 900px) {
+  .s1-in { grid-template-columns: 1.15fr 1fr; grid-template-areas: "strip strip" "art body"; grid-template-rows: auto 1fr; }
+  .s1-in__art { align-self: center; --ring: 560px; padding: var(--space-7); }
+  .s1-in__body { align-content: center; max-width: 560px; padding: var(--space-7); }
+  .s1-in__body .te-btn--block { width: auto; display: inline-flex; justify-self: start; }
+  .s1-in__body .display { font-size: 56px; line-height: 58px; }
+  .s1-mark { width: 300px; }
+}
+
+/* D2: the app shell */
+.s1-app { display: grid; grid-template-areas: "strip" "bar" "off" "main" "tabs"; grid-template-rows: auto auto auto 1fr auto; grid-template-columns: 1fr; }
+.s1-app > .s1-strip { grid-area: strip; } .s1-app > .s1-off { grid-area: off; } .s1-bar { grid-area: bar; } .s1-side { grid-area: side; } .s1-main { grid-area: main; } .s1-tabs { grid-area: tabs; }
+.s1-bar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--gutter) var(--space-3); }
+.s1-bar svg { width: 112px; display: block; }
+.s1-who { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); font-weight: 700; cursor: pointer; }
+.s1-side { display: none; }
+.s1-main { overflow-y: auto; min-height: 0; display: grid; gap: var(--space-5); align-content: start; padding: var(--space-3) 0 var(--space-6); }
+.s1-main > .blk { max-width: 760px; }
+.s1-hello { display: grid; gap: var(--space-2); }
+.s1-hello .display { outline-offset: 6px; }
+.s1-off { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3) var(--gutter); background: var(--over); color: var(--over-ink); font-size: 14px; line-height: 20px; font-weight: 600; }
+.s1-note { display: grid; gap: var(--space-3); margin-inline: var(--inset); padding: var(--space-4) 18px; border-radius: var(--radius-glass); background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); }
+.s1-note--glow { background: linear-gradient(to right, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); }
+.s1-note h2 { font-size: 17px; line-height: 22px; font-weight: 600; }
+.s1-skel { height: var(--h, 24px); width: var(--w, 100%); border-radius: var(--radius-field); background: var(--well); animation: te-breathe var(--dur-breathe) ease-in-out infinite alternate; opacity: 0.7; }
+.s1-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; }
+.s1-tabs { margin: 0 14px calc(16px + env(safe-area-inset-bottom)); }
+.s1-off :focus-visible { outline-color: var(--over-ink); }
+.s1-tabs button, .s1-nav button { border: 0; background: none; color: inherit; cursor: pointer; font-weight: 600; }
+.s1-tabs button { flex: 1 1 0; min-height: 44px; padding: 0 4px; border-radius: var(--radius-pill); font-size: 13px; line-height: 16px; }
+.s1-tabs button[aria-current] { background: var(--ink); color: var(--ground); }
+.s1-tabs button:focus-visible { outline-offset: -5px; }
+.s1-nav { display: grid; gap: 2px; align-content: start; }
+.s1-ringbox { --ring: 250px; }
+.s1-nav button { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; min-height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-pill); font-size: 15px; text-align: left; }
+.s1-nav button[aria-current] { background: var(--ink); color: var(--ground); }
+.s1-nav small { color: var(--ink-soft); font-size: 13px; font-weight: 500; }
+.s1-nav button[aria-current] small { color: inherit; }
+@container app (min-width: 900px) {
+  .s1-app { grid-template-columns: 264px 1fr; grid-template-areas: "strip strip" "off off" "side main"; grid-template-rows: auto auto 1fr; }
+  .s1-bar, .s1-tabs { display: none; }
+  .s1-side { display: grid; grid-template-rows: auto 1fr auto; gap: var(--space-5); padding: var(--space-5) var(--space-4); background: var(--well); }
+  .s1-side svg { width: 150px; display: block; margin-left: var(--space-3); }
+  .s1-side .s1-who { width: 100%; height: auto; min-height: 48px; display: flex; gap: var(--space-3); padding: var(--space-2); border-radius: var(--radius-pill); background: var(--ground); overflow-wrap: anywhere; text-align: left; font-weight: 600; font-size: 14px; }
+  .s1-side .s1-who i { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--well); font-style: normal; font-weight: 700; }
+  .s1-main { padding: var(--space-7) var(--space-6); grid-template-columns: minmax(0, 760px) minmax(0, 420px); column-gap: var(--space-7); align-content: start; }
+  .s1-main > * { grid-column: 1; }
+  .s1-main > .s1-ringbox { grid-column: 2; grid-row: 1 / span 4; --ring: 420px; }
+  .s1-hello .display { font-size: 64px; line-height: 64px; }
+}
+
+/* D3: body status, an exploration for a later step */
+.bd-stage { position: relative; height: 380px; margin-inline: var(--inset); border-radius: var(--radius-glass); overflow: hidden; background: radial-gradient(70% 38% at 50% 100%, color-mix(in srgb, var(--glow-3) 55%, transparent), transparent 70%), var(--ground); box-shadow: inset 0 0 0 1px var(--rim); touch-action: pan-y; }
+.bd-stage canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.bd-stage p { position: absolute; inset: auto var(--space-4) var(--space-4); }
+.bd-credit { font-size: 12px; line-height: 16px; }
+.bd-key { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.bd-dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: linear-gradient(var(--glow-1), var(--glow-3)); }
+.bd-dot--off { background: var(--over); }
+.bd-dot--none { background: none; box-shadow: inset 0 0 0 1.5px var(--ink-soft); }
+button.te-band { width: calc(100% - 2 * var(--inset)); border: 0; font: inherit; text-align: left; cursor: pointer; }
+button.te-band[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
+.bd-why { display: grid; gap: var(--space-3); }
+.bd-why li { display: grid; gap: 2px; font-size: 15px; line-height: 21px; }
+.bd { display: grid; gap: var(--space-5); }
+.bd-l, .bd-r { display: grid; gap: var(--space-4); align-content: start; }
+.bd-stage--none { height: auto; min-height: 96px; }
+.phone.is-wide #tabs { display: none; }
+.phone.is-wide .screen { padding-bottom: var(--space-6); }
+@container app (min-width: 900px) {
+  .bd { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .bd-l { position: sticky; top: 0; }
+  .bd-stage:not(.bd-stage--none) { height: 620px; }
+}
+
+/* Redesign after the owner's comment of 13 Dec 2026: Today over the body, deeper Nutrition, one + for logging, a KPI coach */
+.spark { display: block; width: 100%; height: var(--sh); overflow: visible; }
+.spark__line { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--glow-3) 70%, transparent)); }
+.spark__band { fill: var(--ink); opacity: 0.08; }
+.spark__zero { stroke: var(--ink-soft); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.ring-w { position: relative; display: grid; place-items: center; width: 64px; height: 64px; }
+.ring { position: absolute; inset: 0; transform: rotate(-90deg); }
+.ring__track { fill: none; stroke: var(--well); stroke-width: 6; }
+.ring__fill { fill: none; stroke: url(#te-glow-x); stroke-width: 6; stroke-linecap: round; stroke-dasharray: var(--f) 1; transition: stroke-dasharray var(--dur-rise) var(--ease-settle); }
+.ring--over .ring__fill { stroke: var(--over); }
+.ring-w b { font-size: 15px; font-weight: 600; letter-spacing: -0.02em; }
+
+/* Today: the body is the dashboard; signals float round it on glass */
+.hud { position: relative; margin-inline: var(--inset); }
+.hud .bd-stage { margin: 0; height: 560px; }
+.hud__lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.hud__lines line { stroke: var(--ink); stroke-width: 1; opacity: 0.2; }
+.hud__lines line.is-on { stroke: var(--glow-3); stroke-width: 1.5; opacity: 1; filter: drop-shadow(0 0 3px var(--glow-3)); }
+.hud__lines circle { fill: var(--glow-3); }
+.hud__col { position: absolute; top: 12px; bottom: 12px; width: 32%; display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-2); pointer-events: none; }
+.hud__col--l { left: 10px; } .hud__col--r { right: 10px; }
+.sig { pointer-events: auto; display: grid; gap: 1px; padding: 9px 11px; border: 0; border-radius: 18px; background: var(--glass); backdrop-filter: var(--frost); -webkit-backdrop-filter: var(--frost); box-shadow: inset 0 0 0 1px var(--rim); color: var(--ink); text-align: left; cursor: pointer; transition: box-shadow 200ms var(--ease-out), transform var(--dur-ack) var(--ease-out); }
+.sig:active { transform: scale(0.97); }
+.sig[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--glow-3), 0 0 22px color-mix(in srgb, var(--glow-3) 55%, transparent); }
+.sig__name { font-size: 12px; line-height: 15px; font-weight: 600; }
+.sig__val { font-size: 28px; line-height: 30px; font-weight: 300; letter-spacing: -0.05em; }
+.sig__val small { margin-left: 3px; font-size: 12px; font-weight: 600; letter-spacing: 0; }
+.sig__sub { font-size: 12px; line-height: 15px; }
+.sig__mix { display: flex; gap: 2px; height: 10px; margin-block: 8px 6px; }
+.sig__mix i, .mixb i { flex: var(--p) 0 0; border-radius: 3px; background: var(--glow-1); }
+.sig__mix i:nth-child(2), .mixb div:nth-child(2) i { background: var(--glow-2); }
+.sig__mix i:nth-child(3), .mixb div:nth-child(3) i { background: var(--glow-3); }
+.sig__mix i:nth-child(4), .mixb div:nth-child(4) i { background: var(--ink); }
+.sig__mix i:nth-child(5), .mixb div:nth-child(5) i { background: var(--ink-soft); }
+.mixb { display: grid; gap: var(--space-2); }
+.mixb div { display: grid; grid-template-columns: 104px 1fr 40px; align-items: center; gap: var(--space-2); font-size: 14px; }
+.mixb i { height: 8px; width: calc(var(--p) * 100%); }
+.mixb b { text-align: right; font-weight: 600; }
+.plan-lv { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--glow-1), var(--glow-3)) 0 0 / calc(var(--lv) * 100%) 100% no-repeat, var(--well); }
+.plan { display: grid; }
+.plan__i { position: relative; display: grid; grid-template-columns: 46px 44px minmax(0, 1fr); align-items: center; min-height: 54px; }
+.plan__i::before { content: ""; position: absolute; left: 67px; top: 0; bottom: 0; width: 1px; background: var(--rim); }
+.plan__t { font-size: 14px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.plan__chk { position: relative; width: 44px; height: 44px; border: 0; background: none; cursor: pointer; }
+.plan__chk::before { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--ground); box-shadow: inset 0 0 0 1.5px var(--ink-soft); }
+.plan__chk[aria-pressed="true"]::before { background: linear-gradient(135deg, var(--glow-1), var(--glow-3)); box-shadow: 0 0 10px color-mix(in srgb, var(--glow-3) 60%, transparent); }
+.plan__chk[aria-pressed="true"]::after { content: ""; position: absolute; left: 18px; top: 15px; width: 6px; height: 11px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.plan__i b { display: block; font-size: 16px; line-height: 21px; font-weight: 600; }
+.plan__i small { display: block; font-size: 13px; line-height: 17px; color: var(--ink-soft); }
+.plan__i.is-done b { color: var(--ink-soft); }
+.plan__now { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; font-size: 12px; font-weight: 700; }
+.plan__now::after { content: ""; flex: 1; height: 1.5px; background: linear-gradient(to right, var(--glow-3), transparent); }
+.rts { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4) var(--space-2); }
+.rt { display: grid; justify-items: center; gap: 6px; color: inherit; text-decoration: none; text-align: center; }
+.rt small { font-size: 13px; line-height: 16px; }
+.trs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-inline: calc(var(--inset) - var(--gutter)); }
+.tr { display: grid; gap: 2px; padding: 12px 14px; border-radius: 20px; background: var(--well); color: inherit; text-decoration: none; }
+.tr > span, .tr > small, .tr b small { font-size: 12px; line-height: 16px; color: var(--ink-soft); }
+.tr b { font-size: 24px; line-height: 28px; font-weight: 300; letter-spacing: -0.04em; }
+.tr b small { margin-left: 4px; font-weight: 600; letter-spacing: 0; }
+.tr .spark { margin-block: 4px; }
+
+/* Nutrition */
+.mx { display: grid; }
+.mx__h, .mx__r { display: grid; grid-template-columns: minmax(0, 1fr) 132px; align-items: center; gap: var(--space-3); }
+.mx__h > span:last-child, .mx__w { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.mx__h > span:last-child { font-size: 11px; line-height: 14px; text-align: center; color: var(--ink-soft); }
+.mx__h .is-sel { color: var(--ink); font-weight: 700; }
+.mx__r { width: 100%; min-height: 54px; padding: 6px 0; border: 0; border-top: 1px solid var(--rim); background: none; text-align: left; cursor: pointer; }
+.mx__r b { display: block; font-size: 15px; line-height: 20px; font-weight: 600; }
+.mx__r small { display: block; font-size: 12px; line-height: 16px; color: var(--ink-soft); }
+.mx__w { height: 28px; }
+.mx__w i { border-radius: 4px; background: linear-gradient(to top, var(--glow-1), var(--glow-3)) bottom / 100% calc(var(--f) * 100%) no-repeat, var(--well); opacity: 0.5; }
+.mx__w i.is-full { opacity: 1; }
+.mx__w i.is-over { background: var(--over); opacity: 1; }
+.mx__w i.is-sel { box-shadow: 0 0 0 1.5px var(--ink); }
+.mx__d { display: grid; gap: var(--space-2); padding-bottom: var(--space-3); }
+.infl { display: grid; gap: var(--space-2); }
+.infl p { display: flex; align-items: center; gap: var(--space-3); }
+.infl__fig { flex: none; font-size: 56px; line-height: 52px; font-weight: 300; letter-spacing: -0.06em; }
+.infl__cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.infl__cols ul { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.infl__cols li { display: grid; padding-left: 10px; border-left: 3px solid var(--over); font-size: 15px; line-height: 20px; }
+.infl__cols .infl__down li { border-color: var(--glow-3); }
+.bd-stage.bd-stage--sys { height: 340px; }
+.te-btn[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+
+/* Log: one + for anything */
+.tabs { align-items: center; }
+.te-nav .tab-log { flex: none; width: 62px; height: 62px; margin: -20px 4px 0; border: 0; border-radius: 50%; background: linear-gradient(135deg, var(--glow-1), var(--glow-2) 60%, var(--glow-3)); color: var(--ink); font-size: 36px; line-height: 1; font-weight: 200; cursor: pointer;
+  box-shadow: 0 0 0 4px var(--ground), 0 8px 30px color-mix(in srgb, var(--glow-3) 60%, transparent); transition: transform var(--dur-ack) var(--ease-out); }
+.te-nav .tab-log:active { transform: scale(0.94); }
+.te-nav .tab-log[aria-current] { box-shadow: 0 0 0 4px var(--ground), 0 0 0 6px var(--ink); }
+.lg { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+.lg__t { display: grid; grid-template-rows: 1fr auto auto; gap: 2px; min-height: 100px; padding: 12px; border: 0; border-radius: 20px; background: var(--well); text-align: left; cursor: pointer; }
+.lg__t::before { content: ""; width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, var(--glow-1), var(--glow-3)); }
+.lg__t b { font-size: 15px; line-height: 19px; font-weight: 600; }
+.lg__t small { font-size: 12px; line-height: 15px; color: var(--ink-soft); }
+.lg__t--photo { grid-column: span 2; background: linear-gradient(135deg, var(--glow-1), var(--glow-2) 60%, var(--glow-3)); }
+.lg__t--photo::before { background: var(--ink); }
+.lg__t--photo small { color: var(--ink); }
+
+/* Coach */
+.scores { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-1); text-align: center; }
+.score { display: grid; justify-items: center; gap: var(--space-1); }
+.score small { font-size: 12px; line-height: 15px; color: var(--ink-soft); }
+.kpis { display: grid; grid-auto-flow: column; grid-auto-columns: 80%; gap: var(--space-2); overflow-x: auto; padding-inline: var(--inset); scroll-snap-type: x mandatory; scroll-padding-inline: var(--inset); scrollbar-width: none; }
+.kpi { scroll-snap-align: start; display: grid; gap: var(--space-2); align-content: start; padding: 16px; border-radius: var(--radius-glass); background: var(--well); }
+.kpi h3 { font-size: 17px; line-height: 22px; font-weight: 600; }
+.kpi__k { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.kpi__k dt { font-size: 12px; line-height: 15px; color: var(--ink-soft); }
+.kpi__k dd { font-size: 20px; line-height: 24px; letter-spacing: -0.02em; }
+.gen { display: grid; gap: var(--space-3); padding: 16px; border-radius: var(--radius-glass); background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); }
+.gen__by { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 15px; font-weight: 600; color: var(--ink-soft); }
+.gen__by::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--glow-3); box-shadow: 0 0 8px var(--glow-3); }
+.gen h3 { font-size: 18px; line-height: 23px; font-weight: 600; }
+.gen.is-new { animation: gen-in 1200ms var(--ease-settle); }
+@keyframes gen-in { from { box-shadow: inset 0 0 0 2px var(--glow-3), 0 0 36px color-mix(in srgb, var(--glow-3) 70%, transparent); } }
+.gen--skip { display: flex; justify-content: space-between; align-items: center; padding-block: 4px; }
+.step { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.step button, .toggles button { min-height: 44px; border: 0; border-radius: var(--radius-pill); background: var(--ground); box-shadow: inset 0 0 0 1px var(--rim); font-weight: 600; cursor: pointer; }
+.step button { width: 44px; font-size: 22px; }
+.step b { min-width: 24px; font-size: 30px; font-weight: 300; text-align: center; }
+.step .te-small { flex-basis: 100%; }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px; }
+.toggles button { padding: 0 16px; font-size: 14px; }
+.toggles [aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+.sys { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-3); }
+.sys small { display: block; font-size: 12px; line-height: 15px; color: var(--ink-soft); }
+.sys a { display: flex; gap: var(--space-2); align-items: center; min-height: 44px; color: inherit; text-decoration: none; font-size: 14px; }
+
+/* Connections and Settings */
+.cx { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+.cx__t { display: grid; grid-template-rows: 1fr auto auto; justify-items: start; gap: 2px; min-height: 108px; padding: 12px; border: 0; border-radius: 20px; background: var(--well); text-align: left; cursor: pointer; }
+.cx__m { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: var(--ground); box-shadow: inset 0 0 0 1px var(--rim); font-weight: 700; }
+.cx__t.is-on .cx__m { background: linear-gradient(135deg, var(--glow-1), var(--glow-3)); box-shadow: none; }
+.cx__t b { font-size: 14px; line-height: 18px; font-weight: 600; }
+.cx__t small { font-size: 12px; line-height: 15px; color: var(--ink-soft); }
+.cx__t.is-on small::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--glow-3); }
+.set2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+@media (prefers-reduced-motion: reduce) { .gen.is-new { animation: none; } .ring__fill { transition: none; } }
+@container app (min-width: 900px) {
+  .hud .bd-stage { height: 660px; }
+  .hud__col { width: 240px; }
+  .bd-stage.bd-stage--sys { height: 440px; }
+  .kpis { grid-auto-flow: row; grid-template-columns: 1fr 1fr; overflow: visible; }
+  .trs { grid-template-columns: repeat(3, 1fr); }
+  .rts { grid-template-columns: repeat(6, 1fr); }
+  .cx { grid-template-columns: repeat(4, 1fr); }
+}
+
+</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true" focusable="false"><defs><linearGradient id="te-glow-x"><stop offset="0" style="stop-color:var(--glow-1)"/><stop offset="0.6" style="stop-color:var(--glow-2)"/><stop offset="1" style="stop-color:var(--glow-3)"/></linearGradient><linearGradient id="te-fade" x2="0" y2="1"><stop offset="0" style="stop-color:var(--glow-2);stop-opacity:0.35"/><stop offset="1" style="stop-color:var(--glow-2);stop-opacity:0"/></linearGradient></defs></svg>
+<div class="shell">
+  <aside class="rail" aria-label="Prototype guide">
+    <div class="rail__mark" id="rail-mark"></div>
+    <p class="te-small te-soft">Clickable prototype with example data. Nothing is real and nothing is saved.</p>
+    <div class="te-field"><span class="te-legend" id="rail-theme-l">Theme</span><div class="te-seg" role="radiogroup" aria-labelledby="rail-theme-l" id="rail-theme"></div></div>
+    <nav aria-label="Screens"><ul id="rail-nav"></ul></nav>
+    <div id="rail-s1"></div>
+    <p class="te-small te-soft">To see an AI call go over its top end, lower the token top end in Settings, then log another meal.</p>
+  </aside>
+  <div class="phone">
+    <div class="toasts" id="toasts"></div>
+    <p class="te-sr" id="live" role="status" aria-live="polite"></p>
+    <main class="screen" id="screen" tabindex="-1"></main>
+    <nav class="tabs te-nav" id="tabs" aria-label="Main"></nav>
+    <div class="sheet-wrap" id="sheet" hidden></div>
+  </div>
+</div>
+<script>
+'use strict';
+// TopEnd prototype. One state object, one render per screen, event delegation. All data is fictional.
+const TODAY = '10 Dec 2026';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const n = x => Math.round(x).toLocaleString('en-US');
+const pad = x => String(x).padStart(2, '0');
+const hm = m => `${Math.floor(m / 60)} h ${pad(m % 60)}`;
+const mmss = s => `${Math.floor(s / 60)}:${pad(s % 60)}`;
+const sec = ms => (ms / 1000).toFixed(1);
+const stamp = () => `${TODAY}, ${new Date().toTimeString().slice(0, 5)}`;
+const fmtDate = d => d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
+let seq = 100;
+const uid = p => p + (++seq);
+
+// Food values per 100 g (example values in the shape of USDA FoodData Central rows).
+const FOODS = {
+  chicken: {name: 'Chicken breast, grilled', short: 'chicken', usda: 'Chicken, breast, grilled, skinless', k: 165, p: 31, c: 0, f: 3.6},
+  rice: {name: 'White rice, cooked', short: 'rice', usda: 'Rice, white, long-grain, cooked', k: 130, p: 2.7, c: 28.2, f: 0.3},
+  broccoli: {name: 'Broccoli, steamed', short: 'broccoli', usda: 'Broccoli, cooked, steamed', k: 35, p: 2.4, c: 7.2, f: 0.4},
+  oil: {name: 'Olive oil', short: 'olive oil', usda: 'Oil, olive', k: 884, p: 0, c: 0, f: 100},
+  salmon: {name: 'Salmon, baked', short: 'salmon', usda: 'Fish, salmon, Atlantic, baked', k: 206, p: 22, c: 0, f: 12},
+  potato: {name: 'Potatoes, boiled', short: 'potatoes', usda: 'Potatoes, boiled, without skin', k: 87, p: 1.9, c: 20.1, f: 0.1},
+  salad: {name: 'Green salad', short: 'salad', usda: 'Lettuce, green leaf, raw', k: 17, p: 1.3, c: 3.3, f: 0.2},
+  oats: {name: 'Oats, dry', short: 'oats', usda: 'Oats, rolled, dry', k: 379, p: 13.2, c: 67.7, f: 6.5},
+  banana: {name: 'Banana', short: 'banana', usda: 'Bananas, raw', k: 89, p: 1.1, c: 22.8, f: 0.3},
+  yogurt: {name: 'Greek yogurt, plain', short: 'yogurt', usda: 'Yogurt, Greek, plain, whole milk', k: 97, p: 9, c: 3.6, f: 5},
+  egg: {name: 'Egg, boiled', short: 'egg', usda: 'Egg, whole, hard-boiled', k: 155, p: 12.6, c: 1.1, f: 10.6},
+  bread: {name: 'Wholegrain bread', short: 'bread', usda: 'Bread, whole-wheat', k: 247, p: 13, c: 41, f: 3.4},
+};
+
+// The app does the arithmetic: total = value per 100 g x grams / 100. The model never supplies a total.
+function totals(items) {
+  const t = {k: 0, p: 0, c: 0, f: 0};
+  for (const it of items) for (const key in t) t[key] += FOODS[it.food][key] * it.g / 100;
+  return t;
+}
+const dayTotals = meals => totals(meals.flatMap(m => m.items));
+if (Math.abs(totals([{food: 'rice', g: 180}, {food: 'chicken', g: 150}]).k - 481.5) > 1e-9) throw new Error('totals self-check failed');
+
+// Goal projection: days to target at the measured weekly rate, compared with the due date.
+function project(g) {
+  if (g.now <= g.target) return {status: 'Reached', text: 'You are at or past the target.'};
+  if (!g.rate) return {status: 'Stalled', text: `No change in ${g.flat} weeks, so there is no projected date.`};
+  const d = new Date(2026, 11, 10 + Math.ceil((g.now - g.target) / g.rate * 7)), slack = (g.due - d) / 864e5;
+  return {status: slack >= 14 ? 'Ahead' : slack >= 0 ? 'On track' : slack >= -14 ? 'At risk' : 'Off track',
+    text: `Projected ${fmtDate(d)} at the 4-week trend of ${g.rateText}. Due ${fmtDate(g.due)}.`};
+}
+if (project({now: 80.4, target: 78, rate: 0.3, due: new Date(2027, 1, 28)}).status !== 'Ahead') throw new Error('project self-check failed');
+
+const items = (...a) => a.map(([food, g]) => ({food, g}));
+const WHO_PHOTO = 'The AI named the foods and guessed the grams. TopEnd did the sums. Example figures.';
+const WHO_COACH = 'The AI wrote the reply from the records listed under Why. Coach top ends are example values.';
+const CONSENTS = {
+  photo: {purpose: 'Identify foods in my meal photos', desc: p => `Your photo goes to ${p}, only to name the foods. Nothing else about you is sent with it.`},
+  coach: {purpose: 'Let the AI coach read my records', desc: p => `Meals, sleep, training, goals and habits go to ${p} when you ask the coach something. Replies stay in TopEnd.`},
+  stats: {purpose: 'Send anonymous usage statistics', desc: () => 'Counts of which screens are opened go to the TopEnd project, with no health data and nothing that identifies you.'},
+};
+
+function fresh() {
+  const lunch = items(['chicken', 150], ['rice', 180], ['broccoli', 80], ['oil', 5]);
+  return {
+    G: {focus: 'fat', kcal: 2300, p: 145, c: 260, f: 75, sleep: 450, train: 240},
+    consents: {photo: true, coach: true, stats: false},
+    history: [
+      {t: '6 Dec 2026, 19:22', key: 'stats', what: CONSENTS.stats.purpose, change: 'Withdrawn', where: 'Privacy'},
+      {t: '6 Dec 2026, 19:20', key: 'stats', what: CONSENTS.stats.purpose, change: 'Allowed', where: 'Privacy'},
+      {t: '2 Dec 2026, 08:47', key: 'garmin', what: 'Garmin Connect: activities and load', change: 'Allowed', where: 'Connections'},
+      {t: '2 Dec 2026, 08:47', key: 'garmin', what: 'Garmin Connect: sleep stages and times', change: 'Allowed', where: 'Connections'},
+      {t: '2 Dec 2026, 08:41', key: 'coach', what: CONSENTS.coach.purpose, change: 'Allowed', where: 'Onboarding'},
+      {t: '2 Dec 2026, 08:41', key: 'photo', what: CONSENTS.photo.purpose, change: 'Allowed', where: 'Onboarding'},
+    ],
+    calls: {
+      r1: {id: 'r1', feature: 'Meal photo', provider: 'Claude', rounds: 2, lookups: '1 call, 4 foods', tin: 10950, tout: 890, ms: 4200, bt: 15000, bm: 5000, at: '10 Dec 2026, 12:48', who: WHO_PHOTO},
+      r2: {id: 'r2', feature: 'Meal photo', provider: 'Claude', rounds: 2, lookups: '1 call, 4 foods', tin: 12480, tout: 1010, ms: 6100, bt: 15000, bm: 5000, at: '9 Dec 2026, 19:31', who: WHO_PHOTO},
+      r3: {id: 'r3', feature: 'Coach reply', provider: 'Claude', rounds: 1, tin: 3010, tout: 410, ms: 2100, bt: 8000, bm: 8000, at: '10 Dec 2026, 07:20', who: WHO_COACH},
+    },
+    meals: [
+      {id: 'm1', name: 'Oats, banana and yogurt', time: '07:30', prov: 'manual', items: items(['oats', 60], ['banana', 120], ['yogurt', 150])},
+      {id: 'm2', name: 'Chicken, rice and broccoli', time: '12:48', prov: 'confirmed', items: lunch, call: 'r1',
+        note: `The AI guessed ${n(totals(items(['chicken', 150], ['rice', 140], ['broccoli', 80], ['oil', 5])).k)} kcal. You changed the rice from 140 g to 180 g.`},
+      {id: 'm3', name: 'Egg and bread', time: '16:10', prov: 'manual', items: items(['egg', 100], ['bread', 60])},
+    ],
+    days: [
+      {label: 'Fri 4 Dec', k: 2210, p: 141, c: 248, f: 72, n: 4}, {label: 'Sat 5 Dec', k: 2480, p: 128, c: 301, f: 84, n: 4},
+      {label: 'Sun 6 Dec', k: 2150, p: 139, c: 236, f: 70, n: 3}, {label: 'Mon 7 Dec', k: 2390, p: 151, c: 262, f: 79, n: 4},
+      {label: 'Tue 8 Dec', k: 1980, p: 147, c: 205, f: 64, n: 3},
+      {label: 'Wed 9 Dec', meals: [
+        {id: 'y1', name: 'Oats, banana and yogurt', time: '07:20', prov: 'manual', items: items(['oats', 80], ['banana', 120], ['yogurt', 200])},
+        {id: 'y2', name: 'Bread, egg and salad', time: '12:30', prov: 'manual', items: items(['bread', 140], ['egg', 150], ['salad', 150])},
+        {id: 'y3', name: 'Yogurt and banana', time: '16:00', prov: 'manual', items: items(['yogurt', 200], ['banana', 120])},
+        {id: 'y4', name: 'Salmon, potatoes and salad', time: '19:31', prov: 'confirmed', items: items(['salmon', 180], ['potato', 250], ['salad', 100], ['oil', 10]), call: 'r2',
+          note: `The AI guessed ${n(totals(items(['salmon', 180], ['potato', 200], ['salad', 100], ['oil', 10])).k)} kcal. You changed the potatoes from 200 g to 250 g.`},
+      ]},
+    ],
+    nights: [['Fri 4 Dec', 452], ['Sat 5 Dec', 488], ['Sun 6 Dec', 431], ['Mon 7 Dec', 405], ['Tue 8 Dec', 462], ['Wed 9 Dec', 438], ['Thu 10 Dec', 410]].map(([label, min]) => ({label, min})),
+    feel: '',
+    sessions: [
+      {d: '09', title: 'Easy run', km: 8.2, detail: 'mostly zone 2', secs: 2890, load: 62, effort: 4, prov: 'measured', wk: true},
+      {d: '08', title: 'Martial arts class', detail: 'Technique and partner drills', secs: 4500, load: null, effort: 6, prov: 'manual', wk: true},
+      {d: '07', title: 'Strength, lower body', detail: 'Squat, hinge, single-leg work', secs: 3150, load: 71, effort: 7, prov: 'measured', wk: true},
+      {d: '05', title: 'Long run', km: 14, detail: 'steady', secs: 5045, load: 118, effort: 6, prov: 'measured'},
+    ],
+    goals: [
+      {id: 'g1', name: 'Body weight', kind: 'kg', start: 82.6, now: 80.4, target: 78, rate: 0.3, rateText: '0.3 kg a week', due: new Date(2027, 1, 28), prov: ['manual', 'Typed by you, 9 Dec']},
+      {id: 'g2', name: '5 km run time', kind: 'time', start: 1585, now: 1510, target: 1440, rate: 8, rateText: '8 s a week', due: new Date(2027, 0, 31), prov: ['measured', 'Measured by Garmin Connect']},
+      {id: 'g3', name: 'Average sleep', kind: 'min', start: 432, now: 441, target: 450, rate: 0, flat: 3, due: new Date(2027, 0, 15), prov: ['measured', 'Measured by Garmin Connect'], up: true},
+    ],
+    habits: [
+      {id: 'h1', rule: 'Protein at least 145 g', window: 'On 6 of 7 days', how: 'Checked from your meals.', streak: 23, unit: 'days', week: [1, 1, 1, 0]},
+      {id: 'h2', rule: 'Sleep 7 h or more', window: 'On 5 of 7 nights', how: 'Checked from Garmin Connect.', streak: 3, unit: 'weeks', week: [0, 1, 1, 0]},
+      {id: 'h3', rule: 'Mobility session', window: '4 times a week', how: 'You mark it yourself.', streak: 5, unit: 'weeks', week: [1, 0, 0, 0], manual: true},
+    ],
+    coach: [{id: 'c1', text: 'Keep tonight\'s intervals, but shorter: 4 x 800 m instead of 6, and stop if the pace drops.', call: 'r3', open: false, why: [
+      ['Last night you were asleep 6 h 50, 40 min under your 7 h 30 target.', 'measured', 'Measured by Garmin Connect'],
+      ['You trained on 7, 8 and 9 Dec; the two measured sessions add up to a load of 133.', 'measured', 'Measured by Garmin Connect'],
+      [`Lunch was ${n(totals(lunch).k)} kcal with ${n(totals(lunch).c)} g of carbohydrate.`, 'confirmed', 'From a photo, checked by you'],
+    ]}],
+    asked: [],
+    conns: {
+      sporthub: {name: 'Sport Hub', out: true, on: false, what: 'Your club\'s platform. Your coach there sees only the lines you share.',
+        scopes: [{label: 'Training sessions: type, length, load', on: true}, {label: 'Sleep: total hours per night', on: false}, {label: 'Goals and their status', on: false}],
+        never: ['Meals, photos and nutrients', 'Coach conversations']},
+      strava: {name: 'Strava', on: false, what: 'Brings your recorded activities into the training log.',
+        scopes: [{label: 'Activities: type, distance, time', on: true}, {label: 'Heart rate during activities', on: false}], never: ['TopEnd posts nothing to Strava']},
+      garmin: {name: 'Garmin Connect', on: true, last: '10 Dec 2026, 07:14', what: 'Brings in sleep and training measured by your watch.',
+        scopes: [{label: 'Sleep stages and times', on: true}, {label: 'Activities and load', on: true}, {label: 'Stress and body battery', on: false}], never: ['TopEnd sends nothing to Garmin Connect']},
+      oura: {name: 'Oura', on: true, last: '10 Dec 2026, 07:10', scopes: [{label: 'Sleep and readiness', on: true}, {label: 'Heart rate variability', on: true}], never: ['TopEnd sends nothing to Oura']},
+      apple: {name: 'Apple Health', on: true, last: '10 Dec 2026, 07:02', scopes: [{label: 'Workouts and VO₂ max', on: true}, {label: 'Steps', on: true}], never: ['TopEnd writes nothing to Apple Health']},
+      withings: {name: 'Withings', on: true, last: '9 Dec 2026, 07:05', scopes: [{label: 'Weight and body fat', on: true}], never: ['TopEnd sends nothing to Withings']},
+      whoop: {name: 'Whoop', on: false, scopes: [{label: 'Strain and recovery', on: true}, {label: 'Sleep', on: false}], never: ['TopEnd sends nothing to Whoop']},
+    },
+    plan: [['p1', '07:00', 'Morning mobility', 'Routine', 1], ['p2', '07:30', 'Breakfast', 'Meal', 1], ['p3', '07:35', 'Vitamin D and omega-3', 'Supplement', 1], ['p4', '12:48', 'Lunch', 'Meal', 1], ['p5', '16:10', 'Snack', 'Meal', 1],
+      ['p6', '18:30', 'Intervals, 4 x 800 m', 'Training', 0, 1], ['p7', '20:00', 'Dinner', 'Meal', 0], ['p8', '21:30', 'Skin routine', 'Routine', 0], ['p9', '22:30', 'Magnesium and lights out', 'Routine', 0]]
+      .map(([id, t, what, kind, done, coach]) => ({id, t, what, kind, done: !!done, coach: !!coach})),
+    water: 1500,
+    stack: [['Vitamin D', '50 µg, with breakfast'], ['Omega-3', '2 g, with breakfast'], ['Creatine', '5 g, any time'], ['Magnesium', '300 mg, before bed']],
+    meds: [['Ibuprofen', '400 mg, as needed'], ['Antacid', '1 tablet, as needed']],
+    cs: {synced: false, reps: 4, fresh: null, skip: {}, added: {}, slots: [], dinner: '19:30'},
+    proposal: null, lastSaved: null,
+  };
+}
+
+const S = Object.assign({route: 'today', theme: 'system', units: 'metric', provider: 'Claude', tops: {tokens: 15000, ms: 5000},
+  jobs: [], ob: 0, log: {stage: 'capture'}, shot: 0, selDay: 6, selNight: 6}, fresh());
+try { S.theme = localStorage.getItem('topend-theme') || 'system'; } catch (e) { /* storage may be unavailable */ }
+
+const SHOTS = [
+  {items: [['chicken', 150, 3], ['rice', 140, 3], ['broccoli', 80, 2], ['oil', 5, 1]], tin: 10950, tout: 890, ms: 4200},
+  {items: [['salmon', 160, 3], ['potato', 220, 2], ['salad', 90, 3]], tin: 9870, tout: 760, ms: 3800},
+];
+const QA = [
+  {q: 'Am I eating enough protein today?', a: () => { const t = dayTotals(S.meals); return {
+    text: t.p >= S.G.p ? `Yes. You are at ${n(t.p)} g, past your ${S.G.p} g target for today. Nothing more to add for protein.`
+      : `You are at ${n(t.p)} g of ${S.G.p} g, with dinner still to come. A dinner with about ${n(S.G.p - t.p)} g of protein closes the gap, for example 200 g of chicken or salmon with a side.`,
+    why: [[`Today's ${S.meals.length} meals add up to ${n(t.p)} g of protein.`, 'confirmed', 'Checked or typed by you'], ['Your 7-day average is 138 g a day.', 'confirmed', 'Checked or typed by you'], [`Your target is ${S.G.p} g a day.`, 'manual', 'Typed by you']]}; }},
+  {q: 'Why was my sleep short?', a: () => ({info: true,
+    text: 'I can\'t tell you the cause. What your records show: you went to bed at 23:40, 50 min later than your 7-day average, and woke at your usual time. If short nights keep happening or worry you, talk to a clinician.',
+    why: [['Last night: in bed 23:40 to 06:52, asleep 6 h 50.', 'measured', 'Measured by Garmin Connect'], ['Your average bedtime over 7 nights is 22:50.', 'measured', 'Measured by Garmin Connect'], ['Nothing is logged about caffeine, alcohol or stress, so I did not consider them.']]})},
+  {q: 'Should I train tomorrow?', a: () => ({
+    text: 'An easy day fits. You have trained three days in a row; 30 to 40 min of easy running or mobility keeps the week at four sessions without adding much load.',
+    why: [['Sessions on 7, 8 and 9 Dec: a measured load of 133, plus one class with no load measured.', 'measured', 'Measured by Garmin Connect'], ['You rated the effort 7, 6 and 4 out of 10.', 'manual', 'Typed by you'], ['Last night you were asleep 6 h 50, 40 min under target.', 'measured', 'Measured by Garmin Connect']]})},
+];
+
+// ---------- small pieces ----------
+const head = (title, sub, back, act) => `<header class="top">${back ? '<a class="te-link" href="#more">More</a>' : ''}${act ? `<div class="top__row"><h1 class="title">${title}</h1>${act}</div>` : `<h1 class="title">${title}</h1>`}${sub ? `<p class="te-small te-soft">${sub}</p>` : ''}</header>`;
+const blk = (html, attrs = '') => `<section class="blk"${attrs}>${html}</section>`;
+const line = (k, v, c = '') => `<div${c ? ` class="${c}"` : ''}><dt>${k}</dt><dd>${v}</dd></div>`;
+const radios = (name, opts, val, on) => opts.map(([v, l]) => `<label><input type="radio" name="${name}" id="${name}-${v}" value="${v}" data-on="${on}"${v === val ? ' checked' : ''}><span>${l}</span></label>`).join('');
+const seg = (name, legend, opts, val, on) => `<div class="te-field"><span class="te-legend" id="${name}-l">${legend}</span><div class="te-seg" role="radiogroup" aria-labelledby="${name}-l">${radios(name, opts, val, on)}</div></div>`;
+const numField = (id, label, val, unit, on, hint = '', attrs = '') => `<div class="te-field"><label for="${id}">${label}</label><div class="te-row" style="flex-wrap:nowrap"><input class="te-input te-input--num" id="${id}" type="number" inputmode="decimal" value="${val}" data-on="${on}" ${attrs}><span class="te-unit">${unit}</span></div>${hint ? `<p class="te-hint">${hint}</p>` : ''}</div>`;
+const THEMES = [['system', 'System'], ['dark', 'Dark'], ['light', 'Light']];
+const wt = kg => S.units === 'metric' ? kg.toFixed(1) + ' kg' : (kg * 2.20462).toFixed(1) + ' lb';
+const dist = km => S.units === 'metric' ? km.toFixed(1) + ' km' : (km * 0.621371).toFixed(1) + ' mi';
+const isOver = r => r.tin + r.tout > r.bt || r.ms > r.bm;
+const say = t => { $('#live').textContent = t; };
+const WORDMARK = '<svg viewBox="0 0 250 80" role="img" aria-label="TopEnd"><defs><linearGradient id="gwID" x1="0" y1="1" x2="0" y2="0"><stop offset="0" style="stop-color:var(--glow-1)"/><stop offset="1" style="stop-color:var(--glow-3)"/></linearGradient></defs><rect x="4" y="12" width="56" height="2" style="fill:var(--ink)"/><rect x="4" y="30" width="56" height="42" rx="21" fill="url(#gwID)"/><text x="76" y="62" font-family="Geist, system-ui, sans-serif" font-weight="300" font-size="50" letter-spacing="-2.5" style="fill:var(--ink)">TopEnd</text></svg>';
+const weekMins = () => Math.round(S.sessions.filter(s => s.wk).reduce((a, s) => a + s.secs, 0) / 60);
+
+// ---------- levels ----------
+// Every quantity is drawn the same way: a level against its top end. A level remembers where it stood, so it rises from there.
+const PREV = {};
+let ARRIVE = false; // true while drawing a screen you just opened: levels rise from empty
+const r4 = x => +(+x || 0).toFixed(4);
+function lvStyle(id, lv, pv = 0, from) {
+  const was = from != null ? [r4(from), 0] : ARRIVE ? [0, 0] : PREV[id] || [lv, pv];
+  PREV[id] = [lv, pv];
+  return [was[0] !== lv || was[1] !== pv ? ' te-rise' : '', `--lv:${lv};--pv:${pv};--from:${was[0]};--pfrom:${was[1]}`];
+}
+// The figure is as large as its characters allow; its weight comes from the level, in CSS.
+const figSize = (s, past) => { const L = String(s).length, i = L <= 3 ? 0 : L === 4 ? 1 : L === 5 ? 2 : 3; return (past ? [64, 64, 56, 48] : [140, 116, 92, 72])[i]; };
+if (figSize('820') !== 140 || figSize('+1,234', 1) !== 48) throw new Error('figSize self-check failed');
+
+// One upright level. o: lv, pv (proposed share), top [label, value], fig + cap (the headroom), over [fig, cap], layers [{w, name, sub, num}], foot (px kept clear at the floor).
+function level(id, o) {
+  const h = o.h || 520, lv = r4(o.lv), pv = r4(o.pv), at = Math.min(1, lv + pv), over = lv + pv > 1 && !o.soft;
+  const H = h - (over ? 150 : 52), fs0 = figSize(o.fig), high = !over && (1 - at) * H < Math.round(fs0 * 0.8) + 64;
+  const fs = high ? Math.round(fs0 * 0.66) : fs0, heroH = Math.round(fs * 0.8) + 64; // with no room above the surface the figure is smaller and stands in the light
+  const [rise, vars] = lvStyle(id, lv, pv, o.from), gh = Math.round(Math.min(pv, Math.max(0, 1 - lv)) * H);
+  // It stands in the proposed light when that is tall enough, else under the counted surface, else across both.
+  const under = high && pv && gh < heroH && Math.min(1, lv) * H >= heroH + 30, thru = high && pv && gh < heroH && !under;
+  return `<section class="te-level${over ? ' te-level--over' : ''}${high ? ' te-level--high' : ''}${thru ? ' te-level--thru' : ''}${rise}" id="${id}" aria-label="${o.label}" style="--h:${h}px;${vars};--hero-h:${high && pv && !under ? Math.max(0, heroH - gh) : heroH}px${under ? ';--hl:min(var(--lv),1)' : ''}${o.foot ? `;--foot:${o.foot}px` : ''}">
+<p class="te-top"><span>${o.top[0]}</span><span>${o.top[1]}</span></p>
+${over ? `<p class="te-past"><b class="te-fig" style="--sfs:${figSize(o.over[0], 1)}px">${o.over[0]}</b><span>${o.over[1]}</span></p>` : `<p class="te-hero"><b class="te-fig" style="--fs:${fs}px">${o.fig}</b><span>${o.cap}</span></p>`}
+<div class="te-light">${(o.layers || []).map(l => `<div class="te-layer" style="--w:${Math.max(1, Math.round(l.w))}"><div><span><b>${l.name}</b>${l.sub ? `<small>${l.sub}</small>` : ''}</span><i>${l.num}</i></div></div>`).join('')}</div>
+${pv ? (o.mistHref ? `<a class="te-mist" href="${o.mistHref}"><em>${o.mist}. Open it</em></a>` : `<div class="te-mist"><em>${o.mist}</em></div>`) : ''}</section>`;
+}
+// Two levels side by side: each a glass tube with its reading under it.
+function tube(id, label, lv, fig, cap) {
+  const [rise, vars] = lvStyle(id, r4(lv));
+  return `<figure class="te-tube${lv > 1 ? ' te-tube--over' : ''}${rise}" aria-label="${label}" style="${vars}"><div class="te-tube__glass"><i></i></div><figcaption><b class="te-fig" style="--fs:${String(fig).length > 5 ? 44 : 56}px">${fig}</b><span>${cap}</span></figcaption></figure>`;
+}
+// One level lying down: a row of glass that lights up from the left to the level.
+function band(id, o) {
+  const lv = r4(o.lv), [rise, vars] = lvStyle(id, lv), tag = o.href ? 'a' : 'div';
+  return `<${tag} class="te-band${lv > 1 ? ' te-band--over' : ''}${rise}"${o.href ? ` href="${o.href}"` : ''} style="${vars}"><span><b>${o.name}</b><small>${o.sub}</small></span><span>${o.num !== '' ? `<i>${o.num}</i>` : ''}<small>${o.of || ''}</small></span></${tag}>`;
+}
+// Seven levels under one top-end line. `soft` targets may be passed without going over.
+function week(vals, labels, sel, act, target, fmt, name, soft) {
+  return `<div class="te-week" role="group" aria-label="${name}">${vals.map((v, i) => `<button type="button" class="te-day${ARRIVE ? ' te-rise' : ''}" data-act="${act}" data-id="${i}" aria-pressed="${i === sel}" aria-label="${labels[i]}: ${fmt(v)}" style="--lv:${r4(soft ? Math.min(1, v / target) : v / target)}"><span>${labels[i].slice(0, 3)}</span></button>`).join('')}</div>`;
+}
+const empty = (title, text, action = '', fig = '0') => `<div class="te-empty"><b class="te-fig" aria-hidden="true" style="--fs:${figSize(fig)}px">${fig}</b><h3>${title}</h3><p>${text}</p>${action}</div>`;
+const macro = (id, label, v, max) => band(id, {name: label, sub: v > max ? `${n(v - max)} g over the top end` : `${n(max - v)} g of headroom`, num: n(v), of: `of ${n(max)} g`, lv: v / max});
+
+const mealLayers = meals => meals.map(m => ({w: totals(m.items).k, name: esc(m.name), sub: `${m.time}, ${m.prov === 'manual' ? 'typed' : 'from a photo'}`, num: n(totals(m.items).k)}));
+// The day's energy: meals are the layers, the figure is the headroom. `pend` is a proposal that is not counted yet.
+function dayLevel(id, k, layers, o = {}) {
+  const top = S.G.kcal, pend = o.pend || 0, sum = k + pend, sfx = pend ? ' if you add it' : '';
+  return level(id, {h: o.h, foot: o.foot, from: o.from, lv: k / top, pv: pend / top, top: ['Top end', n(top) + ' kcal'], fig: n(Math.max(0, top - sum)), cap: 'kcal of headroom' + sfx,
+    over: ['+' + n(sum - top), 'kcal over the top end' + sfx], layers, mist: 'Proposed, not counted yet', mistHref: o.mistHref,
+    label: `Energy: ${n(k)} of ${n(top)} kilocalories counted${pend ? `, ${n(pend)} more proposed and not counted yet` : ''}`});
+}
+
+function mealRow(m) {
+  const t = totals(m.items), r = m.call && S.calls[m.call];
+  return `<article class="te-meal"><div class="te-meal__top"><h3>${esc(m.name)}</h3><span class="te-num">${n(t.k)} <small>kcal</small></span></div>
+<p class="te-small">Protein ${n(t.p)} g, carbs ${n(t.c)} g, fat ${n(t.f)} g</p>
+<p class="te-small te-soft">${m.time}, ${m.prov === 'manual' ? 'typed by you' : 'from a photo, checked by you'}.${m.note ? ' ' + esc(m.note) : ''}</p>
+${r ? `<button class="te-link" type="button" data-act="cost" data-id="${r.id}">Working and cost${isOver(r) ? ': over its top end' : ''}</button>` : ''}</article>`;
+}
+// What one AI call cost: tokens and time, each a level against its own top end.
+function costHtml(r) {
+  const tok = r.tin + r.tout, over = [tok > r.bt && `${n(tok - r.bt)} tokens`, r.ms > r.bm && `${sec(r.ms - r.bm)} s`].filter(Boolean);
+  return `<p><strong>${over.length ? `Over its top end by ${over.join(' and ')}.` : 'Inside both top ends.'}</strong> ${r.feature}, ${r.at}.</p>
+<div class="te-tubes">${tube('c-tok', `Tokens: ${n(tok)} of ${n(r.bt)}`, tok / r.bt, n(Math.abs(r.bt - tok)), tok > r.bt ? `tokens over the top end of ${n(r.bt)}` : `tokens of headroom, of ${n(r.bt)}`)}${tube('c-ms', `Time: ${sec(r.ms)} of ${sec(r.bm)} seconds`, r.ms / r.bm, sec(Math.abs(r.bm - r.ms)), r.ms > r.bm ? `seconds over the top end of ${sec(r.bm)}` : `seconds of headroom, of ${sec(r.bm)}`)}</div>
+<dl class="te-lines">${line('Provider', r.provider)}${line('Model rounds', r.rounds)}${r.lookups ? line('Food lookups', r.lookups) : ''}${line('Tokens sent', n(r.tin))}${line('Tokens in the answer', n(r.tout))}${line('Time', sec(r.ms) + ' s')}</dl>
+<p class="te-small te-soft">${r.who}</p>`;
+}
+const totalsHtml = its => { const t = totals(its); return `<p class="te-small te-soft">Totals, added up by TopEnd from USDA values</p><dl class="te-lines">${line('Energy', n(t.k) + ' kcal', 'is-sum')}${line('Protein', n(t.p) + ' g')}${line('Carbohydrate', n(t.c) + ' g')}${line('Fat', n(t.f) + ' g')}</dl>`; };
+const CONF = ['', 'A guess: check the portion', 'Fairly sure', 'Sure of this'];
+
+// A portion is still the AI's guess until you change it.
+const isAi = it => it.was != null && it.g === it.was;
+const itemState = it => it.was == null ? 'Added by you' : isAi(it) ? `AI guess. ${CONF[it.conf]}` : `Changed by you. The AI guessed ${it.was} g`;
+const proposalLevel = () => dayLevel('p-level', dayTotals(S.meals).k, mealLayers(S.meals), {h: 560, foot: 56, pend: totals(S.proposal.items).k});
+
+function proposalHtml() {
+  const p = S.proposal, r = S.calls[p.call];
+  return proposalLevel() + `<section class="te-sheet te-sheet--dock" aria-label="AI proposal"><p class="te-small te-soft">${r.provider} found ${p.found} foods. Nothing is counted until you add it.</p>
+<ul>${p.items.map((it, i) => { const f = FOODS[it.food]; return `<li class="te-item"><div><strong>${f.name}</strong><br><span class="te-small te-soft">USDA: ${f.usda}</span></div>
+<label class="te-item__qty"><span class="te-sr">Portion of ${f.short} in grams</span><input class="te-input te-input--num${isAi(it) ? ' is-ai' : ''}" id="qty-${i}" type="number" inputmode="numeric" min="0" max="2000" step="5" value="${it.g}" data-in="qty" data-id="${i}"><span class="te-unit">g</span></label>
+<div class="te-item__foot"><span id="st-${i}">${itemState(it)}</span><button class="te-btn te-btn--small" type="button" data-act="p-remove" data-id="${i}" aria-label="Remove ${f.short}">Remove</button></div></li>`; }).join('')}</ul>
+<div class="te-field"><label for="p-add">Add a food the AI missed</label><select class="te-input" id="p-add" data-on="p-add"><option value="">Choose a food</option>${Object.entries(FOODS).filter(([k]) => !p.items.some(it => it.food === k)).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join('')}</select></div>
+<div class="te-totals" id="p-totals">${totalsHtml(p.items)}</div>
+<div class="te-row"><button class="te-btn te-btn--primary" type="button" data-act="p-save"${p.items.length ? '' : ' disabled'}>${p.items.length ? 'Add to today' : 'Add one food first'}</button><button class="te-btn" type="button" data-act="p-discard">Discard</button></div>
+<button class="te-link" type="button" data-act="cost" data-id="${r.id}">Working and cost${isOver(r) ? ': over its top end' : ''}</button></section>`;
+}
+function coachMsg(m) {
+  if (m.you) return `<article class="te-coach te-coach--you"><span class="te-label">You</span><p>${esc(m.text)}</p></article>`;
+  if (m.dismissed) return `<article class="te-coach te-coach--dismissed"><span class="te-label">Coach, dismissed by you</span><p>${m.text}</p><div class="te-row"><button class="te-btn te-btn--small" type="button" data-act="c-undo" data-id="${m.id}">Undo</button></div></article>`;
+  const sug = m.why && !m.info;
+  return `<article class="te-coach"><span class="te-label">${sug ? (m.used ? 'Coach, in today\'s plan' : 'Coach suggests') : 'Coach'}</span><p>${m.text}</p>
+${m.why ? `<details class="te-why" data-id="${m.id}"${m.open ? ' open' : ''}><summary>Why</summary><ul>${m.why.map(([t, , p]) => `<li><span>${t}</span>${p ? `<span class="te-small te-soft">${p}</span>` : ''}</li>`).join('')}</ul></details>` : ''}
+<div class="te-row">${sug ? (m.used ? '<span class="te-tag te-tag--on">Added to today\'s plan</span>' : `<button class="te-btn te-btn--small te-btn--primary" type="button" data-act="c-use" data-id="${m.id}">Use it</button>`) : ''}${m.why ? `<button class="te-btn te-btn--small" type="button" data-act="c-dismiss" data-id="${m.id}">Dismiss</button>` : ''}${m.call ? `<button class="te-link" type="button" data-act="cost" data-id="${m.call}">Working and cost</button>` : ''}</div>
+${m.why ? '<p class="te-small te-soft">A suggestion from your own data, not medical advice.</p>' : ''}</article>`;
+}
+function habitDays(h) {
+  const names = ['Monday', 'Tuesday', 'Wednesday', 'today'];
+  const label = 'This week: ' + h.week.map((v, i) => `${names[i]} ${v ? 'met' : i === 3 ? 'open' : 'missed'}`).join(', ');
+  return `<ol class="te-days" aria-label="${label}">${[...'MTWTFSS'].map((d, i) => `<li class="${i > 3 ? 'is-future' : (h.week[i] ? 'is-met' : '') + (i === 3 ? ' is-today' : '')}">${d}</li>`).join('')}</ol>`;
+}
+const habitRow = h => `<div class="te-habit"><div class="te-habit__top"><strong>${h.rule}</strong><span class="te-num">${h.streak} <small>${h.unit}</small></span></div><span class="te-small te-soft">${h.window}. ${h.how}</span>${habitDays(h)}</div>`;
+// On its own screen a habit is a level too: what the week has so far, against what its window asks for.
+function habitBlock(h) {
+  const need = +h.window.match(/\d+/)[0], met = h.week.reduce((x, y) => x + y, 0);
+  return `<section class="te-stack" aria-label="${h.rule}">${band('hb-' + h.id, {name: h.rule, sub: met >= need ? 'Met for this week' : `${met} of ${need} so far this week`, num: h.streak, of: h.unit + ' in a row', lv: Math.min(1, met / need)})}
+<div class="blk"><p class="te-small te-soft">${h.window}. ${h.how}</p>${habitDays(h)}${h.manual ? `<div class="te-row"><button class="te-btn te-btn--small" type="button" data-act="habit-mark" data-id="${h.id}">${h.week[3] ? 'Clear today' : 'Mark today done'}</button></div>` : ''}</div></section>`;
+}
+
+function consentRow(k, where) {
+  const c = CONSENTS[k], last = S.history.find(e => e.key === k), on = S.consents[k];
+  return `<div class="te-consent"><div><label for="c-${k}">${c.purpose}</label><p class="te-small te-soft" id="c-${k}-d">${c.desc(where === 'Onboarding' ? 'the AI provider you choose in the next step' : S.provider)}</p><p class="te-small${on ? '' : ' te-soft'}">${on ? `Allowed by you${last ? ', ' + last.t : ''}` : last ? `Off. Withdrawn by you, ${last.t}` : 'Off'}</p></div><input class="te-switch" type="checkbox" role="switch" id="c-${k}" aria-describedby="c-${k}-d" data-on="consent" data-id="${k}" data-where="${where}"${on ? ' checked' : ''}></div>`;
+}
+
+const goalFmt = (g, v) => g.kind === 'kg' ? wt(v) : g.kind === 'time' ? mmss(v) : hm(v);
+const goalDone = g => Math.max(0, Math.min(1, (g.start - g.now) / (g.start - g.target)));
+const goalGap = g => { const d = Math.abs(g.now - g.target); return g.kind === 'kg' ? wt(d) : g.kind === 'time' ? Math.round(d) + ' s' : Math.round(d) + ' min'; };
+function goalBlock(g) {
+  const pr = g.up ? (g.now >= g.target ? {status: 'Reached', text: 'You are at the target.'} : project({...g, now: g.target, target: g.now})) : project(g);
+  const tag = pr.status === 'Off track' ? ' te-tag--over' : ['Ahead', 'On track', 'Reached'].includes(pr.status) ? ' te-tag--on' : '';
+  return `<section class="te-stack" aria-labelledby="${g.id}-h"><div class="blk"><div class="te-row te-row--between"><h2 class="heading" id="${g.id}-h">${g.name}</h2><span class="te-tag${tag}">${pr.status}</span></div></div>
+${band(g.id, {name: pr.status === 'Reached' ? 'Reached' : goalGap(g) + ' to go', sub: `Now ${goalFmt(g, g.now)}, started at ${goalFmt(g, g.start)}`, num: goalFmt(g, g.target), of: 'target', lv: goalDone(g)})}
+<div class="blk"><p class="te-small te-soft">${pr.text} ${g.prov[1]}.</p>
+${g.kind === 'kg' ? numField('goal-target', 'Change the target', S.units === 'metric' ? g.target.toFixed(1) : (g.target * 2.20462).toFixed(1), S.units === 'metric' ? 'kg' : 'lb', 'goal-target', 'The status and projected date update when you change it.', 'step="0.5" min="30" max="400"') : ''}</div></section>`;
+}
+
+// ---------- screens ----------
+const V = {
+  'log-meal'() {
+    const st = S.log.stage, typed = `<form class="blk" id="typed-form"><h2 class="heading">Or type one food</h2><div class="te-field"><label for="typed-food">Food</label><select class="te-input" id="typed-food">${Object.entries(FOODS).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join('')}</select></div>
+<div class="te-field"><label for="typed-g">Portion</label><div class="te-row" style="flex-wrap:nowrap"><input class="te-input te-input--num" id="typed-g" type="number" inputmode="numeric" min="1" max="2000" value="100" required><span class="te-unit">g</span></div></div><div class="te-row"><button class="te-btn" type="submit">Add typed meal</button></div></form>`;
+    if (st === 'reading') { const j = S.photoJob; return head('Reading your photo', 'You can leave this screen. The job keeps running and tells you when it is done.') +
+      `<ol class="te-bands" aria-label="Job steps">${j.steps.map((s, i) => `<li class="te-band" style="--lv:${i < j.si ? 1 : i === j.si ? 0.5 : 0}"><span><b>${s}</b></span><span><small>${i < j.si ? 'Done' : i === j.si ? 'Running' : 'Waiting'}</small></span></li>`).join('')}</ol>` +
+      blk(`<p class="te-small te-soft">Top ends for this photo: ${n(S.tops.tokens)} tokens and ${sec(S.tops.ms)} s. What it cost is one tap away when it is done.</p><div class="te-row"><button class="te-btn" type="button" data-act="job-cancel" data-id="${j.id}">Cancel</button></div>`); }
+    if (st === 'proposal' && S.proposal) return head('Check the proposal', 'The AI named the foods and guessed the grams. Correct a portion, remove what is wrong, add what is missing. TopEnd does the sums.') + proposalHtml();
+    if (st === 'saved') { const from = S.log.from; S.log.from = null; const m = S.meals.find(x => x.id === S.lastSaved);
+      return head('Added to today', `${n(totals(m.items).k)} kcal now counts toward today.`) + dayLevel('s-day', dayTotals(S.meals).k, mealLayers(S.meals), {h: 420, from}) + blk(mealRow(m) + '<div class="te-row"><a class="te-btn te-btn--primary" href="#nutrition">See today\'s meals</a><button class="te-btn" type="button" data-act="log-again">Log another</button></div>'); }
+    if (!S.consents.photo) return head('Log a meal') + empty('Photo reading is off', 'You have not allowed TopEnd to send meal photos to an AI provider. Allow it in Privacy, or type the meal below.', '<a class="te-btn te-btn--primary" href="#privacy">Open Privacy</a>') + typed;
+    return head('Log a meal', 'Take a photo of your plate. The AI names the foods, you check the portions, TopEnd does the sums.') +
+      `<div class="viewfinder" role="img" aria-label="Mock camera showing example plate ${S.shot % SHOTS.length + 1} of ${SHOTS.length}"><span class="te-tag">Mock camera, example plate ${S.shot % SHOTS.length + 1} of ${SHOTS.length}</span><div class="plate"><i class="f1"></i><i class="f2"></i><i class="f3"></i></div></div>` +
+      blk(`<button class="te-btn te-btn--primary te-btn--block" type="button" data-act="shoot">Take photo</button><p class="te-small te-soft">The photo goes to ${S.provider} to name the foods. Top ends for this photo: ${n(S.tops.tokens)} tokens and ${sec(S.tops.ms)} s.</p>`) + typed;
+  },
+
+  sleep() {
+    if (!S.nights.length) return head('Sleep', '', 1) + empty('No nights yet', 'Sleep comes from a connected device. After the first sync, last night shows here.', '<a class="te-btn te-btn--primary" href="#connections">Open Connections</a>');
+    const sel = Math.min(S.selNight, S.nights.length - 1), nt = S.nights[sel], lastN = sel === S.nights.length - 1, gap = S.G.sleep - nt.min;
+    return head('Sleep', lastN ? 'Last night, Thu 10 Dec' : 'Night to ' + nt.label, 1) +
+      level('sl', {h: 480, soft: 1, label: `Asleep ${hm(nt.min)} against a target of ${hm(S.G.sleep)}`, lv: Math.min(1, nt.min / S.G.sleep), top: ['Target', hm(S.G.sleep)], fig: gap > 0 ? gap : '+' + -gap, cap: gap > 0 ? 'min short of your target' : 'min past your target',
+        layers: lastN ? [{w: 80, name: 'Deep', num: '1 h 20'}, {w: 230, name: 'Core', num: '3 h 50'}, {w: 100, name: 'REM', num: '1 h 40'}] : [{w: 1, name: 'Asleep', num: hm(nt.min)}]}) +
+      blk(`<dl class="te-lines">${line('Asleep', hm(nt.min), 'is-sum')}${lastN ? line('In bed', '23:40 to 06:52') + line('Awake', '22 min') : ''}</dl><p class="te-small te-soft">Measured by Garmin Connect.${lastN ? '' : ' The example data has stage detail for last night only.'}</p>`) +
+      (lastN ? blk(`${seg('feel', 'How did you feel on waking?', [['tired', 'Tired'], ['ok', 'OK'], ['rested', 'Rested']], S.feel, 'feel')}<p class="te-small te-soft">${S.feel ? 'Chosen by you, kept beside the measured night.' : 'Your own rating is kept beside the measured night.'}</p>`, ' aria-label="How you felt"') : '') +
+      blk(`<h2 class="heading" id="sh-h">Last 7 nights</h2>${week(S.nights.map(x => x.min), S.nights.map(x => x.label), sel, 'night', S.G.sleep, v => hm(v) + ' asleep', 'Time asleep per night, last 7 nights', 1)}<p class="te-small te-soft">The line is your ${hm(S.G.sleep)} target. Tap a night to see it.</p>`, ' aria-labelledby="sh-h"');
+  },
+
+  training() {
+    const add = '<div class="te-row"><button class="te-btn te-btn--primary" type="button" data-act="add-session">Add a session</button></div>';
+    if (!S.sessions.length) return head('Training', '', 1) + empty('No sessions yet', 'Sessions come from a connected device, or you can type one.', add);
+    const wk = S.sessions.filter(s => s.wk), mins = weekMins(), load = wk.reduce((a, s) => a + (s.load || 0), 0), unmeasured = wk.filter(s => s.load == null).length;
+    return head('Training', 'Week of Mon 7 Dec', 1) +
+      level('tr', {h: 480, label: `Training this week: ${hm(mins)} of ${hm(S.G.train)}`, lv: mins / S.G.train, top: ['Top end this week', hm(S.G.train)], fig: Math.max(0, S.G.train - mins), cap: 'min of headroom this week', over: ['+' + (mins - S.G.train), 'min over the top end'],
+        layers: wk.slice().reverse().map(s => ({w: s.secs, name: esc(s.title), sub: `${s.d} Dec`, num: mmss(s.secs)}))}) +
+      blk(`<dl class="te-lines">${line('Sessions this week', wk.length)}${line('Measured load', load + (unmeasured ? `, ${unmeasured} session${unmeasured > 1 ? 's' : ''} not measured` : ''))}</dl>${add}`) +
+      `<section class="blk blk--rows" aria-labelledby="ts-h"><h2 class="heading" id="ts-h">Sessions</h2>${S.sessions.map(s => `<div class="te-session"><div class="te-session__date">${s.d}<small>Dec</small></div><div><strong>${esc(s.title)}</strong><br><span class="te-small te-soft">${s.km ? dist(s.km) + ', ' : ''}${esc(s.detail)}. ${s.prov === 'manual' ? 'Typed by you' : 'Measured by Garmin Connect'}</span></div>
+<dl class="te-session__nums"><div><dt>Time</dt><dd>${mmss(s.secs)}</dd></div><div><dt>Load</dt><dd>${s.load == null ? 'not measured' : s.load}</dd></div><div><dt>Effort</dt><dd>${s.effort} / 10</dd></div></dl></div>`).join('')}</section>`;
+  },
+
+  goals() {
+    if (!S.goals.length) return head('Goals', '', 1) + empty('No goals yet', 'A goal is a number and a date. In this prototype, goals come with the example data.', '<button class="te-btn te-btn--primary" type="button" data-act="restore">Restore example data</button>');
+    return head('Goals', 'Each goal shows where the current trend lands, not a promise.', 1) + S.goals.map(goalBlock).join('');
+  },
+
+  habits() {
+    if (!S.habits.length) return head('Habits', '', 1) + empty('No habits yet', 'A habit is a measurable rule and a window. In this prototype, habits come with the example data.', '<button class="te-btn te-btn--primary" type="button" data-act="restore">Restore example data</button>');
+    return head('Habits', 'A streak follows the habit\'s own window: one missed day inside it does not reset the count.', 1) + S.habits.map(habitBlock).join('');
+  },
+
+  privacy() {
+    return head('Privacy', 'What leaves TopEnd, for which purpose, and the record of every change.', 1) +
+      `<section class="blk blk--rows" aria-labelledby="pc-h"><h2 class="heading" id="pc-h">Consent, one purpose at a time</h2>${Object.keys(CONSENTS).map(k => consentRow(k, 'Privacy')).join('')}</section>` +
+      blk(`<h2 class="heading" id="pd-h">Your data</h2><p class="te-small te-soft">Export gives you every record in one file. Erase removes everything from TopEnd and disconnects every connection.</p>
+<div class="te-row"><button class="te-btn" type="button" data-act="export">Export my data</button><button class="te-btn te-btn--danger" type="button" data-act="erase-ask">Erase my data</button></div><button class="te-link" type="button" data-act="restore">Restore example data (prototype only)</button>`, ' aria-labelledby="pd-h"') +
+      blk(`<h2 class="heading" id="pl-h">Consent history</h2><p class="te-small te-soft">Every change, newest first. Entries are added, never edited.</p><table class="history"><thead><tr><th scope="col">When</th><th scope="col">Purpose</th><th scope="col">Change</th></tr></thead><tbody>${S.history.map(e => `<tr><td>${e.t}</td><td>${e.what}<br><span class="te-small te-soft">in ${e.where}</span></td><td>${e.change}</td></tr>`).join('')}</tbody></table>`, ' aria-labelledby="pl-h"');
+  },
+
+  more() {
+    const last = S.nights.at(-1), mins = weekMins(), cn = Object.values(S.conns).filter(c => c.on).length, ck = Object.values(S.consents).filter(Boolean).length, nc = Object.keys(S.consents).length;
+    const gd = S.goals.length ? S.goals.reduce((a, g) => a + goalDone(g), 0) / S.goals.length : 0, met = S.habits.filter(h => h.week[3]).length;
+    return head('More', 'Everything else, each at its level.') + `<nav class="te-bands" aria-label="More screens">${[
+      ['sleep', 'Sleep', last ? 'Last night' : 'No nights yet', last ? hm(last.min) : '', last ? `of ${hm(S.G.sleep)}` : '', last ? Math.min(1, last.min / S.G.sleep) : 0],
+      ['training', 'Training', 'This week', hm(mins), `of ${hm(S.G.train)}`, mins / S.G.train],
+      ['goals', 'Goals', 'Average way to target', Math.round(gd * 100) + '%', `${S.goals.length} set`, gd],
+      ['habits', 'Habits', 'Met so far today', met, `of ${S.habits.length}`, S.habits.length ? met / S.habits.length : 0],
+      ['connections', 'Connections', 'Connected', cn, `of ${Object.keys(S.conns).length}`, cn / Object.keys(S.conns).length],
+      ['privacy', 'Privacy', 'Purposes allowed', ck, `of ${nc}`, ck / nc],
+      ['app-settings', 'Settings', `${S.provider}, ${n(S.tops.tokens)} tokens a photo`, '', '', 0],
+      ['body', 'Body', 'Each part lit by your routine', '', 'Later step', 0],
+      ['onboarding', 'Onboarding', 'Run it again', '', '', 0],
+      ['signin', 'Sign-in', 'First release, step 1', '', '', 0],
+      ['home', 'App shell', 'First release, step 1', '', '', 0],
+    ].map(([r, name, sub, num, of, lv]) => band('m-' + r, {href: '#' + r, name, sub, num, of, lv})).join('')}</nav>`;
+  },
+
+  onboarding() {
+    const nav = (next = 'Next') => `<div class="te-row"><button class="te-btn" type="button" data-act="ob-back">Back</button><button class="te-btn te-btn--primary" type="button" data-act="ob-next">${next}</button></div>`;
+    const step = (title, sub) => `<header class="te-stack"><p class="ob-step">Step ${S.ob} of 4</p><h1 class="title">${title}</h1><p class="te-small">${sub}</p></header>`;
+    const [rise, vars] = lvStyle('ob', S.ob ? S.ob / 4 : 0.14, 0, (PREV.ob || [0])[0]);
+    return `<div class="ob${rise}" style="${vars}">${[
+      () => `<h1 class="ob-mark">${WORDMARK}</h1><p class="display">Everything has a top end.</p><p>Energy, sleep, training, even what the AI costs. TopEnd draws each one as a level and tells you the headroom you have left.</p><p>The coach names the records it used, and nothing the AI proposes counts until you add it.</p><div class="te-row"><button class="te-btn te-btn--primary" type="button" data-act="ob-next">Set up</button><a class="te-btn" href="#today">Skip to the app</a></div>`,
+      () => step('What are you working toward?', 'You can change all of this later in Goals.') + `${seg('focus', 'Main goal', [['fat', 'Lose fat'], ['strength', 'Get stronger'], ['steady', 'Stay steady']], S.G.focus, 'focus')}${numField('g-kcal', 'Daily energy top end', S.G.kcal, 'kcal', 'g-kcal', '', 'step="50" min="1000" max="6000"')}${numField('g-p', 'Daily protein target', S.G.p, 'g', 'g-p', 'Used by the Today screen and the protein habit.', 'step="5" min="20" max="400"')}` + nav(),
+      () => step('Which units?', 'This changes how weight and distance are shown.') + `${seg('units', 'Units', [['metric', 'Metric'], ['imperial', 'Imperial']], S.units, 'units')}<p class="te-hint">${S.units === 'metric' ? 'Weight in kg, distance in km.' : 'Weight in lb, distance in miles.'} Food portions are always in grams.</p>` + nav(),
+      () => step('What may leave TopEnd?', 'Each purpose is separate and all of them can stay off: you can type meals by hand. Change them any time in Privacy.') + `<div>${Object.keys(CONSENTS).map(k => consentRow(k, 'Onboarding')).join('')}</div>` + nav(),
+      () => step('Which AI provider?', 'This service names the foods in your photos and writes coach replies. TopEnd works the same with either.') + `${seg('prov', 'Provider', [['Claude', 'Claude'], ['OpenAI', 'OpenAI']], S.provider, 'provider')}<p class="te-hint">Every AI call has two top ends of its own, ${n(S.tops.tokens)} tokens and ${sec(S.tops.ms)} s for a meal photo, and shows what it used against them.</p>` + nav('Open TopEnd'),
+    ][S.ob]()}</div>`;
+  },
+};
+
+// ---------- first release, step 1: sign-in (D1) and app shell (D2); body status (D3, a later step) ----------
+// Invented sample data: no real person or account.
+const S1 = {
+  owner: 'owner@example.com', stranger: 'sam.reader@example.com', long: 'alexandra.konstantinopoulou.training@example-mail.co.uk',
+  signin: [['out', 'Signed out'], ['signing', 'Signing in'], ['refused', 'Not the owner'], ['unavailable', 'Sign-in unavailable'], ['ended', 'Sign-in ended']],
+  home: [['home', 'Opening screen'], ['loading', 'Loading'], ['offline', 'No connection'], ['unreachable', 'Server not answering'], ['install', 'Install offered'], ['installios', 'Install hint, iPhone'], ['unsent', 'Not sent yet'], ['later', 'Later steps'], ['account', 'Account open']],
+  steps: ['Foundation', 'Meals and targets', 'Medication, supplements and care', 'Sleep and training', 'Goals, habits and dependencies', 'Training and day plans', 'Dashboards'],
+  parts: [['today', 'Today', 3], ['meals', 'Meals', 2], ['care', 'Body & care', 3], ['sleep', 'Sleep & training', 4], ['goals', 'Goals & habits', 5], ['plans', 'Plans', 6], ['dash', 'Dashboards', 7]],
+  unsent: () => [{id: 'u1', what: 'Meal photo', at: '12:41'}, {id: 'u2', what: 'Typed meal: “oat bowl with berries and whey”', at: '08:05'}],
+};
+const S1R = ['signin', 'home'];
+S.s1 = {signin: 'out', home: 'home', wide: false, long: false, unsent: S1.unsent()};
+const GMARK = '<svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+const s1Mail = who => S.s1.long ? S1.long : who === 'owner' ? S1.owner : S1.stranger;
+const wbr = s => esc(s).replace('@', '@<wbr>');
+const mark = id => WORDMARK.replace(/gwID/g, id);
+const greet = () => { const h = new Date().getHours(); return h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening'; };
+const s1Opts = () => (S1[S.route] || []).map(([v, l]) => `<option value="${v}"${v === S.s1[S.route] ? ' selected' : ''}>${l}</option>`).join('');
+const s1Strip = () => `<div class="s1-strip"><a class="te-link" href="#more">More</a><label class="te-sr" for="s1-pick-m">Prototype state</label><select class="te-input" id="s1-pick-m" data-on="s1-pick">${s1Opts()}</select></div>`;
+const s1Btn = (label, act, cls = ' te-btn--primary', id = '') => `<button class="te-btn${cls}" type="button" data-act="${act}"${id ? ` data-id="${id}"` : ''}>${label}</button>`;
+const s1Toast = (title, text) => { const j = {id: ++seq, fin: {title, text}}; S.jobs.push(j); paintToasts(); say(`${title}. ${text}`); setTimeout(dropJob, 3000, j.id); };
+const s1Focus = () => { const h = $('#s1-h'); if (h) h.focus({preventScroll: true}); };
+
+// The day ring: 06:00 on the left, noon on top, the light where the clock is now.
+function dayRing(id) {
+  const d = new Date(), h = d.getHours() + d.getMinutes() / 60, a = Math.PI - ((h - 6 + 24) % 24) / 24 * 2 * Math.PI;
+  const x = 200 + 150 * Math.cos(a), y = 200 - 150 * Math.sin(a), up = y <= 200.5, now = pad(d.getHours()) + ':' + pad(d.getMinutes());
+  const ly = up ? (y < 90 ? y + 44 : y - 26) : (y > 310 ? y - 26 : y + 44), lx = Math.min(330, Math.max(70, x));
+  return `<svg class="s1-ring" viewBox="0 0 400 400" role="img" aria-label="Your day as a ring: daytime above the line, night below. Now ${now}."><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--glow-1)"/><stop offset=".6" style="stop-color:var(--glow-2)"/><stop offset="1" style="stop-color:var(--glow-3)"/></linearGradient></defs>
+<path class="s1-ring__night" d="M350 200A150 150 0 0 1 50 200"/><path class="s1-ring__day${ARRIVE ? ' is-draw' : ''}" pathLength="1" d="M50 200A150 150 0 0 1 350 200" stroke="url(#${id})"/><line class="s1-ring__horizon" x1="16" y1="200" x2="384" y2="200"/>
+${[[50, 230, '06:00'], [350, 230, '18:00'], [200, 30, '12:00'], [200, 388, '00:00']].filter(([tx, ty]) => Math.hypot(tx - x, ty - 6 - y) > 40).map(([tx, ty, t]) => `<text class="s1-ring__tick" x="${tx}" y="${ty}" text-anchor="middle">${t}</text>`).join('')}
+<circle class="s1-ring__sun${up ? '' : ' is-night'}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="12"/><text class="s1-ring__now" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">now ${now}</text></svg>`;
+}
+
+function railS1() {
+  return `<div class="te-stack"><p class="te-label">${S.route === 'signin' ? 'Sign-in (D1)' : 'App shell (D2)'}, first release step 1</p>
+<div class="te-field"><label for="s1-pick-r">State</label><select class="te-input" id="s1-pick-r" data-on="s1-pick">${s1Opts()}</select></div>
+${seg('s1w', 'Width', [['phone', 'Phone 390'], ['wide', 'Laptop 1440']], S.s1.wide ? 'wide' : 'phone', 's1-wide')}
+<label class="check"><input class="te-switch" type="checkbox" role="switch" id="s1-long" data-on="s1-long"${S.s1.long ? ' checked' : ''}><span class="te-small">Longest email</span></label></div>`;
+}
+function railBody() {
+  return `<div class="te-stack"><p class="te-label">Body status (D3), an exploration for a later step</p>
+${seg('bdw', 'Width', [['phone', 'Phone 390'], ['wide', 'Laptop 1440']], S.s1.wide ? 'wide' : 'phone', 's1-wide')}
+<label class="check"><input class="te-switch" type="checkbox" role="switch" id="bd-no3d" data-on="bd-no3d"${S.body.no3d ? ' checked' : ''}><span class="te-small">3D not available</span></label>
+${seg('bdsx', 'Body', [['male', 'Male'], ['female', 'Female']], S.body.sex, 'bd-sex')}</div>`;
+}
+const REDRAWN = ['today', 'nutrition', 'coach', 'connections', 'app-settings'];
+function railRedrawn() {
+  return `<div class="te-stack"><p class="te-label">Redrawn after your comment of 13 Dec, for later steps</p>
+${seg('rdw', 'Width', [['phone', 'Phone 390'], ['wide', 'Laptop 1440']], S.s1.wide ? 'wide' : 'phone', 's1-wide')}
+${BODY_R() ? seg('rdsx', 'Body', [['male', 'Male'], ['female', 'Female']], S.body.sex, 'bd-sex') : ''}</div>`;
+}
+function fitWide() {
+  const on = S.s1.wide && [...S1R, 'body', ...REDRAWN].includes(S.route) && innerWidth > 760, ph = $('.phone');
+  ph.classList.toggle('is-wide', on);
+  ph.style.setProperty('--k', on ? Math.min(1, (innerWidth - 264 - 48 - 40) / 1440, (innerHeight - 40) / 900).toFixed(3) : 1);
+}
+addEventListener('resize', () => { fitWide(); if (BODY_R()) mountBody(); });
+
+function s1Home() {
+  const s = S.s1.home, later = s === 'later', owner = s1Mail('owner'), init = esc(owner[0].toUpperCase());
+  const parts = later ? S1.parts : [['home', 'Home', 1]], cur = later ? 'today' : 'home';
+  const who = `<button class="s1-who" type="button" data-act="s1-acct" aria-haspopup="dialog" aria-label="Account, signed in as ${esc(owner)}">${init}</button>`;
+  let note = '';
+  if (s === 'unreachable') note = `<section class="s1-note" aria-labelledby="nt-h"><h2 id="nt-h">TopEnd can’t reach its server.</h2><p class="te-small te-soft">What you capture waits on this device.</p><div class="te-row">${s1Btn('Try again', 's1-retry', ' te-btn--primary te-btn--small')}</div></section>`;
+  if (s === 'install' || s === 'installios') note = `<section class="s1-note s1-note--glow" aria-labelledby="nt-h"><h2 id="nt-h">Install TopEnd</h2><p class="te-small">${s === 'install' ? 'Open it from your home screen or dock, like any other app.' : 'Share → Add to Home Screen'}</p><div class="te-row">${s === 'install' ? s1Btn('Install', 's1-install', ' te-btn--primary te-btn--small') : ''}${s1Btn('Not now', 's1-notnow', ' te-btn--small')}</div></section>`;
+  const unsent = `<section class="blk blk--rows" aria-labelledby="us-h"><h2 class="heading" id="us-h">Not sent yet</h2><p class="te-small te-soft">Kept on this device until you send or discard it.</p>${S.s1.unsent.length ? S.s1.unsent.map(u => `<div class="s1-row"><div><strong>${esc(u.what)}</strong><br><span class="te-small te-soft">Made at ${u.at}</span></div><div class="te-row">${u.sending ? '<span class="te-small">Sending</span>'
+    : `<button class="te-btn te-btn--small te-btn--primary" type="button" data-act="s1-send" data-id="${u.id}" aria-label="Send ${esc(u.what)}, made at ${u.at}">Send</button><button class="te-btn te-btn--small" type="button" data-act="s1-discard" data-id="${u.id}" aria-label="Discard ${esc(u.what)}, made at ${u.at}">Discard</button>`}</div></div>`).join('') : '<p class="s1-row">Nothing is waiting.</p>'}</section>`;
+  const main = s === 'loading'
+    ? blk('<div class="te-stack" aria-busy="true"><span class="te-sr" role="status">Loading</span><div class="s1-skel" style="--h:42px;--w:62%"></div><div class="s1-skel" style="--w:85%"></div><div class="s1-skel" style="--h:200px"></div><div class="s1-skel" style="--h:76px"></div><div class="s1-skel" style="--h:76px"></div></div>')
+    : note + blk(`<header class="s1-hello"><h1 class="display" id="s1-h" tabindex="-1">${greet()}</h1><p>TopEnd is set up. Meals and targets come next.</p></header>`) + (s === 'unsent' ? unsent : '') +
+      `<div class="blk s1-ringbox">${dayRing('rgHome')}<p class="te-small te-soft">Your day on one ring. Meals, care, sleep and training land on it, step by step.</p></div>` +
+      `<section class="te-stack" aria-labelledby="st-h"><div class="blk"><h2 class="heading" id="st-h">The first release</h2></div><div class="te-bands">${S1.steps.map((t, i) => band('st-' + i, {name: t, sub: i === 0 ? 'Live' : i === 1 ? 'Next' : 'Ahead', num: '', of: `Step ${i + 1}`, lv: i === 0 ? 1 : i === 1 ? 0.12 : 0})).join('')}</div></section>`;
+  const nav = p => `<li><button type="button" data-act="s1-part" data-id="${p[0]}"${p[0] === cur ? ' aria-current="page"' : ''}><span>${p[1]}</span>${later && p[0] !== cur ? `<small>Step ${p[2]}</small>` : ''}</button></li>`;
+  return `<div class="s1 s1-app">${s1Strip()}${s === 'offline' ? `<p class="s1-off" role="status"><span>No connection. Nothing is sent until you’re back online.</span><button class="te-link" type="button" data-act="s1-online">Back online (prototype)</button></p>` : ''}
+<header class="s1-bar">${mark('gwBar')}${who}</header>
+<nav class="s1-side" aria-label="Main">${mark('gwSide')}<ul class="s1-nav">${parts.map(nav).join('')}</ul><button class="s1-who" type="button" data-act="s1-acct" aria-haspopup="dialog"><i aria-hidden="true">${init}</i><span><span class="te-sr">Account, signed in as </span>${wbr(owner)}</span></button></nav>
+<div class="s1-main">${main}</div>
+${later ? `<nav class="te-nav s1-tabs" aria-label="Main">${['today', 'meals', 'care', 'sleep'].map(id => S1.parts.find(p => p[0] === id)).map(p => `<button type="button" data-act="s1-part" data-id="${p[0]}"${p[0] === cur ? ' aria-current="page"' : ''}>${p[1]}</button>`).join('')}<button type="button" data-act="s1-more" aria-haspopup="dialog">More</button></nav>` : ''}</div>`;
+}
+
+function s1SignIn() {
+  const s = S.s1.signin, [rise, vars] = lvStyle('s1in', s === 'signing' ? 1 : s === 'out' ? 0.3 : 0.12, 0, (PREV.s1in || [0])[0]);
+  const G = `<span class="s1-g" aria-hidden="true">${GMARK}</span>`, small = `<p class="s1-mini">${mark('gwIn2')}</p>`;
+  const google = s === 'signing' ? '<button class="te-btn te-btn--primary te-btn--block" type="button" disabled aria-busy="true">Signing you in…</button>' : `<button class="te-btn te-btn--primary te-btn--block" type="button" data-act="s1-signin">${G}Continue with Google</button>`;
+  const body = {
+    out: () => `<h1 class="s1-mark" id="s1-h" tabindex="-1">${mark('gwIn')}</h1><p class="display">Your routine, on one timeline.</p>${google}<p class="te-small">Private app. Only the owner’s Google account can sign in.</p>`,
+    refused: () => `${small}<span class="te-tag te-tag--over s1-tag">Not the owner</span><h1 class="title" id="s1-h" tabindex="-1">This TopEnd belongs to someone else</h1><p>You signed in as <span class="s1-mail">${wbr(s1Mail())}</span>. Nothing was saved for this account.</p><div class="te-row">${s1Btn('Use another account', 's1-signin')}${s1Btn('Sign out', 's1-out', '')}</div>`,
+    unavailable: () => `${small}<h1 class="title" id="s1-h" tabindex="-1">Sign-in is unavailable right now</h1><p>TopEnd can’t reach Google sign-in. Check your connection and try again.</p><div class="te-row">${s1Btn('Try again', 's1-signin')}</div>`,
+    ended: () => `${small}<h1 class="title" id="s1-h" tabindex="-1">Your sign-in has ended</h1><p>Sign in again to continue.</p>${google}`,
+  };
+  return `<div class="s1 s1-in${rise}" style="${vars}">${s1Strip()}<div class="s1-in__art" aria-hidden="true">${dayRing('rgIn')}</div><div class="s1-in__body">${(body[s] || body.out)()}</div></div>`;
+}
+
+// D3: each part of the body lit by whether the routine that part depends on was kept. Example data, invented.
+// Parts are the ones the owner can steer: skin care, sleep, sugar, late eating, nutrients. keys = mesh names in open-anatomy-3d; sys = whole systems.
+const BODY = {
+  parts: [
+    ['skin', 'Skin', 'evenings', 3, ['skin']],
+    ['brain', 'Brain and sleep', 'nights', 4, ['brain', 'cerebellum', 'brainstem', 'pituitary']],
+    ['heart', 'Heart', 'min', 4, ['heart']],
+    ['liver', 'Liver', 'days', 2, ['liver', 'gallbladder']],
+    ['pancreas', 'Pancreas', 'days', 2, ['pancreas']],
+    ['stomach', 'Stomach and food pipe', 'days', 2, ['stomach', 'esophagus']],
+    ['gut', 'Gut', 'days', 2, ['small_intestine', 'colon', 'appendix']],
+    ['kidneys', 'Kidneys', 'days', 2, ['kidney_l', 'kidney_r', 'adrenal_l', 'adrenal_r']],
+    ['muscles', 'Muscles', 'sessions', 4, [], ['muscles']],
+    ['bones', 'Bones and joints', 'days', 2, [], ['skeleton']],
+  ],
+  today: {
+    skin: ['off', 3, 7, [['Skin routine done on 3 of 7 evenings. Your routine asks for every evening.', 'Marked by you'], ['Sunscreen on 2 of 5 sunny days.', 'Marked by you'], ['Asleep under 7 h on 4 nights. Sleep is part of this routine.', 'Measured by Garmin Connect']]],
+    brain: ['off', 3, 6, [['Asleep 7 h or more on 3 of 7 nights. Your routine asks for 6.', 'Measured by Garmin Connect'], ['Your 3 shortest nights came after dinner later than 21:00.', 'Measured by Garmin Connect, from your meals']]],
+    heart: ['on', 150, 150, [['Easy cardio this week: 150 of 150 min.', 'Measured by Garmin Connect'], ['Salt under 5 g on 6 of 7 days.', 'From your meals']]],
+    liver: ['off', 3, 6, [['Added sugar under 25 g on 3 of 7 days. Your routine asks for 6.', 'From your meals'], ['No alcohol logged in 21 days.', 'Typed by you']]],
+    pancreas: ['off', 3, 6, [['Added sugar under 25 g on 3 of 7 days.', 'From your meals'], ['Sweet snacks after 21:00 on 3 evenings.', 'From your meals']]],
+    stomach: ['off', 4, 6, [['Last meal 3 h before bed on 4 of 7 days. Your routine asks for 6.', 'From your meals'], ['Heartburn marked on 2 of the 3 late nights.', 'Marked by you'], ['On those nights you slept 40 min less.', 'Measured by Garmin Connect']]],
+    gut: ['on', 6, 6, [['Fibre at least 30 g on 6 of 7 days.', 'From your meals']]],
+    kidneys: ['on', 6, 6, [['Water at least 2.5 l on 6 of 7 days.', 'Typed by you'], ['Salt under 5 g on 6 of 7 days.', 'From your meals']]],
+    muscles: ['on', 3, 3, [['Strength sessions this week: 3 of 3.', 'Measured by Garmin Connect'], ['Protein at least 145 g on 6 of 7 days.', 'From your meals']]],
+    bones: ['none', 0, 0, [['No routine is set for bones and joints yet. Vitamin D and calcium come from your meals once you set a target.', '']]],
+  },
+};
+BODY.all = Object.fromEntries(BODY.parts.map(([id, , unit]) => { const of = BODY.today[id][2] || 7; return [id, ['on', of, of, [[`Every check in this routine was met: ${of} of ${of} ${unit}.`, 'Example data']]]]; }));
+BODY.none = Object.fromEntries(BODY.parts.map(([id, , , step]) => [id, ['none', 0, 0, [[`Nothing is tracked for this part yet. Its routine arrives in step ${step}.`, '']]]]));
+// The chosen part is kept per screen: Body, Today and Nutrition each light their own.
+S.body = {set: 'today', sex: 'male', sels: {nutrition: 'gut'}, get sel() { return this.sels[S.route] ?? null; }, set sel(v) { this.sels[S.route] = v; }};
+const BODY_R = () => ['body', 'today', 'nutrition'].includes(S.route);
+const BD_STATUS = {on: 'On routine', off: 'Off routine', none: 'Not tracked yet'};
+
+function bodyScreen() {
+  const D = BODY[S.body.set], no3d = B3.failed || S.body.no3d, sel = S.body.sel && BODY.parts.find(p => p[0] === S.body.sel), cnt = k => BODY.parts.filter(p => D[p[0]][0] === k).length;
+  const row = ([id, name, unit, step]) => { const [st, met, of] = D[id], [rise, vars] = lvStyle('bd-' + id, st === 'on' ? 1 : 0);
+    return `<button class="te-band${rise}" type="button" style="${vars}" data-act="bd-pick" data-id="${id}" aria-pressed="${S.body.sel === id}"><span><b>${name}</b><small>${st === 'off' ? `${met} of ${of} ${unit}` : st === 'none' && S.body.set === 'none' ? `Not tracked yet. Arrives in step ${step}.` : BD_STATUS[st]}</small></span><span>${st === 'off' ? '<span class="te-tag te-tag--over">Off routine</span>' : st === 'on' ? `<i>${met}</i><small>of ${of} ${unit}</small>` : ''}</span></button>`; };
+  const why = sel && D[sel[0]];
+  return `<div class="s1-strip"><label class="check"><input class="te-switch" type="checkbox" role="switch" id="bd-no3d-m" data-on="bd-no3d"${S.body.no3d ? ' checked' : ''}><span class="te-small">3D not available</span></label><select class="te-input" aria-label="Body" data-on="bd-sex">${[['male', 'Male body'], ['female', 'Female body']].map(([v, l]) => `<option value="${v}"${S.body.sex === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>` + head('Body', `Each part is lit by whether this week’s routine for it was kept. ${cnt('on')} on routine, ${cnt('off')} off, ${cnt('none')} not tracked. Example data.`, 1) +
+    blk(seg('bd-set', 'Example', [['today', 'Today'], ['all', 'All on routine'], ['none', 'Nothing tracked']], S.body.set, 'bd-set')) +
+    `<div class="bd"><div class="bd-l">` + (no3d ? `<div class="bd-stage bd-stage--none"><p class="te-small">The 3D view could not load here. The list has every part.</p></div>`
+      : `<div class="bd-stage" id="bd-stage">${B3.models[S.body.sex] ? '' : '<p class="te-small te-soft" id="bd-load" role="status">Loading the 3D body</p>'}</div>` +
+    blk(`<div class="bd-key te-small"><span><i class="bd-dot"></i>On routine</span><span><i class="bd-dot bd-dot--off"></i>Off routine</span><span><i class="bd-dot bd-dot--none"></i>Not tracked yet</span></div><p class="te-small te-soft">Drag to turn the body. Tap a part, or choose it in the list.</p><p class="te-small te-soft bd-credit">${AN_CREDIT}</p>`)) + `</div><div class="bd-r">` +
+    `<section class="blk" id="bd-detail" aria-live="polite">${sel ? `<div class="te-row te-row--between"><h2 class="heading">${sel[1]}</h2><span class="te-tag${why[0] === 'on' ? ' te-tag--on' : why[0] === 'off' ? ' te-tag--over' : ''}">${BD_STATUS[why[0]]}</span></div><ul class="bd-why">${why[3].map(([t, p]) => `<li><span>${t}</span>${p ? `<span class="te-small te-soft">${p}</span>` : ''}</li>`).join('')}</ul>` : ''}</section>` +
+    `<div class="te-bands" role="group" aria-label="Body parts">${BODY.parts.map(row).join('')}</div>` +
+    blk('<p class="te-small te-soft">This shows whether you kept your own routine, not how healthy a part is. It is not medical advice.</p>') + '</div></div>';
+}
+
+// The 3D body: real anatomy (open-anatomy-3d 0.1.0, CC BY 4.0), parts lit by the routine. Loaded on first visit to this screen.
+// Shipped beside this page: artifact pages cannot fetch from other hosts.
+const AN_SIZE = {male: 10152105, female: 10846313};
+const AN = 'anatomy/', AN_SYS = ['skin', 'skeleton', 'muscles', 'organs', 'vessels', 'nerves'];
+const AN_CREDIT = 'Anatomy: BodyParts3D © The Database Center for Life Science (CC BY 4.0); female organs: Human Reference Atlas 3D Reference Organs, HuBMAP (CC BY 4.0); female body: MakeHuman (CC0). Modified by open-anatomy-3d, CC BY 4.0.';
+const B3 = {models: {}, pending: {}, centers: {}};
+const b3fail = () => { B3.failed = 1; if (BODY_R()) queueMicrotask(render); };
+function mountBody() {
+  const st = $('#bd-stage');
+  if (!st || B3.failed || S.body.no3d) return;
+  if (!B3.lib) {
+    if (!B3.loading) {
+      B3.loading = 1;
+      Promise.all([import('three'), import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')])
+        .then(([T, {GLTFLoader}, {MeshoptDecoder}]) => { B3.lib = {T, GLTFLoader, MeshoptDecoder}; mountBody(); }, b3fail);
+    }
+    return;
+  }
+  if (!B3.r) { try { initBody(); } catch (e) { return b3fail(); } }
+  const sex = S.body.sex, model = B3.models[sex];
+  if (!model) return loadBody(sex);
+  if (B3.shown !== sex) { B3.g.clear(); B3.g.add(model); B3.shown = sex; }
+  $('#bd-load')?.remove();
+  st.prepend(B3.r.domElement);
+  const w = st.clientWidth, h = st.clientHeight;
+  B3.r.setSize(w, h, false); B3.cam.aspect = w / h; B3.cam.updateProjectionMatrix();
+  paintBody();
+  if (!B3.raf) B3.raf = requestAnimationFrame(bodyLoop);
+}
+function initBody() {
+  const T = B3.lib.T, r = new T.WebGLRenderer({antialias: true, alpha: true}), scene = new T.Scene(), cam = new T.PerspectiveCamera(30, 1, 0.02, 20), g = new T.Group();
+  r.setPixelRatio(Math.min(2, devicePixelRatio)); cam.position.set(0, 0, 3.9);
+  scene.add(new T.AmbientLight(0xffffff, 0.7));
+  const key = new T.DirectionalLight(0xffffff, 1.8); key.position.set(1, 2, 3); scene.add(key);
+  const under = new T.PointLight(0xd81f84, 8, 5, 1); under.position.set(0, -1.3, 1); scene.add(under);
+  scene.add(g);
+  // One material per part, one for the organs no routine steers yet (a faint ghost).
+  const mats = {ctx: new T.MeshStandardMaterial({roughness: 0.5, transparent: true, depthWrite: false})};
+  for (const [id] of BODY.parts) mats[id] = new T.MeshStandardMaterial({roughness: 0.4, metalness: 0.05, transparent: true});
+  for (const id of ['skin', 'muscles']) mats[id].depthWrite = false;
+  // A holographic rim: edges facing away from the camera glow in the part's colour; strength per part.
+  for (const m of Object.values(mats)) {
+    m.userData.rim = {value: 0}; m.userData.dw = m.depthWrite;
+    m.onBeforeCompile = sh => {
+      sh.uniforms.rimK = m.userData.rim;
+      sh.fragmentShader = 'uniform float rimK;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += emissive * rimK * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);');
+    };
+  }
+  const cv = r.domElement, still = matchMedia('(prefers-reduced-motion: reduce)');
+  cv.setAttribute('role', 'img');
+  let x0 = 0, moved = 0;
+  cv.addEventListener('pointerdown', e => { x0 = e.clientX; moved = 0; B3.drag = true; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => { if (!B3.drag) return; const dx = e.clientX - x0; x0 = e.clientX; moved += Math.abs(dx); g.rotation.y += dx * 0.012; });
+  const stop = () => { B3.drag = false; };
+  cv.addEventListener('pointercancel', stop); cv.addEventListener('lostpointercapture', stop);
+  cv.addEventListener('pointerup', e => {
+    B3.drag = false;
+    if (moved > 4) return;
+    const b = cv.getBoundingClientRect(), rc = new T.Raycaster();
+    rc.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1), cam);
+    // Tap through the skin and muscles to the organ under the finger.
+    const hits = rc.intersectObjects(g.children, true).filter(x => x.object.visible && x.object.userData.part && x.object.userData.part !== 'ctx');
+    const hit = hits.find(x => !['skin', 'muscles', 'bones'].includes(x.object.userData.part)) || hits[0];
+    if (!hit) return;
+    const id = hit.object.userData.part; S.body.sel = S.body.sel === id ? null : id;
+    if (S.route === 'today') S.sig = S.body.sel && SIG.find(s => s.part === id)?.id || null;
+    say(BODY.parts.find(p => p[0] === id)[1] + (S.body.sel ? ' selected.' : ' cleared.')); render();
+    $('#bd-detail')?.scrollIntoView({block: 'nearest', behavior: still.matches ? 'auto' : 'smooth'});
+  });
+  Object.assign(B3, {r, scene, cam, g, mats, still});
+}
+function loadBody(sex) {
+  if (B3.pending[sex]) return;
+  B3.pending[sex] = 1;
+  const {T, GLTFLoader, MeshoptDecoder} = B3.lib, owner = {};
+  for (const [id, , , , keys, sys = []] of BODY.parts) { for (const k of keys) owner[k] = id; for (const sy of sys) owner[sy] = id; }
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), size = AN_SIZE[sex];
+  // Each model ships as base64 text: artifact files cannot be .glb.
+  (async () => {
+    const r = await fetch(AN + `anatomy-${sex}.b64.txt`); if (!r.ok) throw new Error(r.status);
+    const rd = r.body.getReader(), parts = []; let got = 0;
+    for (;;) {
+      const {done, value} = await rd.read(); if (done) break;
+      parts.push(value); got += value.length;
+      const p = $('#bd-load'); if (p && S.body.sex === sex) p.textContent = `Loading the 3D body, ${Math.min(99, Math.round(got / size * 100))}%`;
+    }
+    const bin = atob(await new Blob(parts).text()), buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    return buf.buffer;
+  })().then(buf => loader.parse(buf, '', gltf => {
+    const root = gltf.scene, box = new T.Box3().setFromObject(root), size = box.getSize(new T.Vector3()), k = 1.9 / size.y;
+    root.scale.setScalar(k); root.position.copy(box.getCenter(new T.Vector3()).multiplyScalar(-k));
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      // Each structure sits under one system group (skin, skeleton, muscles, organs, vessels, nerves).
+      let n = o; while (n.parent && !(AN_SYS.includes(n.parent.name) && !AN_SYS.includes(n.parent.parent?.name))) n = n.parent;
+      const sy = n.parent?.name, key = n.name;
+      if (sy === 'vessels' || sy === 'nerves') { o.visible = false; return; }
+      o.userData.part = owner[key] || owner[sy] || 'ctx'; o.material = B3.mats[o.userData.part];
+    });
+    B3.models[sex] = root; if (BODY_R()) mountBody();
+  }, b3fail)).catch(b3fail);
+}
+function paintBody() {
+  const T = B3.lib.T, cs = getComputedStyle(document.documentElement), col = v => new T.Color(cs.getPropertyValue(v).trim()), D = BODY[S.body.set], sel = S.body.sel;
+  const base = {skin: 0.14, muscles: 0.22, bones: 0.55};
+  for (const [id, m] of Object.entries(B3.mats)) {
+    // With a part chosen, nothing else writes depth and the chosen part draws last, so no organ hides it.
+    m.depthWrite = sel ? id === sel : m.userData.dw;
+    if (id === 'ctx') { m.color.copy(col('--ink-soft')); m.emissive.set(0); m.opacity = sel ? 0.04 : 0.1; continue; }
+    const st = D[id][0], c = st === 'off' ? col('--over') : st === 'none' ? col('--ink-soft') : col(id === 'muscles' || id === 'bones' ? '--glow-2' : '--glow-3');
+    m.color.copy(c); m.emissive.copy(c);
+    m.emissiveIntensity = (st === 'none' ? 0.04 : 0.35) * (sel ? (sel === id ? 2.6 : 0.15) : 1);
+    m.userData.rim.value = st === 'none' ? 0.3 : sel ? (sel === id ? 3 : 0.4) : 1.4;
+    const o = base[id] ?? 0.95; m.opacity = sel ? (sel === id ? (id in base ? 0.5 : 0.95) : o * 0.2) : o;
+  }
+  B3.g.traverse(o => { if (o.isMesh) o.renderOrder = sel && o.userData.part === sel ? 10 : 0; });
+  // A chosen organ: the camera moves in on it. Whole-body parts keep the full view.
+  B3.focus = null;
+  if (sel && !['skin', 'muscles', 'bones'].includes(sel)) {
+    const box = new T.Box3(); B3.g.updateMatrixWorld(true);
+    B3.g.traverse(o => { if (o.isMesh && o.userData.part === sel) box.expandByObject(o); });
+    // Small organs get a closer camera: distance follows the organ's size.
+    if (!box.isEmpty()) { B3.focus = B3.g.worldToLocal(box.getCenter(new T.Vector3())); B3.focusDist = Math.min(1.4, Math.max(0.42, box.getSize(new T.Vector3()).length() * 2.4)); }
+  }
+  const cnt = k => BODY.parts.filter(p => D[p[0]][0] === k).length;
+  B3.r.domElement.setAttribute('aria-label', `3D ${S.body.sex} body, example data: ${cnt('on')} parts on routine, ${cnt('off')} off routine, ${cnt('none')} not tracked. The list has every part.`);
+}
+function bodyLoop() {
+  if (!B3.r.domElement.isConnected) { B3.raf = 0; return; }
+  if (!B3.drag && !S.body.sel && !B3.still.matches) B3.g.rotation.y += 0.005;
+  // A chosen part turns to face the owner.
+  if (!B3.drag && S.body.sel) { const r = B3.g.rotation.y, to = Math.round(r / (2 * Math.PI)) * 2 * Math.PI; B3.g.rotation.y = B3.still.matches ? to : r + (to - r) * 0.08; }
+  const T = B3.lib.T, tgt = B3.focus ? B3.g.localToWorld(B3.focus.clone()) : new T.Vector3(), k = B3.still.matches ? 1 : 0.08;
+  B3.look = (B3.look || new T.Vector3()).lerp(tgt, k);
+  B3.cam.position.lerp(new T.Vector3(tgt.x, tgt.y, B3.focus ? B3.focusDist : 3.9), k); B3.cam.lookAt(B3.look);
+  // The chosen part pulses gently.
+  if (S.body.sel && !B3.still.matches) B3.mats[S.body.sel].userData.rim.value = 3 + Math.sin(performance.now() / 300);
+  if (S.route === 'today') hudLines();
+  B3.r.render(B3.scene, B3.cam);
+  B3.raf = requestAnimationFrame(bodyLoop);
+}
+
+Object.assign(V, {signin: s1SignIn, home: s1Home, body: bodyScreen});
+// ---------- chrome, render, sheet, jobs ----------
+const TABS = [['today', 'Today'], ['nutrition', 'Nutrition'], ['log-meal', 'Log'], ['coach', 'Coach'], ['more', 'More']];
+const RAIL = [['onboarding', 'Onboarding'], ['today', 'Today'], ['log-meal', 'Log a meal from a photo'], ['nutrition', 'Nutrition day and history'], ['sleep', 'Sleep'], ['training', 'Training log'], ['goals', 'Goals'], ['habits', 'Habits'], ['coach', 'AI coach'], ['connections', 'Connections'], ['privacy', 'Privacy'], ['app-settings', 'Settings'], ['signin', 'First release: sign-in'], ['home', 'First release: app shell'], ['body', 'Body status (later step)']];
+
+function applyTheme() {
+  const r = document.documentElement;
+  if (S.theme === 'system') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', S.theme);
+  try { localStorage.setItem('topend-theme', S.theme); } catch (e) { /* storage may be unavailable */ }
+}
+
+function render(top) {
+  const a = document.activeElement, scr = $('#screen'), y = scr.scrollTop;
+  const key = a && a !== document.body && (a.id ? '#' + CSS.escape(a.id) : a.dataset.act ? `[data-act="${a.dataset.act}"]${a.dataset.id ? `[data-id="${a.dataset.id}"]` : ''}` : '');
+  for (const h of S.habits) if (h.id === 'h1') h.week[3] = +(dayTotals(S.meals).p >= S.G.p);
+  ARRIVE = !!top; scr.innerHTML = V[S.route](); ARRIVE = false;
+  const tab = TABS.some(t => t[0] === S.route) ? S.route : 'more';
+  $('#tabs').hidden = S.route === 'onboarding' || S1R.includes(S.route);
+  scr.classList.toggle('is-s1', S1R.includes(S.route));
+  $('#rail-s1').innerHTML = S1R.includes(S.route) ? railS1() : S.route === 'body' ? railBody() : REDRAWN.includes(S.route) ? railRedrawn() : '';
+  fitWide(); if (BODY_R()) mountBody();
+  $('#tabs').innerHTML = TABS.map(([r, l]) => r === 'log-meal' ? `<button class="tab-log" type="button" data-act="log-open" aria-label="Log something"${r === tab ? ' aria-current="page"' : ''}>+</button>` : `<a href="#${r}"${r === tab ? ' aria-current="page"' : ''}><span>${l}</span></a>`).join('');
+  $('#rail-nav').innerHTML = RAIL.map(([r, l]) => `<li><a href="#${r}"${r === S.route ? ' aria-current="page"' : ''}>${l}</a></li>`).join('');
+  $('#rail-theme').innerHTML = radios('rail-theme', THEMES, S.theme, 'theme');
+  if (top) { scr.scrollTop = 0; scr.focus({preventScroll: true}); if (S1R.includes(S.route)) s1Focus(); return; }
+  scr.scrollTop = y;
+  const el = key && $(key);
+  if (el) el.focus({preventScroll: true}); else if (key && $('#sheet').hidden) scr.focus({preventScroll: true});
+}
+
+let lastFocus = null;
+function openSheet(title, body) {
+  if ($('#sheet').hidden) lastFocus = document.activeElement;
+  $('#sheet').innerHTML = `<div class="sheet te-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t"><div class="te-row te-row--between"><h2 class="heading" id="sheet-t">${title}</h2><button class="te-btn te-btn--small" type="button" id="sheet-x" data-act="close-sheet">Close</button></div>${body}</div>`;
+  $('#sheet').hidden = false;
+  for (const s of ['#screen', '#tabs', '#toasts', '.rail']) $(s).inert = true;
+  $('#sheet-x').focus();
+}
+function closeSheet() {
+  if ($('#sheet').hidden) return;
+  $('#sheet').hidden = true; $('#sheet').innerHTML = '';
+  for (const s of ['#screen', '#tabs', '#toasts', '.rail']) $(s).inert = false;
+  if (lastFocus && lastFocus.isConnected) lastFocus.focus(); else $('#screen').focus({preventScroll: true});
+}
+
+function paintToasts() {
+  $('#toasts').innerHTML = S.jobs.map(j => j.fin
+    ? `<div class="te-toast te-toast--done"><div class="te-toast__top"><strong>${j.fin.title}</strong>${j.fin.href ? `<a class="te-btn te-btn--small te-btn--primary" href="${j.fin.href}" data-act="job-close" data-id="${j.id}">${j.fin.label}</a>` : ''}</div><div class="te-toast__top"><span class="te-small">${j.fin.text}</span><button class="te-link" type="button" data-act="job-close" data-id="${j.id}">Close</button></div></div>`
+    : `<div class="te-toast" id="job-${j.id}"><div class="te-toast__top"><strong>${j.title}</strong><span class="te-num" id="job-${j.id}-pct"></span></div><span class="te-sr" id="job-${j.id}-bar" role="progressbar" aria-label="${j.title}" aria-valuemin="0" aria-valuemax="100"></span><div class="te-toast__top"><span class="te-small" id="job-${j.id}-step"></span><button class="te-link" type="button" data-act="job-cancel" data-id="${j.id}">Cancel</button></div></div>`).join('');
+  S.jobs.forEach(tick);
+}
+// A running job is a level too: the toast lights up as the work goes.
+function tick(j) {
+  const bar = $(`#job-${j.id}-bar`);
+  if (!bar) return;
+  const pct = Math.min(99, Math.floor(j.t / j.ms * 100)), si = Math.min(j.steps.length - 1, Math.floor(j.t / j.ms * j.steps.length));
+  $(`#job-${j.id}`).style.setProperty('--lv', pct / 100); bar.setAttribute('aria-valuenow', pct);
+  $(`#job-${j.id}-pct`).textContent = pct + '%';
+  $(`#job-${j.id}-step`).textContent = `Step ${si + 1} of ${j.steps.length}: ${j.steps[si]}`;
+  if (si !== j.si) { j.si = si; if (S.route === j.watch) render(); }
+}
+// Anything longer than 1 s runs here: the toast appears in the same frame as the tap, and the screen stays usable.
+function startJob(title, steps, ms, done, o = {}) {
+  const j = {id: ++seq, title, steps, ms, t: 0, si: 0, ...o};
+  S.jobs.push(j); say(title + ' started.'); paintToasts();
+  j.timer = setInterval(() => {
+    j.t += 100;
+    if (j.t < j.ms) return tick(j);
+    clearInterval(j.timer);
+    const fin = done();
+    say(`${fin.title}. ${fin.text}`);
+    if (fin.href === '#' + S.route) S.jobs.splice(S.jobs.indexOf(j), 1);
+    else { j.fin = fin; if (!fin.href) setTimeout(dropJob, 8000, j.id); } // a result with no action clears itself
+    paintToasts(); render();
+    if (j.after) j.after();
+  }, 100);
+  return j;
+}
+const dropJob = id => { const i = S.jobs.findIndex(j => j.id === +id); if (i < 0) return null; const [j] = S.jobs.splice(i, 1); clearInterval(j.timer); paintToasts(); return j; };
+
+// Redraw a level in place, so it moves from where it stood instead of starting again.
+function morph(id, html) {
+  const old = $('#' + id), t = document.createElement('template');
+  t.innerHTML = html;
+  const nu = t.content.firstElementChild;
+  old.className = nu.className.replace(' te-rise', ''); old.style.cssText = nu.style.cssText; old.innerHTML = nu.innerHTML; old.setAttribute('aria-label', nu.getAttribute('aria-label'));
+}
+function record(key, what, on, where) { S.history.unshift({t: stamp(), key, what, change: on === true ? 'Allowed' : on === false ? 'Withdrawn' : on, where}); }
+function mealName(its) {
+  const s = its.map(it => FOODS[it.food].short), head3 = s.slice(0, 3), more = s.length - 3;
+  const txt = more > 0 ? `${head3.join(', ')} and ${more} more` : head3.length > 1 ? `${head3.slice(0, -1).join(', ')} and ${head3.at(-1)}` : head3[0];
+  return txt[0].toUpperCase() + txt.slice(1);
+}
+function connSheet(k) {
+  const c = S.conns[k];
+  openSheet(c.on ? `${c.name}: what is ${c.out ? 'shared' : 'read'}` : `Connect ${c.name}`, `<p class="te-small te-soft">${c.out ? `Choose what your coach on ${c.name} may see.` : `Choose what TopEnd may read from ${c.name}.`} Each line is a separate consent and is kept in your consent history.</p>
+<form class="te-stack" id="conn-form" data-id="${k}"><div>${c.scopes.map((s, i) => `<label class="check"><input class="te-switch" type="checkbox" id="sc-${i}"${s.on ? ' checked' : ''}><span>${s.label}</span></label>`).join('')}</div>
+<ul class="te-scopes">${c.never.map(t => `<li><span class="te-tag">Never</span><span>${t}</span></li>`).join('')}</ul>
+<p class="te-hint" id="conn-err" role="alert"></p>${c.on ? '' : `<p class="te-small te-soft">In the app, you would sign in at ${c.name} next. The prototype skips that step.</p>`}
+<div class="te-row"><button class="te-btn te-btn--primary" type="submit">${c.on ? 'Save' : 'Allow and connect'}</button><button class="te-btn" type="button" data-act="close-sheet">Cancel</button>${c.on ? `<button class="te-btn te-btn--danger" type="button" data-act="conn-off" data-id="${k}">Disconnect</button>` : ''}</div></form>`);
+}
+
+// ---------- actions ----------
+const A = {
+  shoot() {
+    const sh = SHOTS[S.shot++ % SHOTS.length], oa = S.provider === 'OpenAI';
+    const r = {id: uid('r'), feature: 'Meal photo', provider: S.provider, rounds: 2, lookups: `1 call, ${sh.items.length} foods`, tin: sh.tin + (oa ? 670 : 0), tout: sh.tout + (oa ? 150 : 0), ms: sh.ms - (oa ? 300 : 0), bt: S.tops.tokens, bm: S.tops.ms, who: WHO_PHOTO};
+    S.log = {stage: 'reading'};
+    S.photoJob = startJob('Reading your photo', ['Uploading the photo', `${S.provider} is naming the foods`, 'Looking up foods in USDA FoodData Central', 'TopEnd is computing the totals'], r.ms, () => {
+      r.at = stamp(); S.calls[r.id] = r;
+      S.proposal = {call: r.id, found: sh.items.length, removed: [], orig: sh.items.map(([food, g]) => ({food, g})), items: sh.items.map(([food, g, conf]) => ({food, g, conf, was: g}))};
+      S.log = {stage: 'proposal'};
+      return {title: 'Proposal ready', text: `${sh.items.length} foods found in ${sec(r.ms)} s. Nothing is counted yet.`, label: 'Open', href: '#log-meal'};
+    }, {watch: 'log-meal', cancel() { S.log = {stage: 'capture'}; }});
+    render();
+  },
+  'p-remove'(el) { const p = S.proposal, [it] = p.items.splice(+el.dataset.id, 1); if (it.was != null) p.removed.push(it); say(`Removed ${FOODS[it.food].short}.`); render(); },
+  'p-save'() {
+    const p = S.proposal, ch = [], from = dayTotals(S.meals).k / S.G.kcal;
+    for (const it of p.items) { const f = FOODS[it.food].short; if (it.was == null) ch.push(`added ${f}, ${it.g} g`); else if (it.g !== it.was) ch.push(`changed the ${f} from ${it.was} g to ${it.g} g`); }
+    for (const it of p.removed) ch.push(`removed the ${FOODS[it.food].short}`);
+    const m = {id: uid('m'), name: mealName(p.items), time: stamp().slice(-5), prov: 'confirmed', items: p.items.map(({food, g}) => ({food, g})), call: p.call,
+      note: `The AI guessed ${n(totals(p.orig).k)} kcal. ${ch.length ? 'You ' + ch.join('; ') + '.' : 'Added as proposed.'}`};
+    S.meals.push(m); S.lastSaved = m.id; S.proposal = null; S.log = {stage: 'saved', from}; say('Added to today.'); render(true);
+  },
+  'p-discard'() { S.proposal = null; S.log = {stage: 'capture'}; say('Proposal discarded. Nothing was counted.'); render(true); },
+  'log-again'() { S.log = {stage: 'capture'}; render(true); },
+  cost(el) { ARRIVE = true; const html = costHtml(S.calls[el.dataset.id]); ARRIVE = false; openSheet('Working and cost', html); },
+  'close-sheet': closeSheet,
+  'job-cancel'(el) { const j = dropJob(el.dataset.id); if (j) { if (j.cancel) j.cancel(); say(j.title + ' cancelled.'); render(); } },
+  'job-close'(el) { dropJob(el.dataset.id); },
+  day(el) { S.selDay = +el.dataset.id; render(); },
+  night(el) { S.selNight = +el.dataset.id; render(); },
+  'c-use'(el) { S.coach.find(m => m.id === el.dataset.id).used = true; say('Added to today\'s plan.'); render(); },
+  'c-dismiss'(el) { S.coach.find(m => m.id === el.dataset.id).dismissed = true; say('Suggestion dismissed.'); render(); },
+  'c-undo'(el) { S.coach.find(m => m.id === el.dataset.id).dismissed = false; render(); },
+  ask(el) { S.asked.push(+el.dataset.id); askCoach(QA[el.dataset.id].q, QA[el.dataset.id].a); },
+  'conn-edit'(el) { connSheet(el.dataset.id); },
+  'conn-off'(el) { const c = S.conns[el.dataset.id]; for (const s of c.scopes) if (s.on) record(el.dataset.id, `${c.name}: ${s.label}`, false, 'Connections'); c.on = false; closeSheet(); say(`${c.name} disconnected. Nothing flows any more.`); render(); },
+  export() {
+    startJob('Building your export', ['Collecting records', 'Packing meal photos', 'Writing the file'], 3000, () => ({title: 'Export ready', text: 'One file with every record and photo. The prototype creates no real file.'}));
+  },
+  'erase-ask'() {
+    openSheet('Erase all your data?', '<p>This removes meals, photos, sleep, training, goals, habits and coach conversations from TopEnd, withdraws every consent and disconnects every connection.</p><p class="te-small te-soft">In the app this cannot be undone. In the prototype you can restore the example data afterwards.</p><div class="te-row"><button class="te-btn te-btn--danger" type="button" data-act="erase-go">Erase everything</button><button class="te-btn te-btn--primary" type="button" data-act="close-sheet">Keep my data</button></div>');
+  },
+  'erase-go'() {
+    closeSheet();
+    startJob('Erasing your data', ['Disconnecting connections', 'Deleting records', 'Deleting photos', 'Recording the erasure'], 3200, () => {
+      Object.assign(S, fresh(), {meals: [], days: [], nights: [], sessions: [], goals: [], habits: [], coach: [], calls: {}, consents: {photo: false, coach: false, stats: false}, history: [], selDay: 0, selNight: 0, log: {stage: 'capture'}});
+      for (const c of Object.values(S.conns)) c.on = false;
+      record('erase', 'All data erased, all consents withdrawn', 'Erased', 'Privacy');
+      return {title: 'Everything is erased', text: 'TopEnd holds no records about you. The consent history keeps this one entry.'};
+    });
+  },
+  restore() { Object.assign(S, fresh(), {selDay: 6, selNight: 6, log: {stage: 'capture'}}); say('Example data restored.'); render(); },
+  'habit-mark'(el) { const h = S.habits.find(x => x.id === el.dataset.id); h.week[3] = h.week[3] ? 0 : 1; say(h.week[3] ? 'Done for today.' : 'Today is open again.'); render(); },
+  'add-session'() {
+    openSheet('Add a session', `<form class="te-stack" id="session-form"><div class="te-field"><label for="ss-title">What was it?</label><input class="te-input" id="ss-title" type="text" required maxlength="40" autocomplete="off"></div>
+<div class="te-field"><label for="ss-min">Length</label><div class="te-row" style="flex-wrap:nowrap"><input class="te-input te-input--num" id="ss-min" type="number" inputmode="numeric" min="1" max="600" value="45" required><span class="te-unit">min</span></div></div>
+<div class="te-field"><label for="ss-eff">Effort, 1 (easy) to 10 (all out)</label><input id="ss-eff" type="range" min="1" max="10" value="5"></div>
+<div class="te-row"><button class="te-btn te-btn--primary" type="submit">Save session</button><button class="te-btn" type="button" data-act="close-sheet">Cancel</button></div></form>`);
+  },
+  'ob-next'() { if (S.ob < 4) { S.ob++; render(true); } else { S.ob = 0; location.hash = 'today'; } },
+  'ob-back'() { S.ob = Math.max(0, S.ob - 1); render(true); },
+  'ob-reset'() { S.ob = 0; },
+};
+
+function askCoach(q, answer) {
+  S.coach.push({id: uid('c'), you: true, text: q});
+  startJob('The coach is reading your records', ['Collecting the records you allowed', `${S.provider} is writing the reply`], 2100, () => {
+    const r = {id: uid('r'), feature: 'Coach reply', provider: S.provider, rounds: 1, tin: 2890, tout: 380, ms: 2100, bt: 8000, bm: 8000, at: stamp(), who: WHO_COACH};
+    const a = !S.nights.length && !S.meals.length ? {text: 'There are no records yet, so I have nothing to base a suggestion on. Log a meal or connect a device first.'}
+      : answer ? answer() : {text: 'The prototype answers only the example questions. In the app, the coach would answer this from your records and list the ones it used.'};
+    if (answer || !a.why) S.calls[r.id] = r;
+    S.coach.push({id: uid('c'), call: r.id, open: true, ...a});
+    return {title: 'The coach replied', text: 'The reply lists the records it used.', label: 'Open', href: '#coach'};
+  }, {cancel() { S.coach.pop(); }, after() { if (S.route === 'coach') $('#screen').scrollTop = $('#screen').scrollHeight; }});
+  render();
+  $('#screen').scrollTop = $('#screen').scrollHeight;
+}
+
+// change handlers
+const ON = {
+  theme(el) { S.theme = el.value; applyTheme(); },
+  units(el) { S.units = el.value; },
+  provider(el) { S.provider = el.value; record('provider', 'AI provider for photos and the coach', 'Changed to ' + el.value, S.route === 'onboarding' ? 'Onboarding' : 'Settings'); say('Provider set to ' + el.value + '.'); },
+  consent(el) { const k = el.dataset.id; S.consents[k] = el.checked; record(k, CONSENTS[k].purpose, el.checked, el.dataset.where); say(`${CONSENTS[k].purpose}: ${el.checked ? 'allowed' : 'withdrawn'}.`); },
+  focus(el) { S.G.focus = el.value; },
+  feel(el) { S.feel = el.value; },
+  'g-kcal'(el) { S.G.kcal = Math.max(1000, Math.min(6000, +el.value || 2300)); },
+  'g-p'(el) { S.G.p = Math.max(20, Math.min(400, +el.value || 145)); S.habits.filter(h => h.id === 'h1').forEach(h => { h.rule = `Protein at least ${S.G.p} g`; }); },
+  'top-t'(el) { S.tops.tokens = Math.max(1000, Math.min(100000, Math.round(+el.value) || 15000)); },
+  'top-s'(el) { S.tops.ms = Math.max(1000, Math.min(60000, Math.round(+el.value * 1000) || 5000)); },
+  'goal-target'(el) { const v = +el.value; if (v > 0) S.goals[0].target = S.units === 'metric' ? v : v / 2.20462; },
+  'p-add'(el) { if (!el.value) return; S.proposal.items.push({food: el.value, g: 100, conf: 0, was: null}); say(`Added ${FOODS[el.value].short}, 100 g.`); setTimeout(() => $(`#qty-${S.proposal.items.length - 1}`).focus()); },
+};
+const FORMS = {
+  'conn-form'(f) {
+    const k = f.dataset.id, c = S.conns[k], next = c.scopes.map((s, i) => $('#sc-' + i).checked);
+    if (!next.some(Boolean)) { $('#conn-err').textContent = c.on ? 'Keep at least one line, or use Disconnect.' : 'Choose at least one line, or cancel.'; return; }
+    c.scopes.forEach((s, i) => { if ((c.on && s.on) !== next[i]) record(k, `${c.name}: ${s.label}`, next[i], 'Connections'); s.on = next[i]; });
+    const first = !c.on; c.on = true; closeSheet();
+    if (first) { c.last = 'syncing now'; startJob(`First sync with ${c.name}`, ['Opening the connection', c.out ? 'Sending the lines you shared' : 'Reading the lines you allowed', 'Checking the result'], 3000, () => { c.last = stamp(); return {title: `${c.name} is connected`, text: c.out ? 'Your coach sees only the shared lines.' : 'New records are marked as measured.'}; }); }
+    else say('Saved.');
+    render();
+  },
+  'session-form'() {
+    S.sessions.unshift({d: '10', title: $('#ss-title').value.trim() || 'Session', detail: 'Added by hand', secs: Math.max(1, Math.min(600, +$('#ss-min').value || 45)) * 60, load: null, effort: +$('#ss-eff').value, prov: 'manual', wk: true});
+    closeSheet(); say('Session saved.'); render();
+  },
+  'coach-form'() { const q = $('#coach-q').value.trim(); if (q) askCoach(q); },
+  'typed-form'() {
+    const food = $('#typed-food').value, g = Math.max(1, Math.min(2000, +$('#typed-g').value || 100));
+    const m = {id: uid('m'), name: mealName([{food}]), time: stamp().slice(-5), prov: 'manual', items: [{food, g}]}, from = dayTotals(S.meals).k / S.G.kcal;
+    S.meals.push(m); S.lastSaved = m.id; S.log = {stage: 'saved', from}; say('Added to today.'); render(true);
+  },
+};
+
+// first release, step 1 and the body exploration
+Object.assign(A, {
+  's1-signin'() { S.s1.signin = 'signing'; say('Signing you in.'); render(); setTimeout(() => { if (S.route !== 'signin' || S.s1.signin !== 'signing') return; S.s1.signin = 'out'; S.s1.home = 'home'; location.hash = 'home'; }, 1500); },
+  's1-out'() { closeSheet(); S.s1.signin = 'out'; say('Signed out.'); if (S.route === 'signin') { render(true); s1Focus(); } else location.hash = 'signin'; },
+  's1-retry'() { S.s1.home = 'loading'; render(); setTimeout(() => { if (S.s1.home !== 'loading') return; S.s1.home = 'home'; render(); s1Focus(); }, 1000); },
+  's1-install'() { S.s1.home = 'home'; render(); s1Focus(); s1Toast('Installed', 'Open TopEnd from your home screen.'); },
+  's1-notnow'() { S.s1.home = 'home'; render(); s1Focus(); },
+  's1-online'() { S.s1.home = 'home'; render(); s1Focus(); s1Toast('Back online', 'Anything waiting is being sent.'); },
+  's1-acct'() { openSheet('Signed in', `<p class="s1-mail">${wbr(s1Mail('owner'))}</p><div class="te-row">${s1Btn('Sign out', 's1-out', '')}</div>`); },
+  's1-more'() { openSheet('More', `<ul class="s1-nav">${S1.parts.filter(p => ['goals', 'plans', 'dash'].includes(p[0])).map(p => `<li><button type="button" data-act="s1-part" data-id="${p[0]}"><span>${p[1]}</span><small>Step ${p[2]}</small></button></li>`).join('')}</ul>`); },
+  's1-part'(el) { const p = S1.parts.find(x => x[0] === el.dataset.id); closeSheet(); if (p && p[0] !== 'today') s1Toast(`${p[1]} comes in step ${p[2]}`, 'Step 1 builds the shell only.'); },
+  's1-send'(el) {
+    const u = S.s1.unsent.find(x => x.id === el.dataset.id); u.sending = true; render();
+    startJob(`Sending: ${u.what}`, ['Uploading', 'Saving'], 1500, () => { S.s1.unsent = S.s1.unsent.filter(x => x !== u); return {title: 'Sent', text: `${u.what} is saved.`}; }, {cancel() { u.sending = false; if (S.route === 'home') render(); }, after() { if (S.route !== 'home') return; ($('[data-act="s1-send"]') || $('#us-h'))?.focus({preventScroll: true}); }});
+  },
+  's1-discard'(el) { const u = S.s1.unsent.find(x => x.id === el.dataset.id); openSheet('Discard this capture?', `<p>${esc(u.what)}, made at ${u.at}. It can’t be recovered.</p><div class="te-row">${s1Btn('Discard', 's1-discard-go', ' te-btn--danger', u.id)}${s1Btn('Keep', 'close-sheet')}</div>`); },
+  's1-discard-go'(el) { S.s1.unsent = S.s1.unsent.filter(x => x.id !== el.dataset.id); render(); closeSheet(); ($('[data-act="s1-send"]') || $('#us-h'))?.focus({preventScroll: true}); say('Capture discarded.'); },
+  'bd-pick'(el) { S.body.sel = S.body.sel === el.dataset.id ? null : el.dataset.id; render(); },
+});
+Object.assign(ON, {
+  's1-pick'(el) { S.s1[S.route] = el.value; S.s1.unsent = S1.unsent(); if (el.value === 'account') { S.s1.home = 'home'; setTimeout(A['s1-acct']); } },
+  's1-wide'(el) { S.s1.wide = el.value === 'wide'; },
+  's1-long'(el) { S.s1.long = el.checked; },
+  'bd-set'(el) { S.body.set = el.value; S.body.sel = null; },
+  'bd-no3d'(el) { S.body.no3d = el.checked; },
+  'bd-sex'(el) { S.body.sex = el.value; S.body.sel = null; },
+});
+
+// ---------- Today, Nutrition, Log, Coach, Connections, Settings: redesigned after the owner's comment of 13 Dec 2026 ----------
+// Example data, invented. A signal blends every connected source and names where its number came from.
+const SRC = {garmin: 'Garmin Connect', oura: 'Oura', apple: 'Apple Health', strava: 'Strava', withings: 'Withings', you: 'what you typed', meals: 'your meals'};
+const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1);
+const hhmm = () => new Date().toTimeString().slice(0, 5);
+// A repeatable wiggle for the example trends: n values ending at `end`, drifting by `drift` a day.
+function wave(seed, n, end, amp, drift = 0) {
+  let s = seed; const a = [];
+  for (let i = 0; i < n; i++) { s = (s * 9301 + 49297) % 233280; a.push(end + drift * (i - n + 1) + amp * (s / 233280 * 2 - 1)); }
+  a[n - 1] = end; return a;
+}
+// A trend drawn as light: the line glows, the area under it fades to the floor. `band` is the usual range, `zero` a reference line.
+function spark(vals, o = {}) {
+  const w = 300, h = o.h || 64, p = 4, ex = [...vals, ...(o.band || []), ...(o.zero != null ? [o.zero] : [])], lo = Math.min(...ex), hi = Math.max(...ex);
+  const X = i => (i * w / (vals.length - 1)).toFixed(1), Y = v => (h - p - (v - lo) / (hi - lo || 1) * (h - 2 * p)).toFixed(1);
+  const d = vals.map((v, i) => `${i ? 'L' : 'M'}${X(i)} ${Y(v)}`).join('');
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="--sh:${h}px" aria-hidden="true">${o.band ? `<rect class="spark__band" x="0" width="${w}" y="${Y(o.band[1])}" height="${(Y(o.band[0]) - Y(o.band[1])).toFixed(1)}"/>` : ''}${o.zero != null ? `<line class="spark__zero" x1="0" x2="${w}" y1="${Y(o.zero)}" y2="${Y(o.zero)}"/>` : ''}<path d="${d}L${w} ${h}L0 ${h}Z" fill="url(#te-fade)"/><path class="spark__line" d="${d}" stroke="url(#te-glow-x)"/></svg>`;
+}
+// A ring is a level bent round: it fills clockwise from the top toward its top end.
+const ring = (f, fig, over) => `<span class="ring-w"><svg class="ring${over ? ' ring--over' : ''}" viewBox="0 0 64 64" aria-hidden="true"><circle class="ring__track" cx="32" cy="32" r="27"/><circle class="ring__fill" cx="32" cy="32" r="27" pathLength="1" style="--f:${r4(Math.max(0, Math.min(1, f)))}"/></svg><b>${fig}</b></span>`;
+// The 3D stage, shared by Today, Nutrition and Body. One renderer moves between them.
+const stage = (cls = '') => B3.failed || S.body.no3d ? `<div class="bd-stage bd-stage--none ${cls}"><p class="te-small">The 3D view could not load here. Everything it shows is also in the lists.</p></div>`
+  : `<div class="bd-stage ${cls}" id="bd-stage">${B3.models[S.body.sex] ? '' : '<p class="te-small te-soft" id="bd-load" role="status">Loading the 3D body</p>'}</div>`;
+
+// A part's status and the records behind it, as on Body.
+function partDetail(id) {
+  const p = BODY.parts.find(x => x[0] === id), d = BODY[S.body.set][id];
+  return `<div class="te-row te-row--between"><h3 class="heading">${p[1]}</h3><span class="te-tag${d[0] === 'on' ? ' te-tag--on' : d[0] === 'off' ? ' te-tag--over' : ''}">${BD_STATUS[d[0]]}</span></div><ul class="bd-why">${d[3].map(([x, s]) => `<li><span>${x}</span>${s ? `<span class="te-small te-soft">${s}</span>` : ''}</li>`).join('')}</ul>`;
+}
+// Thin lines run from each signal to the part it reads, following the body as it turns.
+function hudLines() {
+  const svg = $('.hud__lines'); if (!svg || !B3.shown) return;
+  const T = B3.lib.T, sb = $('#bd-stage').getBoundingClientRect(), hb = svg.getBoundingClientRect(), C = B3.centers[B3.shown] ||= {};
+  const k = hb.width / svg.parentElement.offsetWidth || 1; // the laptop preview is CSS-zoomed; the svg draws in unzoomed px
+  for (const ln of svg.querySelectorAll('line')) {
+    const s = SIG.find(x => x.id === ln.dataset.sig), chip = $(`.sig[data-id="${s.id}"]`), dot = ln.nextElementSibling;
+    if (!C[s.part]) { const box = new T.Box3(); B3.g.updateMatrixWorld(true); B3.g.traverse(o => { if (o.isMesh && o.userData.part === s.part) box.expandByObject(o); }); C[s.part] = B3.g.worldToLocal(box.getCenter(new T.Vector3())); }
+    const p = B3.g.localToWorld(C[s.part].clone()).project(B3.cam), cb = chip.getBoundingClientRect(), left = cb.left - hb.left < hb.width / 2;
+    const x2 = (p.x + 1) / 2 * sb.width + sb.left - hb.left, y2 = (1 - p.y) / 2 * sb.height + sb.top - hb.top;
+    const off = p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1; ln.style.display = dot.style.display = off ? 'none' : '';
+    ln.setAttribute('x1', ((left ? cb.right : cb.left) - hb.left) / k); ln.setAttribute('y1', (cb.top + cb.height / 2 - hb.top) / k); ln.setAttribute('x2', x2 / k); ln.setAttribute('y2', y2 / k);
+    dot.setAttribute('cx', x2 / k); dot.setAttribute('cy', y2 / k); dot.setAttribute('r', S.sig === s.id ? 4 : 2);
+  }
+}
+
+// ---- Today: the body is the dashboard. Signals float round it, each tied to the part it reads. ----
+const SIG = [
+  {id: 'hrv', name: 'HRV', part: 'heart', val: '58', unit: 'ms', sub: 'In your range', src: ['garmin', 'oura'], vals: wave(3, 28, 58, 5, 0.1), band: [52, 66], href: '#sleep', go: 'Sleep',
+    how: 'Overnight average. Garmin Connect read 57 ms and Oura 59 ms, so TopEnd shows 58.', why: ['Higher on the 4 nights you ate dinner before 20:00.', 'Lowest after the long run on 5 Dec.']},
+  {id: 'vo2', name: 'VO₂ max', part: 'heart', val: '51', unit: '', sub: 'Up 1 in 4 weeks', src: ['garmin', 'apple'], vals: wave(5, 28, 51, 0.4, 0.04), href: '#training', go: 'Training',
+    how: 'Estimated from runs with heart rate. Garmin Connect says 51 and Apple Health 50; TopEnd keeps the one with more runs behind it.', why: ['8 easy runs in zone 2 this month.', 'Intervals once a week.']},
+  {id: 'state', name: 'Training', part: 'muscles', val: 'Building', unit: '', sub: 'Fitness up, load steady', src: ['garmin', 'strava', 'you'], vals: wave(7, 28, 612, 40, 3), band: [520, 700], href: '#training', go: 'Training',
+    how: 'Weekly load from every session, the typed ones too. A watch counts only what it records.', why: ['Load 133 this week from the 2 measured sessions.', 'VO₂ max up 1, so the load is paying off.']},
+  {id: 'energy', name: 'Energy', part: 'brain', val: '72', unit: '/100', sub: 'Charged 58 overnight', src: ['garmin', 'oura'], vals: wave(9, 28, 72, 9), href: '#sleep', go: 'Sleep',
+    how: 'Starts from the night\'s charge and drains with activity and stress through the day.', why: ['A short night, so 58 instead of your usual 70.', 'The morning mobility and a busy afternoon drained 14.']},
+  {id: 'mix', name: 'Load mix', part: 'muscles', mix: [['Easy aerobic', 46], ['Hard aerobic', 22], ['Anaerobic', 8], ['Strength', 16], ['Mat time', 8]], sub: 'Short on hard aerobic', src: ['garmin', 'you'], href: '#training', go: 'Training',
+    how: 'Four weeks of load by kind. Strength and martial arts count, not only runs.', why: ['Hard aerobic is 22% against the 25 to 35% your 5 km goal needs.', 'Strength and mat time are where your plan wants them.']},
+  {id: 'age', name: 'Fitness age', part: null, val: '31', unit: 'yrs', sub: 'You are 38', src: ['garmin', 'withings'], vals: wave(13, 28, 31, 0.3, -0.03), href: '#goals', go: 'Goals',
+    how: 'From VO₂ max, resting heart rate and body fat, against people of your age.', why: ['Resting heart rate 48 bpm.', 'Body fat 17%, measured by Withings.']},
+];
+const sigChip = s => `<button class="sig" type="button" data-act="t-sig" data-id="${s.id}" aria-pressed="${S.sig === s.id}"><span class="sig__name">${s.name}</span>${s.mix
+  ? `<span class="sig__mix">${s.mix.map(([, p]) => `<i style="--p:${p}"></i>`).join('')}</span>` : `<b class="sig__val">${s.val}${s.unit ? `<small>${s.unit}</small>` : ''}</b>`}<span class="sig__sub">${s.sub}</span></button>`;
+const mixBars = m => `<div class="mixb">${m.map(([k, p]) => `<div><span>${k}</span><i style="--p:${p / 50}"></i><b>${p}%</b></div>`).join('')}</div>`;
+function sigDetail(s) {
+  return `<section class="blk sig-d" aria-labelledby="sd-h"><div class="te-row te-row--between"><h2 class="heading" id="sd-h">${s.name}${s.val ? `, ${s.val}${s.unit ? ' ' + s.unit : ''}` : ''}</h2><a class="te-link" href="${s.href}">${s.go}</a></div>
+${s.mix ? mixBars(s.mix) : `${spark(s.vals, {h: 96, band: s.band})}<p class="te-small te-soft">Last 4 weeks${s.band ? '. The band is your usual range' : ''}.</p>`}
+<p class="te-small">${s.how}</p><ul class="bd-why">${s.why.map(t => `<li>${t}</li>`).join('')}</ul><p class="te-small te-soft">From ${list(s.src.map(k => SRC[k]))}.</p></section>`;
+}
+const RT = [['Protein 145 g', 6, 7, '#habits'], ['Sleep 7 h', 3, 7, '#sleep'], ['Mobility', 1, 4, '#habits'], ['Skin routine', 3, 7, '#body'], ['Dinner by 20:00', 4, 7, '#body'], ['Water 2.5 l', 6, 7, '#habits']];
+const TRENDS = () => [
+  ['Resting heart rate', '48', 'bpm', 'Down 2 in 4 weeks', wave(21, 28, 48, 1.2, -0.07), '#sleep'],
+  ['Sleep', '7 h 05', 'a night', 'Down 12 min', wave(23, 28, 425, 25, -0.4), '#sleep'],
+  ['Stress', '38', 'a day', 'Low', wave(25, 28, 38, 7), '#coach'],
+  ['Weight', wt(80.4), '', `Down ${wt(1.4)}`, wave(27, 28, 80.4, 0.3, -0.05), '#goals'],
+  ['Steps', '9,800', 'a day', 'Up 600', wave(29, 28, 9800, 1800, 20), '#training'],
+  ['Protein', '141 g', 'a day', 'Target 145 g', wave(31, 28, 141, 12), '#nutrition'],
+];
+function today() {
+  if (!S.meals.length && !S.nights.length && !S.sessions.length) return head('Today', 'Thursday 10 December 2026') + empty('Nothing counted yet', `TopEnd holds no records about you, so all ${n(S.G.kcal)} kcal is headroom. Log a meal or connect a device and the levels start to rise.`, '<button class="te-btn te-btn--primary" type="button" data-act="log-open">Log something</button>', n(S.G.kcal)) + blk('<div class="te-row"><button class="te-btn" type="button" data-act="restore">Restore example data</button></div>');
+  const t = dayTotals(S.meals), sig = SIG.find(s => s.id === S.sig), plan = S.plan.slice().sort((a, b) => a.t.localeCompare(b.t)), done = plan.filter(p => p.done).length, now = hhmm();
+  const at = plan.findIndex(p => p.t > now), rows = plan.map(p => `<li class="plan__i${p.done ? ' is-done' : ''}"><span class="plan__t">${p.t}</span><button type="button" class="plan__chk" data-act="t-done" data-id="${p.id}" aria-pressed="${p.done}" aria-label="${esc(p.what)}"></button><span><b>${esc(p.what)}</b><small>${p.kind}${p.coach ? ', from the coach' : p.logged ? ', logged by you' : ''}</small></span></li>`);
+  rows.splice(at < 0 ? rows.length : at, 0, `<li class="plan__now"><span>Now ${now}</span></li>`);
+  const met = RT.filter(([, a, b]) => a / b >= 0.85).length;
+  return head('Today', 'Thursday 10 December. Example data.') +
+    `<div class="hud">${stage()}<svg class="hud__lines" aria-hidden="true">${SIG.filter(s => s.part).map(s => `<line data-sig="${s.id}"${S.sig === s.id ? ' class="is-on"' : ''}/><circle data-sig="${s.id}" r="0"/>`).join('')}</svg>
+<div class="hud__col hud__col--l">${SIG.slice(0, 3).map(sigChip).join('')}</div><div class="hud__col hud__col--r">${SIG.slice(3).map(sigChip).join('')}</div></div>` +
+    (sig ? sigDetail(sig) : S.body.sel ? blk(partDetail(S.body.sel) + '<a class="te-link" href="#body">Body</a>', ' aria-live="polite"') : blk('<p class="te-small te-soft">Tap a signal for its 4 weeks and where it came from. Drag to turn the body; tap a part to light it.</p>')) +
+    `<section class="blk" aria-labelledby="pl-h"><div class="te-row te-row--between"><h2 class="heading" id="pl-h">Plan</h2><span class="te-small">${done} of ${plan.length} done</span></div><div class="plan-lv" style="--lv:${r4(done / plan.length)}"></div><ol class="plan">${rows.join('')}</ol></section>` +
+    `<section class="blk" aria-labelledby="rt-h"><div class="te-row te-row--between"><h2 class="heading" id="rt-h">Routines this week</h2><span class="te-small">${met} of ${RT.length} on track</span></div><div class="rts">${RT.map(([k, a, b, href]) => `<a class="rt" href="${href}" aria-label="${k}: ${a} of ${b}">${ring(a / b, `${a}/${b}`)}<small>${k}</small></a>`).join('')}</div></section>` +
+    `<section class="te-stack" aria-labelledby="fd-h"><div class="blk"><div class="te-row te-row--between"><h2 class="heading" id="fd-h">Food today</h2><a class="te-link" href="#nutrition">Nutrition</a></div></div><div class="te-bands">${band('t-en', {name: 'Energy', sub: t.k > S.G.kcal ? `${n(t.k - S.G.kcal)} kcal over the top end` : `${n(S.G.kcal - t.k)} kcal of headroom`, num: n(t.k), of: `of ${n(S.G.kcal)} kcal`, lv: t.k / S.G.kcal})}${macro('t-p', 'Protein', t.p, S.G.p)}</div></section>` +
+    `<section class="blk" aria-labelledby="tr-h"><h2 class="heading" id="tr-h">Trends, 4 weeks</h2><div class="trs">${TRENDS().map(([k, v, u, d, vals, href]) => `<a class="tr" href="${href}"><span>${k}</span><b>${v}${u ? `<small>${u}</small>` : ''}</b>${spark(vals, {h: 40})}<small>${d}</small></a>`).join('')}</div></section>` +
+    blk(`<p class="te-small te-soft bd-credit">${AN_CREDIT}</p>`);
+}
+
+// ---- Nutrition: micronutrients, inflammation, and the organs food feeds ----
+// [name, unit, today, target, 'min' | 'max', where most of it came from]
+const MICRO = [
+  ['Fibre', 'g', 31, 30, 'min', 'oats, broccoli and wholegrain bread'], ['Vitamin D', 'µg', 54, 15, 'min', 'your supplement; food gave 4 µg'],
+  ['Vitamin B12', 'µg', 3.9, 2.4, 'min', 'yogurt, eggs and salmon'], ['Folate', 'µg', 310, 400, 'min', 'broccoli and salad'],
+  ['Vitamin C', 'mg', 145, 90, 'min', 'broccoli and banana'], ['Iron', 'mg', 11, 8, 'min', 'oats and chicken'],
+  ['Magnesium', 'mg', 290, 400, 'min', 'oats and wholegrain bread'], ['Zinc', 'mg', 9.5, 11, 'min', 'chicken and oats'],
+  ['Calcium', 'mg', 820, 1000, 'min', 'yogurt and bread'], ['Potassium', 'mg', 3100, 3400, 'min', 'potatoes, banana and yogurt'],
+  ['Omega-3', 'g', 2.1, 1.6, 'min', 'salmon, yesterday'], ['Sodium', 'mg', 2650, 2300, 'max', 'bread and the lunch sauce'],
+  ['Added sugar', 'g', 38, 25, 'max', 'the yogurt and a late sweet snack'],
+];
+const microWeek = (m, i) => wave(41 + i, 7, m[2] / m[3], 0.22).map(f => Math.max(0.1, +f.toFixed(2)));
+const fmtQ = v => v >= 100 ? n(v) : String(+v.toFixed(1));
+const INFL = {vals: wave(17, 28, -1.2, 0.7, -0.03), up: [['Added sugar', '38 g'], ['Refined grains', 'white rice, 180 g'], ['Late sweet snack', '21:40 yesterday']], down: [['Fibre', '31 g'], ['Omega-3', '2.1 g from salmon'], ['Olive oil', '15 ml'], ['Vegetables and fruit', '6 portions']]};
+const FED = ['gut', 'stomach', 'liver', 'pancreas', 'kidneys'];
+function nutrition() {
+  const all = [...S.days, {label: 'Thu 10 Dec', meals: S.meals}], sel = Math.min(S.selDay, all.length - 1), d = all[sel];
+  const t = d.meals ? dayTotals(d.meals) : d, vals = all.map(x => x.meals ? dayTotals(x.meals).k : x.k);
+  const days = all.map(x => x.label[0]);
+  const mrow = (m, i) => { const [name, u, v, top, kind, from] = m, open = S.micro === i, wk = microWeek(m, i);
+    return `<button class="mx__r" type="button" data-act="n-micro" data-id="${i}" aria-expanded="${open}"><span><b>${name}</b><small>${fmtQ(v)} ${kind === 'max' ? 'with an upper limit of' : 'of'} ${fmtQ(top)} ${u}</small></span><span class="mx__w">${wk.map((f, j) => `<i class="${kind === 'max' ? (f > 1 ? 'is-over' : 'is-full') : f >= 1 ? 'is-full' : ''}${j === sel ? ' is-sel' : ''}" style="--f:${Math.min(1, f)}"></i>`).join('')}</span></button>` +
+      (open ? `<div class="mx__d">${spark(wave(61 + i, 28, v, top * 0.25), {h: 56, band: kind === 'max' ? [0, top] : [top, top * 1.6]})}<p class="te-small">Today ${fmtQ(v)} ${u}, mostly from ${from}. ${kind === 'max' ? (v > top ? `${fmtQ(v - top)} ${u} past the limit.` : 'Inside the limit.') : v >= top ? 'Target met.' : `${fmtQ(top - v)} ${u} to go.`}</p></div>` : ''); };
+  return head('Nutrition', sel === all.length - 1 ? 'Today, Thu 10 Dec' : d.label) +
+    (S.days.length ? blk(`${week(vals, all.map(x => x.label), sel, 'day', S.G.kcal, v => n(v) + ' kcal', 'Energy per day, last 7 days')}`, ' aria-label="Last 7 days"') : '') +
+    dayLevel('n-day', t.k, d.meals ? mealLayers(d.meals) : [{w: 1, name: `${d.n} meals`, sub: 'checked or typed by you', num: n(t.k)}], {h: 380}) +
+    `<div class="te-bands">${macro('n-p', 'Protein', t.p, S.G.p)}${macro('n-c', 'Carbohydrate', t.c, S.G.c)}${macro('n-f', 'Fat', t.f, S.G.f)}</div>` +
+    (S.meals.length || S.days.length ? `<section class="blk" aria-labelledby="mx-h"><div class="te-row te-row--between"><h2 class="heading" id="mx-h">Micronutrients</h2><span class="te-small">${MICRO.filter(m => m[4] === 'min' ? m[2] >= m[3] : m[2] <= m[3]).length} of ${MICRO.length} met today</span></div>
+<div class="mx"><div class="mx__h" aria-hidden="true"><span></span><span>${days.map((x, j) => `<span${j === sel ? ' class="is-sel"' : ''}>${x}</span>`).join('')}</span></div>${MICRO.map(mrow).join('')}</div>
+<p class="te-small te-soft">Lit: target met. Amber: past an upper limit. Tap a row for 4 weeks.</p></section>` +
+    `<section class="blk" aria-labelledby="in-h"><h2 class="heading" id="in-h">Inflammation from food</h2><div class="infl"><p><b class="infl__fig">${INFL.vals.at(-1) < 0 ? '−' : '+'}${Math.abs(INFL.vals.at(-1)).toFixed(1)}</b><span class="te-small">Today, on the calming side. Below zero, more of what you ate scores as calming.</span></p>${spark(INFL.vals, {h: 72, zero: 0})}</div>
+<div class="infl__cols"><div><h3 class="te-label">Raising it</h3><ul class="infl__up">${INFL.up.map(([k, v]) => `<li><b>${k}</b><span class="te-small te-soft">${v}</span></li>`).join('')}</ul></div><div><h3 class="te-label">Calming it</h3><ul class="infl__down">${INFL.down.map(([k, v]) => `<li><b>${k}</b><span class="te-small te-soft">${v}</span></li>`).join('')}</ul></div></div>
+<p class="te-small te-soft">An index of what you ate, scored like the Dietary Inflammatory Index. Not a blood test.</p></section>` +
+    `<section class="te-stack" aria-labelledby="fs-h"><div class="blk"><h2 class="heading" id="fs-h">What your food feeds</h2><div class="chips" role="group" aria-label="Organ">${FED.map(id => `<button class="te-btn te-btn--small" type="button" data-act="bd-pick" data-id="${id}" aria-pressed="${S.body.sel === id}">${BODY.parts.find(p => p[0] === id)[1]}</button>`).join('')}</div></div>${stage('bd-stage--sys')}
+${blk(S.body.sel ? partDetail(S.body.sel) : '<p class="te-small te-soft">Choose an organ to see its food routine and whether you kept it.</p>', ' aria-live="polite"')}</section>` : '') +
+    (d.meals && !d.meals.length ? empty('No meals yet', 'Tap + to log a meal.', '<button class="te-btn te-btn--primary" type="button" data-act="log-open">Log a meal</button>', n(S.G.kcal))
+      : `<section class="blk blk--rows" aria-labelledby="nm-h"><h2 class="heading" id="nm-h">Meals</h2>${d.meals ? d.meals.map(mealRow).join('') : `<p class="te-small te-soft">${d.n} meals, all checked or typed by you.</p>`}</section>`);
+}
+
+// ---- Log: one + for anything ----
+const LOGS = () => [
+  ['photo', 'Meal photo', 'The AI names the foods'], ['food', 'Food', 'Type what you ate'], ['water', 'Water', `${n(S.water)} ml so far`],
+  ['sup', 'Supplement', 'From your stack'], ['med', 'Medication', 'A dose you took'], ['routine', 'Routine', 'Mark a step done'],
+  ['session', 'Training', 'A session by hand'], ['symptom', 'Symptom', 'How you feel'], ['weight', 'Weight', wt(80.4)],
+];
+const SYMPTOMS = ['Heartburn', 'Headache', 'Bloating', 'Low energy', 'Sore muscles', 'Poor focus'];
+const logBack = '<button class="te-link" type="button" data-act="log-open">All kinds</button>';
+const pick = (kind, items) => `<div class="te-bands">${items.map(([label, sub], i) => `<button class="te-band" type="button" data-act="log-item" data-id="${kind}:${i}" style="--lv:0"><span><b>${label}</b><small>${sub}</small></span><span><small>Log now</small></span></button>`).join('')}</div>`;
+const LOGK = {
+  water: () => `${band('lg-w', {name: 'Water today', sub: `${n(Math.max(0, 2500 - S.water))} ml to go`, num: n(S.water), of: 'of 2,500 ml', lv: S.water / 2500})}<div class="chips">${[250, 500, 750].map(v => `<button class="te-btn" type="button" data-act="log-water" data-id="${v}">+${v} ml</button>`).join('')}</div>`,
+  sup: () => pick('sup', S.stack),
+  med: () => pick('med', S.meds),
+  routine: () => { const due = S.plan.filter(p => p.kind === 'Routine' && !p.done); return due.length ? pick('routine', due.map(p => [p.what, 'Planned ' + p.t])) : '<p>Every routine step for today is done.</p>'; },
+  symptom: () => `<div class="chips">${SYMPTOMS.map((s, i) => `<button class="te-btn" type="button" data-act="log-item" data-id="symptom:${i}">${s}</button>`).join('')}</div><p class="te-small te-soft">Kept beside your meals and sleep, so the coach can look for links.</p>`,
+  weight: () => `<form class="te-stack" id="weight-form">${numField('lg-kg', 'Weight', S.units === 'metric' ? '80.4' : (80.4 * 2.20462).toFixed(1), S.units === 'metric' ? 'kg' : 'lb', '', '', 'step="0.1" min="30" max="400" required')}<div class="te-row"><button class="te-btn te-btn--primary" type="submit">Log weight</button></div></form>`,
+};
+const LOGT = {water: 'Water', sup: 'Supplement', med: 'Medication', routine: 'Routine', symptom: 'Symptom', weight: 'Weight'};
+function logIt(kind, what) {
+  const t = hhmm(), p = {id: uid('p'), t, what, kind, done: true, logged: true};
+  S.plan.push(p); closeSheet(); s1Toast('Logged', `${what}, ${t}.`); render();
+}
+
+// ---- Coach: KPIs per sport, scores, and cards the coach builds from the last 4 weeks ----
+const SPORTS = [
+  {name: 'Running', goal: '5 km in 24:00 by 31 Jan', get st() { return project(S.goals.find(g => g.id === 'g2')).status; }, k: [['5 km now', '25:10'], ['This week', '8.2 km'], ['VO₂ max', '51']], vals: wave(11, 28, 1510, 10, -2.6)},
+  {name: 'Strength', goal: 'Squat 120 kg for 5 by 28 Feb', st: 'On track', k: [['Best 5', '110 kg'], ['Sessions', '3 of 3'], ['Protein', '141 g']], vals: wave(19, 28, 110, 1.5, 0.25)},
+  {name: 'Martial arts', goal: '2 classes a week', st: 'At risk', k: [['Classes', '1 of 2'], ['Mat time', '1 h 15']], vals: wave(37, 28, 1, 0.6)},
+  {name: 'Mobility', goal: '4 sessions a week', st: 'Off track', k: [['Sessions', '1 of 4'], ['Minutes', '15 of 60']], vals: wave(39, 28, 1, 0.8, -0.03)},
+];
+const SCORES = () => S.cs.synced ? [['Sleep', 84], ['Recovery', 78], ['Nutrition', 81], ['Stress', 31, 'low']] : [['Sleep', 72], ['Recovery', 64], ['Nutrition', 81], ['Stress', 38, 'low']];
+const stTag = st => `<span class="te-tag${st === 'Off track' ? ' te-tag--over' : st === 'On track' ? ' te-tag--on' : ''}">${st}</span>`;
+const SLOTS = [['fri', 'Fri 07:00'], ['sat', 'Sat 09:00'], ['sun', 'Sun 19:00']];
+function genCard(id, title, text, ctl, why) {
+  const c = S.cs, fresh = c.fresh && c.fresh.includes(id);
+  if (c.skip[id]) return `<article class="gen gen--skip"><p class="te-small">${title}: not today.</p><button class="te-link" type="button" data-act="c-unskip" data-id="${id}">Undo</button></article>`;
+  return `<article class="gen${fresh ? ' is-new' : ''}" aria-labelledby="g-${id}"><p class="gen__by">${fresh ? 'Rebuilt by the coach just now' : 'Built by the coach from your last 4 weeks'}</p><h3 id="g-${id}">${title}</h3><p>${text}</p>${ctl}
+<details class="te-why"><summary>Why</summary><ul>${why.map(t => `<li><span>${t}</span></li>`).join('')}</ul></details>
+<div class="te-row">${c.added[id] ? '<span class="te-tag te-tag--on">In your plan</span>' : `<button class="te-btn te-btn--small te-btn--primary" type="button" data-act="c-plan" data-id="${id}">Put it in my plan</button><button class="te-btn te-btn--small" type="button" data-act="c-skip" data-id="${id}">Not today</button>`}</div></article>`;
+}
+function coach() {
+  if (!S.consents.coach) return head('Coach') + empty('The coach is off', 'You have not allowed the AI coach to read your records.', '<a class="te-btn te-btn--primary" href="#privacy">Open Privacy</a>');
+  const c = S.cs, r = c.reps;
+  if (c.fresh) setTimeout(() => { c.fresh = null; }); // the "rebuilt" mark shows once
+  const rec = (c.synced ? 96 : 82) - r * 3, left = QA.map((x, i) => [x, i]).filter(([, i]) => !S.asked.includes(i)), D = BODY.today;
+  const cards = genCard('int', `Intervals tonight, ${r} x 800 m`, c.synced ? 'Last night was 7 h 40 and recovery is back to 78. The full set fits.' : 'Recovery is 64 after a short night. Fewer repeats keep the quality without digging a hole.',
+      `<div class="step"><button type="button" data-act="c-reps" data-id="-1" aria-label="One repeat fewer">−</button><b aria-live="polite">${r}</b><button type="button" data-act="c-reps" data-id="1" aria-label="One repeat more">+</button><span class="te-small">Load about ${18 + r * 12}. Recovery tomorrow about ${rec}.</span></div>`,
+      [c.synced ? '7 h 40 asleep, HRV 61 ms. Measured by Garmin Connect and Oura.' : '6 h 50 asleep, HRV 58 ms. Measured by Garmin Connect and Oura.', 'Load 133 this week from the 2 measured sessions; the typed one has no load.', 'Hard aerobic is 22% of your load; your 5 km goal wants 25 to 35%.']) +
+    genCard('mob', 'Two short mobility sessions', 'Mobility is at 1 of 4 this week. Pick two slots and the week closes.',
+      `<div class="toggles" role="group" aria-label="Slots">${SLOTS.map(([k, l]) => `<button type="button" data-act="c-slot" data-id="${k}" aria-pressed="${c.slots.includes(k)}">${l}</button>`).join('')}</div>`,
+      ['1 mobility session this week, marked by you.', 'Your calendar is free in these slots.']) +
+    genCard('din', `Dinner by ${c.dinner} tonight`, 'Your 3 shortest nights came after dinners later than 21:00.',
+      `<div class="toggles" role="group" aria-label="Dinner time">${['19:00', '19:30', '20:00'].map(v => `<button type="button" data-act="c-din" data-id="${v}" aria-pressed="${c.dinner === v}">${v}</button>`).join('')}</div>`,
+      ['On the 3 late-dinner nights you slept 40 min less. Measured by Garmin Connect, from your meals.', 'Heartburn marked on 2 of them.']);
+  return head('Coach', `From your last 4 weeks. Synced ${c.synced ? '07:15' : '07:14'}.`, 0, '<button class="te-btn te-btn--small" type="button" data-act="c-sync">Sync now</button>') +
+    blk(`<div class="scores">${SCORES().map(([k, v, w]) => `<div class="score">${ring(v / 100, v)}<small>${k}${w ? ', ' + w : ''}</small></div>`).join('')}</div>`, ' aria-label="Scores out of 100"') +
+    `<section class="te-stack" aria-labelledby="kp-h"><div class="blk"><h2 class="heading" id="kp-h">Your sports</h2></div><div class="kpis">${SPORTS.map(s => `<article class="kpi"><div class="te-row te-row--between"><h3>${s.name}</h3>${stTag(s.st)}</div><p class="te-small te-soft">${s.goal}</p><dl class="kpi__k">${s.k.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>${spark(s.vals, {h: 44})}</article>`).join('')}</div></section>` +
+    `<section class="blk" aria-labelledby="nx-h"><h2 class="heading" id="nx-h">Next</h2>${cards}</section>` +
+    blk(`<div class="te-row te-row--between"><h2 class="heading" id="sy-h">Body, this week</h2><a class="te-link" href="#body">Body</a></div><div class="sys">${BODY.parts.map(([id, name]) => `<a href="#body"><i class="bd-dot${D[id][0] === 'off' ? ' bd-dot--off' : D[id][0] === 'none' ? ' bd-dot--none' : ''}"></i><span>${name}${D[id][0] === 'on' ? '' : `<small>${BD_STATUS[D[id][0]]}</small>`}</span></a>`).join('')}</div>`, ' aria-labelledby="sy-h"') +
+    blk(`<h2 class="heading" id="ak-h">Ask</h2>${S.coach.map(coachMsg).join('')}${left.length ? `<div class="chips">${left.map(([x, i]) => `<button class="te-btn te-btn--small" type="button" data-act="ask" data-id="${i}">${x.q}</button>`).join('')}</div>` : ''}
+<form class="te-field" id="coach-form"><label class="te-sr" for="coach-q">Ask the coach</label><div class="coach-form"><input class="te-input" id="coach-q" type="text" autocomplete="off" placeholder="Ask anything about your data" required><button class="te-btn te-btn--primary" type="submit">Send</button></div></form><p class="te-small te-soft">Suggestions from your own data, not medical advice.</p>`, ' aria-labelledby="ak-h"');
+}
+
+// ---- Connections and Settings: fewer words ----
+const cxTile = k => { const c = S.conns[k]; return `<button class="cx__t${c.on ? ' is-on' : ''}" type="button" data-act="conn-edit" data-id="${k}"><span class="cx__m" aria-hidden="true">${c.name[0]}</span><b>${c.name}</b><small>${c.on ? (c.last === 'syncing now' ? 'Syncing' : 'Synced ' + c.last.slice(-5)) : 'Off'}</small></button>`; };
+function connections() {
+  const sh = S.conns.sporthub, shared = sh.on ? sh.scopes.filter(s => s.on).map(s => s.label.split(':')[0].toLowerCase()) : [];
+  return head('Connections', '', 1) +
+    blk(`<h2 class="heading">Brings data in</h2><div class="cx">${Object.keys(S.conns).filter(k => !S.conns[k].out).map(cxTile).join('')}</div>`) +
+    blk(`<h2 class="heading">Shares out</h2><div class="cx">${cxTile('sporthub')}</div><p class="te-small te-soft">${shared.length ? `Your club coach sees ${list(shared)}.` : 'Your club coach sees nothing.'}</p>`);
+}
+function appSettings() {
+  return head('Settings', '', 1) +
+    blk(`<h2 class="heading">AI</h2>${seg('prov', 'Provider', [['Claude', 'Claude'], ['OpenAI', 'OpenAI']], S.provider, 'provider')}<div class="set2">${numField('bud-t', 'Photo top end', S.tops.tokens, 'tokens', 'top-t', '', 'step="500" min="1000" max="100000"')}${numField('bud-s', 'Photo time', sec(S.tops.ms), 's', 'top-s', '', 'step="0.5" min="1" max="60"')}</div>`) +
+    blk(`<h2 class="heading">Display</h2>${seg('units', 'Units', [['metric', 'Metric'], ['imperial', 'Imperial']], S.units, 'units')}${seg('set-theme', 'Theme', THEMES, S.theme, 'theme')}`) +
+    `<nav class="te-bands" aria-label="More settings">${band('se-p', {href: '#privacy', name: 'Privacy', sub: 'Consents, export, erase', num: '', lv: 0})}${band('se-c', {href: '#connections', name: 'Connections', sub: `${Object.values(S.conns).filter(c => c.on).length} on`, num: '', lv: 0})}</nav>` +
+    blk('<div class="te-row"><a class="te-btn" href="#onboarding" data-act="ob-reset">Replay onboarding</a><button class="te-btn" type="button" data-act="restore">Restore example data</button></div><p class="te-small te-soft">Open source. Design prototype with example data.</p>');
+}
+
+Object.assign(V, {today, nutrition, coach, connections, 'app-settings': appSettings});
+Object.assign(A, {
+  't-sig'(el) { S.sig = S.sig === el.dataset.id ? null : el.dataset.id; S.body.sel = S.sig && SIG.find(s => s.id === S.sig).part; render(); },
+  't-done'(el) { const p = S.plan.find(x => x.id === el.dataset.id); p.done = !p.done; say(`${p.what}: ${p.done ? 'done' : 'not done'}.`); render(); },
+  'n-micro'(el) { S.micro = S.micro === +el.dataset.id ? null : +el.dataset.id; render(); },
+  'log-open'() { openSheet('Log', `<div class="lg">${LOGS().map(([k, name, sub]) => `<button class="lg__t lg__t--${k}" type="button" data-act="log-kind" data-id="${k}"><b>${name}</b><small>${sub}</small></button>`).join('')}</div>`); },
+  'log-kind'(el) {
+    const k = el.dataset.id;
+    if (k === 'photo' || k === 'food') { closeSheet(); if (S.log.stage === 'saved') S.log = {stage: 'capture'}; if (location.hash === '#log-meal') render(true); else location.hash = 'log-meal'; if (k === 'food') setTimeout(() => $('#typed-food')?.focus(), 60); return; }
+    if (k === 'session') return A['add-session']();
+    openSheet(LOGT[k], LOGK[k]() + logBack);
+  },
+  'log-water'(el) { S.water += +el.dataset.id; logIt('Water', `Water, ${el.dataset.id} ml`); },
+  'log-item'(el) {
+    const [k, i] = el.dataset.id.split(':');
+    if (k === 'routine') { const p = S.plan.filter(x => x.kind === 'Routine' && !x.done)[+i]; p.done = true; closeSheet(); s1Toast('Done', `${p.what}.`); return render(); }
+    if (k === 'symptom') return logIt('Symptom', SYMPTOMS[+i]);
+    const [name, dose] = (k === 'sup' ? S.stack : S.meds)[+i]; logIt(LOGT[k], `${name}, ${dose.split(',')[0]}`);
+  },
+  'c-sync'() {
+    startJob('Syncing', ['Garmin Connect', 'Oura', 'The coach is rebuilding its cards'], 1800, () => { Object.assign(S.cs, {synced: true, reps: 6, fresh: ['int'], added: {...S.cs.added, int: false}, skip: {...S.cs.skip, int: false}}); return {title: 'Synced', text: 'Last night 7 h 40. The coach rebuilt the interval card.'}; });
+  },
+  'c-reps'(el) { S.cs.reps = Math.max(3, Math.min(8, S.cs.reps + +el.dataset.id)); S.cs.added.int = false; render(); },
+  'c-slot'(el) { const s = S.cs.slots, k = el.dataset.id; S.cs.slots = s.includes(k) ? s.filter(x => x !== k) : [...s, k]; S.cs.added.mob = false; render(); },
+  'c-din'(el) { S.cs.dinner = el.dataset.id; S.cs.added.din = false; render(); },
+  'c-plan'(el) {
+    const id = el.dataset.id, c = S.cs, p = k => S.plan.find(x => x.id === k);
+    if (id === 'mob' && !c.slots.length) return say('Pick a slot first.');
+    if (id === 'int') Object.assign(p('p6'), {what: `Intervals, ${c.reps} x 800 m`, coach: true});
+    if (id === 'din') Object.assign(p('p7'), {t: c.dinner, coach: true});
+    c.added[id] = true; say('In your plan.'); render();
+  },
+  'c-skip'(el) { S.cs.skip[el.dataset.id] = true; render(); },
+  'c-unskip'(el) { S.cs.skip[el.dataset.id] = false; render(); },
+});
+FORMS['weight-form'] = () => { const v = +$('#lg-kg').value; if (v > 0) logIt('Weight', `Weight, ${v.toFixed(1)} ${S.units === 'metric' ? 'kg' : 'lb'}`); };
+
+document.addEventListener('click', e => {
+  if (e.target === $('#sheet')) return closeSheet();
+  const el = e.target.closest('[data-act]');
+  if (el && A[el.dataset.act]) A[el.dataset.act](el);
+});
+document.addEventListener('change', e => {
+  const f = ON[e.target.dataset.on];
+  if (!f) return;
+  f(e.target);
+  // A typed field commits on blur, often because another control is being pressed: wait so that press still lands.
+  if (e.target.matches('input[type=number], input[type=text]') && document.activeElement !== e.target) setTimeout(render, 250); else render();
+});
+document.addEventListener('input', e => {
+  if (e.target.dataset.in !== 'qty') return;
+  const it = S.proposal.items[+e.target.dataset.id];
+  it.g = Math.max(0, Math.min(2000, Math.round(+e.target.value) || 0));
+  e.target.classList.toggle('is-ai', isAi(it)); // the field stops being the AI's guess the moment you change it
+  $('#st-' + e.target.dataset.id).textContent = itemState(it);
+  $('#p-totals').innerHTML = totalsHtml(S.proposal.items);
+  morph('p-level', proposalLevel()); // the proposed level follows the portion as you type
+});
+document.addEventListener('submit', e => { e.preventDefault(); const f = FORMS[e.target.id]; if (f) f(e.target); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+document.addEventListener('toggle', e => { const m = e.target.dataset && S.coach.find(x => x.id === e.target.dataset.id); if (m) m.open = e.target.open; }, true);
+
+function route(top) {
+  const r = location.hash.slice(1);
+  if (S.route === 'log-meal' && S.log.stage === 'saved') S.log = {stage: 'capture'};
+  if (r === 'log-meal' && S.proposal && S.log.stage === 'capture') S.log = {stage: 'proposal'};
+  S.route = V[r] ? r : 'today';
+  S.jobs.filter(j => j.fin && j.fin.href === '#' + S.route).forEach(j => dropJob(j.id));
+  closeSheet();
+  render(top);
+}
+window.addEventListener('hashchange', () => route(true));
+$('#rail-mark').innerHTML = WORDMARK.replace(/gwID/g, 'gwRail'); // its own gradient id, apart from the mark in onboarding
+applyTheme();
+route(false);
+
+</script>
+</body>
+</html>

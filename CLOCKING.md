@@ -33,7 +33,7 @@ Full reference: docs/CLOCKING.md in the claude-workflow repo.
 | `code_graph` | `on` |
 | `domain_model` | `docs/dbml/nutrition.dbml docs/structurizr/workspace.dsl` |
 | `design_system` | none — no kit yet; one is designed in the design-kit step |
-| `design_kit` | none — set when this app's UI kit artifact is published |
+| `design_kit` | https://claude.ai/artifact/Apixc5Z8FoqKHwtR32iRkp — the owner's prototype "TopEnd — app prototype", chosen as the kit on 2026-12-13 |
 | `functional_spec` | `docs/FUNCTIONAL_SPEC.md` |
 | `store_apple` | none |
 | `store_play` | none |
