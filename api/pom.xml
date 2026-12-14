@@ -31,6 +31,7 @@
 		<spring-ai.version>2.0.0</spring-ai.version>
 		<spring-modulith.version>2.1.0</spring-modulith.version>
 		<springdoc.version>3.1.0</springdoc.version>
+		<build.commit>dev</build.commit>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -147,6 +148,50 @@
 	</dependencyManagement>
 
 	<build>
+		<resources>
+			<resource>
+				<directory>${basedir}/src/main/resources</directory>
+				<filtering>true</filtering>
+				<includes>
+					<include>**/application*.yml</include>
+					<include>**/application*.yaml</include>
+					<include>**/application*.properties</include>
+				</includes>
+			</resource>
+			<resource>
+				<directory>${basedir}/src/main/resources</directory>
+				<excludes>
+					<exclude>**/application*.yml</exclude>
+					<exclude>**/application*.yaml</exclude>
+					<exclude>**/application*.properties</exclude>
+				</excludes>
+			</resource>
+			<resource>
+				<directory>${basedir}/../web</directory>
+				<targetPath>static</targetPath>
+				<excludes>
+					<exclude>sw.js</exclude>
+					<exclude>tests/**</exclude>
+					<exclude>test-results/**</exclude>
+					<exclude>playwright-report/**</exclude>
+					<exclude>blob-report/**</exclude>
+					<exclude>node_modules/**</exclude>
+					<exclude>.claude/**</exclude>
+					<exclude>.gitignore</exclude>
+					<exclude>package.json</exclude>
+					<exclude>package-lock.json</exclude>
+					<exclude>playwright.config.js</exclude>
+				</excludes>
+			</resource>
+			<resource>
+				<directory>${basedir}/../web</directory>
+				<targetPath>static</targetPath>
+				<filtering>true</filtering>
+				<includes>
+					<include>sw.js</include>
+				</includes>
+			</resource>
+		</resources>
 		<plugins>
 			<plugin>
 				<groupId>org.asciidoctor</groupId>
