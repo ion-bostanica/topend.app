@@ -1,0 +1,12 @@
+# Invented test values only: no real account, client or secret.
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: test-client-id.apps.example.com
+            client-secret: test-client-secret
+
+topend:
+  owner-sub: "100000000000000000001"
