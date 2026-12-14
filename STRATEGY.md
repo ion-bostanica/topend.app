@@ -1,6 +1,6 @@
 ---
 name: TopEnd
-last_updated: 2026-12-10
+last_updated: 2026-12-13
 ---
 
 # TopEnd Strategy
@@ -17,13 +17,20 @@ Build the data layer first: one private timeline per person, where AI proposes, 
 
 **Primary:** The self-directed adult - tracks nutrition, sleep and training, and is hiring TopEnd for an AI coach that explains itself.
 
+**First release:** the owner only (decision 1 of `docs/plans/2026-12-13-001-feat-first-release-plan.md`). It replaces the owner's prototype routine on real data, signed in with the owner's Google account. No sign-up and no other users.
+
 ## Key metrics
+
+The three measures, confirmed by the owner on 2026-12-13 (decision 13 of the first-release plan):
+
+- **Estimator error per meal** - the measured difference between the AI proposal and the confirmed value for each meal (FR-NUT-2). Kept from step 2, when meals are stored.
+- **Both providers for every AI feature** - every AI feature runs on both Claude and OpenAI. Goal: all of them.
+- **Articles published** - one short article per step of the first release, each linked to a repo tag.
+
+Budgets each meal photo stays within:
 
 - **Tokens per meal photo** - input plus output tokens for one photo extraction, from the token-usage meter Spring AI records. Budget: 15,000 or fewer.
 - **Wall-clock per meal photo** - time from photo to proposal. Budget: 5,000 ms or fewer (NFR-7 in the functional spec).
-- **Articles published** - short articles published, each linked to a repo tag. Goal: one per day. Proposed — owner to confirm.
-- **Dual-provider coverage** - share of AI samples that run on both Claude and OpenAI. Goal: all of them. Proposed — owner to confirm.
-- **Estimator bias** - difference between the AI proposal and the confirmed value per meal (FR-NUT-2). Needs persistence first. Proposed — owner to confirm.
 
 ## Tracks
 
@@ -47,16 +54,19 @@ _Why it serves the approach:_ It is what the persona hires TopEnd for; advice wi
 
 ### Learning in public
 
-One short article per day, each tied to a repo tag, with every AI sample on both Claude and OpenAI.
+One short article per step, each tied to a repo tag, with every AI feature on both Claude and OpenAI.
 
 _Why it serves the approach:_ It keeps every step small, explained and open to check.
 
 ## Milestones
 
+- **Date open** - First release, step 1: the owner signs in with Google at one production address on phone and laptop and sees the installed app's shell ([ADR-0009](docs/adr/0009-google-sign-in.md)).
+- **Date open** - First release done: all seven steps live and passing their checks (decision 12).
 - **Date open** - Persistence on MongoDB: confirmed data survives restarts and deploys ([ADR-0007](docs/adr/0007-mongodb-persistence.md)).
 - **Date open** - The Sport Hub connector, once the platform's Integration Gateway exists ([ADR-0008](docs/adr/0008-standalone-connector-to-sport-hub.md)).
 
 ## Not working on
 
+- Other users in the first release: no sign-up, no accounts beyond the owner's.
 - Becoming part of the Sport Hub platform's codebase. TopEnd stays a standalone product.
 - A shared database with the platform. TopEnd owns its data.

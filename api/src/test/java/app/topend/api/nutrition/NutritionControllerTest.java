@@ -8,26 +8,41 @@ import app.topend.api.nutrition.adapter.in.web.NutritionController;
 import app.topend.api.nutrition.application.port.in.ConsumptionUseCase;
 import app.topend.api.nutrition.domain.Consumption;
 import app.topend.api.nutrition.domain.ConsumptionProposal;
+import app.topend.api.security.ApiPathPrefix;
+import app.topend.api.security.SecurityConfig;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.BDDMockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.MultipartBodyBuilder;
+import org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.function.BodyInserters;
 import reactor.core.publisher.Mono;
 
 @WebFluxTest(NutritionController.class)
+@Import({ SecurityConfig.class, ApiPathPrefix.class })
 class NutritionControllerTest {
+
+	static final String OWNER_SUB = "100000000000000000001";
 
 	@Autowired
 	WebTestClient client;
 
 	@MockitoBean
 	ConsumptionUseCase consumptions;
+
+	@BeforeEach
+	void signInAsOwner() {
+		this.client = this.client
+			.mutateWith(SecurityMockServerConfigurers.mockOidcLogin().idToken(token -> token.subject(OWNER_SUB)))
+			.mutateWith(SecurityMockServerConfigurers.csrf());
+	}
 
 	private static ConsumptionProposal.Item appleItem() {
 		return new ConsumptionProposal.Item("apple", 1750340L, 182, "g", false, 107,
@@ -50,7 +65,7 @@ class NutritionControllerTest {
 		}).contentType(MediaType.IMAGE_JPEG);
 
 		this.client.post()
-			.uri("/nutrition/consumptions/extracts")
+			.uri("/api/nutrition/consumptions/extracts")
 			.contentType(MediaType.MULTIPART_FORM_DATA)
 			.body(BodyInserters.fromMultipartData(body.build()))
 			.exchange()
@@ -73,7 +88,7 @@ class NutritionControllerTest {
 		body.part("other", "not a photo");
 
 		this.client.post()
-			.uri("/nutrition/consumptions/extracts")
+			.uri("/api/nutrition/consumptions/extracts")
 			.contentType(MediaType.MULTIPART_FORM_DATA)
 			.body(BodyInserters.fromMultipartData(body.build()))
 			.exchange()
@@ -92,7 +107,7 @@ class NutritionControllerTest {
 		}).contentType(MediaType.IMAGE_JPEG);
 
 		this.client.post()
-			.uri("/nutrition/consumptions/extracts")
+			.uri("/api/nutrition/consumptions/extracts")
 			.contentType(MediaType.MULTIPART_FORM_DATA)
 			.body(BodyInserters.fromMultipartData(body.build()))
 			.exchange()
@@ -108,7 +123,7 @@ class NutritionControllerTest {
 					List.of(appleItem()))));
 
 		this.client.post()
-			.uri("/nutrition/consumptions")
+			.uri("/api/nutrition/consumptions")
 			.contentType(MediaType.APPLICATION_JSON)
 			.bodyValue("""
 					{"consumedAt":"2026-08-19T12:00:00Z","source":"photo","confirmedBy":"ion",
@@ -130,7 +145,7 @@ class NutritionControllerTest {
 	@Test
 	void jsonLogWithoutItemsIsBadRequest() {
 		this.client.post()
-			.uri("/nutrition/consumptions")
+			.uri("/api/nutrition/consumptions")
 			.contentType(MediaType.APPLICATION_JSON)
 			.bodyValue("{\"consumedAt\":\"2026-08-19T12:00:00Z\",\"source\":\"photo\",\"items\":[]}")
 			.exchange()

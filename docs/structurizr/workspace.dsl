@@ -1,22 +1,24 @@
 workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
 
     model {
-        user = person "User" "Logs meals and training; here: posts a photo of what they ate"
+        user = person "Owner" "The only user of the first release; signs in with their Google account on phone and laptop"
 
         mobileApp = softwareSystem "TopEnd Mobile App" "Future client — descoped for now" {
             tags "Future"
         }
 
         topend = softwareSystem "TopEnd" "Personal fitness platform" {
+            webApp = container "Web app" "Installable web app (PWA) for phone and laptop: sign-in screen and app shell; served from the API's jar at the same address" "HTML, CSS, ES modules, service worker"
             api = container "API" "Spring Boot 4 / WebFlux, hexagonal per-feature modules" "Java 26, Spring AI 2" {
-                controller = component "NutritionController" "POST /nutrition/consumptions (multipart photo | JSON)"
+                controller = component "NutritionController" "POST /api/nutrition/consumptions (multipart photo | JSON)"
                 service = component "ConsumptionService" "Use case orchestration; in-memory store for now"
                 extraction = component "Extraction adapters" "Anthropic / OpenAI vision + tool-calling agent"
                 foodTool = component "FoodSearchTool" "@Tool the model calls to resolve foods"
                 fdcClient = component "FdcClient" "WebClient consumer of USDA FDC search API"
+                security = component "Security" "Google sign-in (authorization code), server-side session cookie, owner-only check at sign-in and on every /api request; /api answers 401 without the owner's session"
             }
-            db = container "MongoDB" "Planned — data model approved in DBML, persistence not wired yet" "mongo:8" {
-                tags "Planned"
+            db = container "MongoDB" "Runs in the production compose with its own credentials, no published port, on a disk encrypted at rest; nightly dumps keep seven. Records are stored from step 2" "mongo:8" {
+                tags "Database"
             }
         }
 
@@ -26,22 +28,31 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
         openai = softwareSystem "OpenAI API" "GPT vision + tool use" {
             tags "External"
         }
+        google = softwareSystem "Google sign-in" "OAuth 2.0 / OpenID Connect identity provider" {
+            tags "External"
+        }
         fdc = softwareSystem "USDA FoodData Central" "Authoritative food & nutrient database (free API)" {
             tags "External"
         }
 
-        user -> topend "Posts meal photo / confirmed consumption" "HTTPS"
+        user -> topend "Signs in, posts meal photo / confirmed consumption" "HTTPS"
+        user -> google "Signs in with their Google account" "HTTPS"
+        topend -> google "Authorization-code sign-in" "HTTPS"
         mobileApp -> topend "Will call" "HTTPS"
         topend -> anthropic "Vision extraction + tool-use loop" "HTTPS"
         topend -> openai "Vision extraction + tool-use loop" "HTTPS"
         topend -> fdc "GET /v1/foods/search" "HTTPS"
 
-        user -> api "POST /nutrition/consumptions"
+        user -> webApp "Opens and installs" "HTTPS"
+        webApp -> api "GET /api/me, /api/nutrition/consumptions; session cookie + CSRF header" "HTTPS, same origin"
+        webApp -> google "Redirects to Google's sign-in" "HTTPS"
+        api -> google "Exchanges the authorization code for the ID token" "HTTPS"
         api -> anthropic "chat w/ image + tools"
         api -> openai "chat w/ image + tools"
         api -> fdc "food search"
-        api -> db "will persist consumptions"
+        api -> db "Connects as the topend user" "MongoDB wire protocol"
 
+        security -> controller "admits only the owner's session"
         controller -> service "delegates"
         service -> extraction "VisionExtractionPort"
         extraction -> foodTool "model invokes"
@@ -76,14 +87,12 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
                 color #333333
                 border dashed
             }
-            element "Planned" {
-                background #cccccc
-                color #333333
-                border dashed
-            }
             element "Container" {
                 background #438dd5
                 color #ffffff
+            }
+            element "Database" {
+                shape cylinder
             }
         }
     }
