@@ -1,0 +1,26 @@
+# Production stack, run on the VM by topend.service (see deployment/README.md):
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up --build
+#
+# One service, published on loopback only. A Cloudflare Tunnel on the host is the sole path in
+# from the internet; no port is opened on the host firewall or the cloud security list.
+
+name: topend
+
+services:
+  api:
+    build:
+      context: ./api
+    container_name: topend-api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${TOPEND_PORT:-8091}:8080"
+    environment:
+      SPRING_AI_DEFAULT: ${SPRING_AI_DEFAULT:-anthropic}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      FDC_API_KEY: ${FDC_API_KEY:-}
+      # Behind the tunnel: trust X-Forwarded-* so generated URLs (Swagger "servers") are https://<host>.
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      # No MongoDB in production yet (persistence is in-memory, ADR 0003). Without this the Mongo
+      # health indicator waits 30 s for localhost:27017 and /actuator/health answers DOWN.
+      MANAGEMENT_HEALTH_MONGODB_ENABLED: "false"
