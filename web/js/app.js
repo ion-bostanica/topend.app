@@ -3,11 +3,23 @@ import {renderSignIn, resetSignIn, announcement, wordmark} from './signin.js';
 const FLAG = 'topend.signedIn';
 const GOOGLE_CHECK = 'https://accounts.google.com/';
 const SIGN_IN = '/oauth2/authorization/google';
+export const API_TIMEOUT = 10000;
 
 const root = document.getElementById('app');
 const live = document.getElementById('live');
 
 export class SignedOut extends Error {}
+
+export const install = {prompt: null, listeners: new Set()};
+addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  install.prompt = e;
+  install.listeners.forEach(fn => fn());
+});
+addEventListener('appinstalled', () => {
+  install.prompt = null;
+  install.listeners.forEach(fn => fn());
+});
 
 export function say(text) {
   if (live.textContent === text) live.textContent = '';
@@ -59,7 +71,13 @@ export async function api(path, options = {}) {
     const token = readCookie('XSRF-TOKEN');
     if (token) headers.set('X-XSRF-TOKEN', token);
   }
-  const res = await fetch(path, {...options, method, headers, credentials: 'same-origin'});
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), API_TIMEOUT);
+  let res;
+  try {
+    res = await fetch(path, {...options, method, headers, credentials: 'same-origin', signal: stop.signal});
+  } finally {
+    clearTimeout(timer);
+  }
   if (res.status === 401) {
     showSignIn(flagSet() ? 'ended' : 'out');
     throw new SignedOut();
@@ -68,9 +86,31 @@ export async function api(path, options = {}) {
 }
 
 export async function signOut() {
-  try { await api('/logout', {method: 'POST'}); } catch (e) { if (!(e instanceof SignedOut)) throw e; }
+  let res;
+  try {
+    res = await api('/logout', {method: 'POST'});
+  } catch (e) {
+    if (!(e instanceof SignedOut)) return false;
+  }
+  if (res && !res.ok) return false;
   setFlag(false);
   showSignIn('out');
+  return true;
+}
+
+export async function askMe() {
+  if (!navigator.onLine) return {state: 'offline'};
+  let res;
+  try {
+    res = await api('/api/me');
+  } catch (e) {
+    if (e instanceof SignedOut) return {state: 'signedout'};
+    return {state: navigator.onLine ? 'unreachable' : 'offline'};
+  }
+  if (!res.ok) return {state: 'unreachable'};
+  const me = await res.json().catch(() => ({}));
+  setFlag(true);
+  return {state: 'home', me};
 }
 
 async function googleReachable() {
@@ -95,11 +135,12 @@ async function continueWithGoogle(another) {
   location.assign(SIGN_IN + (another ? '?prompt=select_account' : ''));
 }
 
-async function showShell(me) {
+async function showShell(state, me) {
   resetSignIn();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   try {
     const shell = await import('./shell.js');
-    shell.renderShell(root, me, {api, say, signOut});
+    shell.renderShell(root, {state, me, say, signOut, askMe, install});
   } catch {
     const h = document.createElement('h1');
     h.className = 's1-mark';
@@ -122,21 +163,16 @@ async function start() {
     showSignIn('unavailable');
     return;
   }
-  showSignIn('signing');
-  if (!navigator.onLine && !flagSet()) { showSignIn('unavailable'); return; }
-  let res;
-  try {
-    res = await api('/api/me');
-  } catch (e) {
-    if (e instanceof SignedOut) return;
-    if (flagSet()) { showShell(null); return; }
-    showSignIn('unavailable');
+  if (!navigator.onLine) {
+    if (flagSet()) showShell('offline', null); else showSignIn('unavailable');
     return;
   }
-  if (!res.ok) { showSignIn('unavailable'); return; }
-  const me = await res.json().catch(() => ({}));
-  setFlag(true);
-  showShell(me);
+  showSignIn('signing');
+  const answer = await askMe();
+  if (answer.state === 'signedout') return;
+  if (answer.state === 'home') { showShell('home', answer.me); return; }
+  if (flagSet()) { showShell(answer.state, null); return; }
+  showSignIn('unavailable');
 }
 
 start();
