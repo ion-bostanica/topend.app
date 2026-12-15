@@ -1,6 +1,7 @@
 # ADR-0001: Spring AI starters over raw provider SDKs
 
-Date: 2026-08-19 · Status: Accepted
+Date: 2026-08-19
+Status: Accepted
 
 ## Context
 The project goal requires every AI feature to work with both Claude and OpenAI. Article #1 was

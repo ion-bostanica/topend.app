@@ -1,6 +1,7 @@
 # ADR-0002: In-process tool calling over an MCP server
 
-Date: 2026-08-19 · Status: Accepted
+Date: 2026-08-19
+Status: Accepted
 
 ## Context
 The food-search capability (USDA FoodData Central) must be callable by the extraction agent.

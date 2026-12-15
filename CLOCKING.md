@@ -31,10 +31,10 @@ Full reference: docs/CLOCKING.md in the claude-workflow repo.
 | `ci_spill` | none |
 | `ci_runner` | `oci` |
 | `code_graph` | `on` |
-| `domain_model` | `docs/dbml/nutrition.dbml docs/structurizr/workspace.dsl` |
+| `domain_model` | `docs/dbml/nutrition.dbml docs/architecture/workspace.dsl · debt ion-bostanica/topend.app tech-debt` |
 | `design_system` | none — no kit yet; one is designed in the design-kit step |
 | `design_kit` | none — set when this app's UI kit artifact is published |
-| `functional_spec` | `docs/FUNCTIONAL_SPEC.md` |
+| `functional_spec` | `docs/specs/topend.md` |
 | `store_apple` | none |
 | `store_play` | none |
 | `store_listing` | none |
