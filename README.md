@@ -28,7 +28,7 @@ topend.app/
 ├── docs/
 │   ├── adr/                                # architecture decision records
 │   ├── dbml/                               # data model (DBML)
-│   ├── structurizr/                        # C4 model (Structurizr DSL)
+│   ├── architecture/                       # C4 model (Structurizr DSL) and sequence pages
 │   └── FUNCTIONAL_SPEC.md
 └── medium/                                 # article drafts and publishing assets
 ```

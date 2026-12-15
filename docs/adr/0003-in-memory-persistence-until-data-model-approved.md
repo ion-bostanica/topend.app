@@ -1,6 +1,7 @@
 # ADR-0003: In-memory persistence until the data model settles
 
-Date: 2026-08-19 · Status: Accepted
+Date: 2026-08-19
+Status: Accepted
 
 ## Context
 POST /nutrition/consumptions (JSON) stores confirmed consumptions. The nutrition data model was
