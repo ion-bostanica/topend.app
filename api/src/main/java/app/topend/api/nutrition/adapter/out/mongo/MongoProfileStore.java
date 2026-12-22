@@ -1,7 +1,12 @@
 package app.topend.api.nutrition.adapter.out.mongo;
 
+import java.util.List;
+
+import app.topend.api.nutrition.application.NutritionDataService;
+import app.topend.api.nutrition.application.port.in.NutritionDataUseCase;
 import app.topend.api.nutrition.application.port.out.ProfileStore;
 import app.topend.api.nutrition.domain.targets.Profile;
+import com.mongodb.client.result.DeleteResult;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
@@ -11,7 +16,7 @@ import reactor.core.publisher.Mono;
 
 /** {@code profile_versions} is append-only: every profile save is kept (R6). */
 @Component
-public class MongoProfileStore implements ProfileStore {
+public class MongoProfileStore implements ProfileStore, NutritionDataService.Records {
 
 	static final String VERSIONS = "profile_versions";
 
@@ -35,6 +40,17 @@ public class MongoProfileStore implements ProfileStore {
 	@Override
 	public Flux<Profile> history() {
 		return this.mongo.find(new Query().with(Sort.by("savedAt")), Profile.class, VERSIONS);
+	}
+
+	@Override
+	public NutritionDataUseCase.Part part() {
+		return NutritionDataUseCase.Part.targets;
+	}
+
+	@Override
+	public List<NutritionDataService.Kind> kinds() {
+		return List.of(new NutritionDataService.Kind("profile", history(),
+				this.mongo.remove(new Query(), VERSIONS).map(DeleteResult::getDeletedCount)));
 	}
 
 }

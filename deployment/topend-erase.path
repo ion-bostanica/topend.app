@@ -1,0 +1,11 @@
+# A systemd --user unit of topend-runner, installed and enabled by deploy.yml: starts
+# topend-erase.service when the api leaves an erase marker (deployment/README.md).
+[Unit]
+Description=TopEnd erase markers
+
+[Path]
+PathExistsGlob=/srv/topend/erase/*.marker
+Unit=topend-erase.service
+
+[Install]
+WantedBy=paths.target

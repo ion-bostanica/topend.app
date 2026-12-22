@@ -226,10 +226,13 @@ function render({focus = false, keep = ''} = {}) {
 // ---------- the calls ----------
 async function loadZone() {
   if (zoneAsked) return;
+  const week = S;
   try {
     const res = await ctx.api('/api/nutrition/profile');
+    const p = res.ok ? await res.json().catch(() => null) : null;
+    if (S !== week) return;
     zoneAsked = true;
-    if (res.ok) { const p = await res.json().catch(() => null); if (p && p.zone) zone = p.zone; }
+    if (p && p.zone) zone = p.zone;
   } catch (e) {
     if (e instanceof ctx.SignedOut) throw e;
   }
@@ -241,7 +244,9 @@ function load() {
   return inflight;
 }
 
+// A week dropped while it was being read (forget) is read again: the answer may predate the erase.
 async function fetchWeek() {
+  const week = S;
   try {
     await loadZone();
     const end = today(), from = shift(end, -(DAYS - 1)), q = `from=${from}&to=${end}`;
@@ -253,17 +258,20 @@ async function fetchWeek() {
     if (!days.ok) throw new Error('days ' + days.status);
     const dayList = await days.json();
     const targetList = targets && targets.ok ? await targets.json().catch(() => []) : [];
+    const averages = avg && avg.ok ? await avg.json().catch(() => null) : null;
+    if (S !== week) return fetchWeek();
     const wasDate = S.loaded ? S.dates[S.sel] : '';
     S.dates = Array.from({length: DAYS}, (_, i) => shift(from, i));
     S.days = Object.fromEntries((Array.isArray(dayList) ? dayList : []).map(d => [d.date, {date: d.date, meals: (d.meals || []).filter(m => !m.deleted)}]));
     S.targets = Object.fromEntries((Array.isArray(targetList) ? targetList : []).map(t => [t.date, t]));
-    S.avg = avg && avg.ok ? await avg.json().catch(() => null) : null;
+    S.avg = averages;
     const keepAt = S.dates.indexOf(wasDate);
     S.sel = keepAt >= 0 ? keepAt : DAYS - 1;
     S.loaded = true;
     S.failed = false;
   } catch (e) {
     if (e instanceof ctx.SignedOut) return false;
+    if (S !== week) return fetchWeek();
     S.failed = !S.loaded;
   }
   return true;
@@ -312,6 +320,7 @@ async function saveEdit() {
   } catch (e) {
     if (e instanceof ctx.SignedOut) return;
   }
+  if (!S.edit) return;
   S.busy = '';
   if (!res || !res.ok) {
     render({keep: '[data-act="n-ed-save"]'});
@@ -430,4 +439,12 @@ export function reset() {
   S = fresh();
   zone = '';
   zoneAsked = false;
+}
+
+// After an erase: nothing read before it may show again, also when Nutrition is the part on screen.
+export function forget() {
+  const focus = !!root && root.contains(document.activeElement);
+  reset();
+  render({focus});
+  if (root && root.isConnected && shellState === 'home') reload();
 }

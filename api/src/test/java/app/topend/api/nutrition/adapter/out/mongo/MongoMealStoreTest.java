@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import app.topend.api.MongoContainerConfig;
+import app.topend.api.nutrition.application.NutritionDataService;
 import app.topend.api.nutrition.domain.ConsumptionProposal;
 import app.topend.api.nutrition.domain.Meal;
 import app.topend.api.nutrition.domain.MealProposal;
@@ -101,6 +102,66 @@ class MongoMealStoreTest {
 		String id = this.photos.save(notAnImage).block();
 
 		assertThat(this.photos.find(id).block()).containsExactly(notAnImage);
+	}
+
+	@Test
+	void exportGivesEveryMealRecordDeletedMealsAndEarlierVersionsIncluded() {
+		eraseAll();
+		MealProposal proposal = this.proposals.save(proposal(500)).block();
+		Meal meal = Meal.confirm(UUID.randomUUID().toString(), proposal, LUNCH, List.of(rice(500)), "owner-sub", LUNCH);
+		this.meals.save(meal).block();
+		Meal deleted = meal.delete("owner-sub", LUNCH.plusSeconds(5));
+		this.meals.save(deleted).block();
+		byte[] jpeg = { 1, 2, 3 };
+		String photoId = this.photos.save(jpeg).block();
+
+		assertThat(this.meals.kinds()).extracting(NutritionDataService.Kind::name)
+			.containsExactly("meals", "mealVersions");
+		assertThat(exported(this.meals, 0)).isEqualTo(List.of(deleted));
+		assertThat(exported(this.meals, 1)).hasSize(2)
+			.hasSameElementsAs(this.meals.versions(meal.id()).collectList().block());
+		assertThat(exported(this.proposals, 0)).isEqualTo(List.of(proposal));
+		assertThat(this.photos.kinds().get(0).photos()).isTrue();
+		assertThat(exported(this.photos, 0)).singleElement()
+			.isInstanceOfSatisfying(NutritionDataService.Photo.class, photo -> {
+				assertThat(photo.id()).isEqualTo(photoId);
+				assertThat(photo.jpeg()).containsExactly(jpeg);
+			});
+	}
+
+	@Test
+	void eraseRemovesEveryRecordOfItsOwnKindAndCountsThem() {
+		eraseAll();
+		MealProposal proposal = this.proposals.save(proposal(500)).block();
+		Meal meal = Meal.confirm(UUID.randomUUID().toString(), proposal, LUNCH, List.of(rice(500)), "owner-sub", LUNCH);
+		this.meals.save(meal).block();
+		this.meals.save(meal.delete("owner-sub", LUNCH.plusSeconds(5))).block();
+		String photoId = this.photos.save(new byte[] { 1, 2, 3 }).block();
+
+		assertThat(erase(this.meals)).containsExactly(1L, 2L);
+		assertThat(this.meals.findById(meal.id()).blockOptional()).isEmpty();
+		assertThat(this.meals.versions(meal.id()).collectList().block()).isEmpty();
+		assertThat(this.proposals.findById(proposal.id()).block()).isEqualTo(proposal);
+
+		assertThat(erase(this.proposals)).containsExactly(1L);
+		assertThat(this.proposals.findById(proposal.id()).blockOptional()).isEmpty();
+		assertThat(this.photos.find(photoId).blockOptional()).isPresent();
+
+		assertThat(erase(this.photos)).containsExactly(1L);
+		assertThat(this.photos.find(photoId).blockOptional()).isEmpty();
+		assertThat(erase(this.meals)).containsExactly(0L, 0L);
+	}
+
+	void eraseAll() {
+		List.of(this.meals, this.proposals, this.photos).forEach(MongoMealStoreTest::erase);
+	}
+
+	static List<Object> exported(NutritionDataService.Records store, int kind) {
+		return store.kinds().get(kind).all().cast(Object.class).collectList().block();
+	}
+
+	static List<Long> erase(NutritionDataService.Records store) {
+		return store.kinds().stream().map(kind -> kind.erase().block()).toList();
 	}
 
 }

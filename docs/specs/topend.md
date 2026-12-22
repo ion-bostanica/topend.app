@@ -62,6 +62,8 @@ The owner confirms a stored proposal into a meal, linked to it; corrections and 
 - R5. The author of every proposal, meal and version is the signed-in owner's Google `sub`, never a field of the body; the source is `photo` or `typed` (plan R7, R68).
 - R6. `GET /nutrition/photos/{id}` answers the reduced copy as `image/jpeg`: long edge at most 1,280 px, re-encoded as JPEG; the original upload is never stored. A format the service cannot read is kept as sent, which the app already reduces to such a JPEG (plan R86).
 - R7. The stored shape is `docs/dbml/nutrition.dbml`: collections `proposals`, `photos`, `meals` (latest version) and `meal_versions` (append-only).
+- R8. `GET /nutrition/export` answers one zip (`application/zip`) of every meal and target record: `proposals.json`, `meals.json` (latest versions), `mealVersions.json` (every version), `profile.json` (every version), `settings.json` (the whole settings history) and `photos/<id>.jpg`. Each JSON record carries its source, time and author; profile and settings versions, which the owner always types, are marked `typed` (plan R8, R68, AE14).
+- R9. `DELETE /nutrition/data/{part}?confirm=<part>`, with `part` `meals` (meals, versions, proposals, photos), `targets` (profile and settings versions) or `all`, erases the part and answers `{erased: {<kind>: <count>}}`; a missing or different `confirm`, or an unknown part, answers 400 and erases nothing. The erase then has the backups replaced: a fresh dump is taken and every older archive deleted, usually within minutes, retried a minute after each failure until it succeeds (`deployment/README.md`). When the backups cannot be asked for, it answers 503; if that is known up front, nothing is erased. The logs hold the part and the count, never record content (plan R9, R68).
 
 ### States
 
@@ -257,3 +259,14 @@ The owner gives their body data once at first login, and sets day types, goal ph
 - R80. **Your targets, the next 7 days** lists each local date from today with its day type, kcal, protein, carbs and fat, a **Fast** tag on a fast day, and "From 80.0 kg, weighed 20 Dec 2026." **History** lists every saved settings version, newest first, with when it was saved, the date it is in effect from and what changed.
 - R10. Dates and times are in the profile's time zone; amounts are metric (cm, kg, kcal, g).
 - R63. Onboarding, **More** and **Settings** use the kit's classes and both palettes and pass axe at WCAG 2.2 AA in dark and light at 375 and 1440 px; each moves focus to its heading and announces itself.
+
+## SPEC-21 Privacy in Settings: export and erase
+
+The owner takes all meal and target records out as one file, and erases them whole or by part, from **More** → **Settings** → **Privacy**. Built to D8 (Privacy: "Your data", the erase sheet and the job toast); the sheet also asks which part to erase and a second sheet confirms again, as plan R66 requires.
+
+- R8. **Export my data** downloads `topend-export-<date>.zip` from `GET /api/nutrition/export` (SPEC-02 R8). A toast reads "Building your export", then "Export ready", or "No export … Try again." when it fails.
+- R66. **Erase my data** opens **Erase your data?** with **What to erase** (Meals, Targets, Everything), names what goes for the part chosen, says that meals not sent yet stay on the device, and offers **Export my data**. **Erase meals** (or **Erase targets**, **Erase everything**) opens a second sheet, for example **Erase your meals?**, which says it cannot be undone; only its **Erase meals** sends `DELETE /api/nutrition/data/{part}?confirm=<part>`. **Keep my data**, **Close** and Escape erase nothing.
+- R9. The result stays until closed and says what was erased, with counts, that a fresh backup is replacing the older ones, and "Copies already sent to the AI providers, Anthropic or OpenAI, are outside TopEnd’s reach." The Privacy section and the second sheet say the same about those copies. A failed erase reads "The erase did not finish. Some records or backups may remain. Erase again."
+- After an erase, also one that did not finish, **Nutrition** drops the week it had loaded and reads it again: erased meals and targets never show, and when that read fails it says "Meals could not load."
+- After the targets are erased, **Settings** shows "No body data or targets." with **Set up**, which opens the onboarding (SPEC-20) again; Privacy stays available there.
+- R63. The section, both sheets and the toasts use the kit's classes and both palettes, meet WCAG 2.2 AA in dark and light at 375 and 1440 px, and have targets of at least 44 px.

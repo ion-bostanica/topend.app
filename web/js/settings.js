@@ -12,7 +12,7 @@ let shellState = 'home';
 let S = fresh();
 
 function fresh() {
-  return {loaded: false, failed: false, profile: null, current: null, defaults: [], history: [], targets: [], busy: false, fw: {day: 'SUNDAY', time: '20:00', hours: '36'}};
+  return {loaded: false, failed: false, noProfile: false, profile: null, current: null, defaults: [], history: [], targets: [], busy: false, fw: {day: 'SUNDAY', time: '20:00', hours: '36'}};
 }
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -127,11 +127,19 @@ function waitingHtml() {
   return '<section class="blk"><div class="te-stack" aria-busy="true"><span class="te-sr">Loading settings</span><div class="s1-skel s1-skel--band"></div><div class="s1-skel s1-skel--band"></div></div></section>';
 }
 
+function privacyHtml() {
+  return `<section class="te-stack" aria-labelledby="pr-h"><div class="blk"><h2 class="heading" id="pr-h">Privacy</h2></div>`
+    + blk(`<h3 class="heading" id="pd-h">Your data</h3><p class="te-small te-soft">Export gives you every meal and target record in one zip, with your meal photos. Erase removes meals, targets or both from TopEnd and its backups.</p><p class="te-small te-soft">${AI_COPIES}</p>`
+      + `<div class="te-row">${btn('Export my data', 'se-export')}${btn('Erase my data', 'se-erase', ' te-btn--danger')}</div>`, ' aria-labelledby="pd-h"')
+    + '</section>';
+}
+
 function screen() {
-  if (!S.loaded) return head() + waitingHtml();
+  if (S.noProfile) return head() + `<section class="s1-note" aria-labelledby="np-h"><h2 id="np-h">No body data or targets.</h2><p class="te-small">Set up TopEnd again to get targets.</p><div class="te-row">${btn('Set up', 'se-setup', ' te-btn--primary te-btn--small')}</div></section>` + privacyHtml();
+  if (!S.loaded) return head() + waitingHtml() + (S.failed && shellState === 'home' ? privacyHtml() : '');
   return head() + bodyHtml()
     + `<section class="te-stack" aria-labelledby="tg-h"><div class="blk"><h2 class="heading" id="tg-h">Targets</h2><p class="te-small te-soft">A change applies from today. Earlier days keep the targets they had.</p></div>`
-    + phaseHtml() + weekHtml() + fastingHtml() + factorsHtml() + targetsHtml() + historyHtml() + '</section>';
+    + phaseHtml() + weekHtml() + fastingHtml() + factorsHtml() + targetsHtml() + historyHtml() + '</section>' + privacyHtml();
 }
 
 function render({focus = false, keep = ''} = {}) {
@@ -147,7 +155,7 @@ function render({focus = false, keep = ''} = {}) {
 const put = (path, body) => ctx.api(path, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
 async function read(path) {
   const res = await ctx.api(path);
-  if (!res.ok) throw new Error(path + ' ' + res.status);
+  if (!res.ok) throw Object.assign(new Error(path + ' ' + res.status), {status: res.status});
   return res.json();
 }
 
@@ -167,9 +175,11 @@ async function load() {
     await readTargets();
     S.loaded = true;
     S.failed = false;
+    S.noProfile = false;
   } catch (e) {
     if (e instanceof ctx.SignedOut) return false;
-    S.failed = !S.loaded;
+    S.noProfile = !S.loaded && e.status === 404;
+    S.failed = !S.loaded && !S.noProfile;
   }
   return true;
 }
@@ -214,11 +224,149 @@ async function saveWeight(keep) {
   ctx.say(res && res.ok ? 'Saved. Your targets are updated.' : res && res.status === 400 ? 'Not saved. Check the value.' : 'Not saved. TopEnd can’t reach its server. Try again.');
 }
 
+// ---------- privacy: export and erase ----------
+const AI_COPIES = 'Copies already sent to the AI providers, Anthropic or OpenAI, are outside TopEnd’s reach.';
+const DATA_TIMEOUT = 60000;
+const PARTS = [['meals', 'Meals'], ['targets', 'Targets'], ['all', 'Everything']];
+const MEALS_GO = 'every meal with its earlier versions, every AI proposal and every meal photo';
+const TARGETS_GO = 'your body data (height, body weight, birth date, sex, time zone) and every saved version of your targets’ settings';
+const PART = {
+  meals: {ask: 'Erase your meals?', go: 'Erase meals', what: `This removes ${MEALS_GO}. Your targets stay.`},
+  targets: {ask: 'Erase your targets?', go: 'Erase targets', what: `This removes ${TARGETS_GO}. Your meals stay.`},
+  all: {ask: 'Erase all your data?', go: 'Erase everything', what: `This removes ${MEALS_GO}, and ${TARGETS_GO}.`},
+};
+const KINDS = {meals: ['meal', 'meals'], mealVersions: ['meal version', 'meal versions'], proposals: ['AI proposal', 'AI proposals'], photos: ['photo', 'photos'], profile: ['body data version', 'body data versions'], settings: ['settings version', 'settings versions']};
+const running = {export: false, erase: false};
+let dialog = null;
+
+function toast(id, title = '', text = '', done = false) {
+  let box = document.getElementById('toasts');
+  if (!box) {
+    box = Object.assign(document.createElement('div'), {id: 'toasts', className: 'toasts'});
+    document.body.append(box);
+  }
+  box.querySelector(`[data-job="${id}"]`)?.remove();
+  if (!title) return;
+  const el = document.createElement('div');
+  el.className = `te-toast${done ? ' te-toast--done' : ''}`;
+  el.dataset.job = id;
+  el.innerHTML = `<div class="te-toast__top"><strong>${title}</strong></div><div class="te-toast__top"><span class="te-small">${text}</span>${done ? '<button class="te-link" type="button">Close</button>' : ''}</div>`;
+  el.querySelector('button')?.addEventListener('click', () => {
+    el.remove();
+    root?.querySelector(`[data-act="se-${id}"]`)?.focus({preventScroll: true});
+  });
+  box.append(el);
+}
+
+// The page behind an open sheet is inert, its live region too, so the sheet carries the words itself.
+function tell(id, title, text, done = false) {
+  toast(id, title, text, done);
+  const note = dialog && dialog.querySelector('#er-note');
+  if (note) note.textContent = `${title}. ${text}`;
+  else ctx.say(`${title}. ${text}`);
+}
+
+function closeDialog() {
+  if (dialog) dialog.close();
+}
+
+function openDialog(title, body) {
+  closeDialog();
+  const el = document.createElement('dialog');
+  el.className = 'sheet-wrap se-dialog';
+  el.setAttribute('aria-labelledby', 'sheet-t');
+  el.innerHTML = `<div class="sheet te-sheet"><div class="te-row te-row--between"><h2 class="heading" id="sheet-t">${title}</h2><button class="te-btn te-btn--small" type="button" id="sheet-x" data-act="er-close">Close</button></div>${body}</div>`;
+  el.addEventListener('close', () => { el.remove(); if (dialog === el) dialog = null; });
+  el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-act="er-close"]')) el.close(); });
+  document.body.append(el);
+  dialog = el;
+  el.showModal();
+  el.querySelector('#sheet-x').focus();
+  return el;
+}
+
+function askErase(part = 'meals') {
+  if (running.erase) return;
+  const box = openDialog('Erase your data?', seg('er-part', 'What to erase', PARTS, part)
+    + `<p id="er-what">${PART[part].what}</p><p class="te-small te-soft">Meals not sent yet stay on this device until you send or discard them.</p>`
+    + `<p class="te-small te-soft">Export first if you want to keep a copy.</p><p class="te-small" id="er-note" role="status"></p>`
+    + `<div class="te-row">${btn('Export my data', 'er-export')}${btn(PART[part].go, 'er-next', ' te-btn--danger')}${btn('Keep my data', 'er-close', ' te-btn--primary')}</div>`);
+  box.addEventListener('change', e => {
+    part = e.target.value;
+    box.querySelector('#er-what').textContent = PART[part].what;
+    box.querySelector('[data-act="er-next"]').textContent = PART[part].go;
+  });
+  box.addEventListener('click', e => {
+    if (e.target.closest('[data-act="er-export"]')) exportData();
+    if (e.target.closest('[data-act="er-next"]')) confirmErase(part);
+  });
+}
+
+function confirmErase(part) {
+  const box = openDialog(PART[part].ask, `<p>${PART[part].what}</p><p class="te-small te-soft">This cannot be undone. The backups are replaced too. ${AI_COPIES}</p>`
+    + `<div class="te-row">${btn(PART[part].go, 'er-go', ' te-btn--danger')}${btn('Keep my data', 'er-close', ' te-btn--primary')}</div>`);
+  box.addEventListener('click', e => { if (e.target.closest('[data-act="er-go"]')) eraseData(part); });
+}
+
+function dropJob(id) {
+  toast(id);
+  closeDialog();
+}
+
+async function exportData() {
+  if (running.export) return;
+  running.export = true;
+  tell('export', 'Building your export', 'Collecting your records and photos.');
+  try {
+    const res = await ctx.api('/api/nutrition/export', {timeout: DATA_TIMEOUT});
+    if (!res.ok) throw new Error('export ' + res.status);
+    const url = URL.createObjectURL(await res.blob());
+    const link = Object.assign(document.createElement('a'), {href: url, download: `topend-export-${todayIn(zone())}.zip`});
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    tell('export', 'Export ready', 'One zip with every meal and target record and photo.', true);
+  } catch (e) {
+    if (e instanceof ctx.SignedOut) dropJob('export');
+    else tell('export', 'No export', 'TopEnd could not build the file. Try again.', true);
+  } finally {
+    running.export = false;
+  }
+}
+
+function erasedText(erased) {
+  const parts = Object.entries(erased || {}).filter(([, count]) => count > 0).map(([kind, count]) => `${n(count)} ${(KINDS[kind] || [kind, kind])[count === 1 ? 0 : 1]}`);
+  return parts.length ? parts.join(', ').replace(/, ([^,]*)$/, ' and $1') : 'nothing, there were no records';
+}
+
+async function eraseData(part) {
+  if (running.erase) return;
+  running.erase = true;
+  closeDialog();
+  tell('erase', 'Erasing your data', 'Deleting the records and photos.');
+  try {
+    const res = await ctx.api(`/api/nutrition/data/${part}?confirm=${part}`, {method: 'DELETE', timeout: DATA_TIMEOUT});
+    if (!res.ok) throw new Error('erase ' + res.status);
+    const {erased} = await res.json();
+    tell('erase', part === 'all' ? 'Everything is erased' : `Your ${part} are erased`, `Erased: ${erasedText(erased)}. A fresh backup without them is replacing the older ones. ${AI_COPIES}`, true);
+  } catch (e) {
+    if (e instanceof ctx.SignedOut) { dropJob('erase'); return; }
+    tell('erase', 'The erase did not finish', 'Some records or backups may remain. Erase again.', true);
+  } finally {
+    running.erase = false;
+  }
+  S = fresh();
+  ctx.erased();
+  if (await load() !== false) render({keep: '[data-act="se-erase"]'});
+}
+
 // ---------- events ----------
 const windows = () => (S.current.fastingWindows || []).map(w => ({startDay: w.startDay, startTime: hhmm(w.startTime), hours: +w.hours}));
 
 const ACTS = {
   'se-more': () => ctx.more(),
+  'se-setup': () => location.reload(),
+  'se-export': exportData,
+  'se-erase': () => askErase(),
   'se-reload': () => { S.failed = false; render(); load().then(drawn => { if (drawn !== false) render(); }); },
   'se-fw-remove': el => {
     const list = windows();
@@ -284,5 +432,7 @@ export async function mount(el, shellCtx, {focus = false, state = 'home'} = {}) 
 }
 
 export function reset() {
+  closeDialog();
+  document.getElementById('toasts')?.remove();
   S = fresh();
 }

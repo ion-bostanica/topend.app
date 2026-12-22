@@ -137,7 +137,7 @@ function render({focus = false} = {}) {
   const part = app.querySelector('#nu-part');
   if (part) nutrition.mount(part, nutritionCtx(), {focus, state});
   const set = app.querySelector('#se-part');
-  if (set) settings.mount(set, {api: ctx.api, SignedOut: ctx.SignedOut, say: ctx.say, more: () => go('more')}, {focus, state});
+  if (set) settings.mount(set, {api: ctx.api, SignedOut: ctx.SignedOut, say: ctx.say, more: () => go('more'), erased: nutrition.forget}, {focus, state});
   const heading = app.querySelector('#s1-h, #lg-h') || app.querySelector('.s1-main');
   const same = key ? [...app.querySelectorAll(key)].find(b => b.getClientRects().length) : null;
   if (focus) { if (view !== 'log') heading.focus({preventScroll: true}); }

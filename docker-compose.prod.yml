@@ -41,6 +41,19 @@ services:
         ls -1t /backups/topend-*.archive.gz | tail -n +8 | xargs -r rm -f
         echo "backup written: $$file"
 
+  # After an erase: one fresh dump replaces every older archive (deployment/topend-erase.service).
+  erase-backups:
+    image: docker.io/library/mongo:8
+    profiles: [backup]
+    depends_on: [mongo]
+    environment:
+      TOPEND_DB_PASSWORD: ${TOPEND_DB_PASSWORD:?}
+    volumes:
+      - /srv/topend/backups:/backups:z
+      - /srv/topend/erase:/erase:z
+      - ./deployment/topend-erase.sh:/topend-erase.sh:ro,z
+    entrypoint: [/bin/sh, /topend-erase.sh]
+
   api:
     build:
       context: .
@@ -52,11 +65,14 @@ services:
     depends_on: [mongo]
     ports:
       - "127.0.0.1:${TOPEND_PORT:-8091}:8080"
+    volumes:
+      - /srv/topend/erase:/erase:z
     environment:
       SPRING_MONGODB_URI: mongodb://topend:${TOPEND_DB_PASSWORD:?}@mongo:27017/topend?authSource=topend
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?}
       TOPEND_OWNER_SUB: ${TOPEND_OWNER_SUB:?}
+      TOPEND_ERASE_MARKER_DIR: /erase
       SPRING_AI_DEFAULT: ${SPRING_AI_DEFAULT:-anthropic}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
