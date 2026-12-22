@@ -1,5 +1,6 @@
 # A systemd --user unit of topend-runner: one gzipped mongodump into /srv/topend/backups, seven kept.
 # Installed and started by topend-backup.timer (deployment/README.md).
+# --no-deps: without it podman-compose `run` recreates mongo and the api, taking production down.
 [Unit]
 Description=TopEnd MongoDB backup (mongodump --gzip)
 After=topend.service
@@ -7,5 +8,5 @@ After=topend.service
 [Service]
 Type=oneshot
 WorkingDirectory=/home/topend-runner/actions-runner/_work/topend.app/topend.app
-ExecStart=/bin/docker compose -f docker-compose.prod.yml --env-file .env.prod --profile backup run --rm backup
+ExecStart=/bin/docker compose -f docker-compose.prod.yml --env-file .env.prod --profile backup run --rm --no-deps backup
 TimeoutStartSec=900
