@@ -9,4 +9,4 @@ One short article per feature, each tied to a repository tag (ADR 0015). Drafts 
 |---|---|---|---|---|---|---|---|---|
 | A1 | Dose 1: two AI providers, one Spring Boot endpoint | topend.app | Done | — | — | — | 2026-08-18 | 2026-08-19 |
 | A2 | Dose 2: your first AI tool and the agent that calls it | topend.app | Done | A1 | — | — | 2026-08-20 | 2026-08-20 |
-| A3 | Dose 3: the agent was 30× too expensive (token cost, draft idea) | topend.app | Planned | A2 | — | — | | |
+| A3 | Dose 3: the agent was 10× too expensive (token cost) | topend.app | Review | A2 | — | — | 2026-12-22 | |
