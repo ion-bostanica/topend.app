@@ -15,7 +15,7 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 public class PrivacyPage {
 
 	@Bean
-	RouterFunction<ServerResponse> privacyPage() {
+	RouterFunction<ServerResponse> privacyRoute() {
 		ClassPathResource page = new ClassPathResource("static/privacy.html");
 		return RouterFunctions.route()
 			.GET("/privacy", request -> ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(page))
