@@ -5,6 +5,7 @@
 **Deciders:** unknown
 **Supersedes:** none
 **Amends:** none
+**Amended:** 2026-12-22, proposals are stored (first-release decision 24)
 
 ## Decision
 
@@ -51,4 +52,36 @@ flowchart LR
 
 - The missing measurement is listed as debt in the backfill pull request.
 
-Where: `POST /nutrition/consumptions/extracts`, `POST /nutrition/consumptions`, `ConsumptionProposal`, `Consumption` (`source`, `confirmedBy`), `NutritionController`
+## Amendment, 2026-12-22 (first-release decision 24)
+
+The two calls stay separate, but the proposal is now stored too: still never as a meal.
+
+- `POST /nutrition/proposals` (a multipart `photo`, or JSON `{text}`) stores the AI output as a
+  proposal with status `unconfirmed`, its source (`photo` or `typed`), provider, model, time taken
+  in ms and tokens, and answers 201. A photo is kept as a reduced JPEG, long edge at most 1,280 px,
+  never the original. No food found is a proposal with no items; past 60 s the call answers 504 and
+  stores nothing.
+- `POST /nutrition/meals {proposalId, eatenAt, items}` stores the meal the owner confirmed, linked
+  to its proposal, and marks the proposal `confirmed`; `POST /nutrition/proposals/{id}/reject` marks
+  it `rejected` and keeps it. A proposal confirmed or rejected once answers 409 on a second try.
+- A meal is versioned: `PUT` and `DELETE /nutrition/meals/{id}` append a version and keep every
+  earlier one; a deleted meal leaves day totals and the AI-error averages and stays stored.
+- The AI error of a meal is its proposal minus its latest version (negative: the AI was under).
+- The author of every record is the signed-in owner, never a field of the request body.
+
+```mermaid
+flowchart LR
+  P[Person] -->|photo or words| X[Proposal call]
+  X --> AI[Extraction agent]
+  X --> PS[(proposals, photos)]
+  X -->|proposal| P
+  P -->|confirmed or corrected items| C[Meal call]
+  C --> MS[(meals, meal_versions)]
+  C -->|confirmed| PS
+```
+
+The cost the first version accepted (the proposal is not kept, so the estimator's error cannot be
+measured) is gone. The new cost: proposals and photos take space and are personal data, so export
+and erasure cover them (first-release decisions 24 and 32).
+
+Where: `POST /nutrition/proposals`, `POST /nutrition/proposals/{id}/reject`, `GET /nutrition/photos/{id}`, `POST|PUT|DELETE /nutrition/meals`, `GET /nutrition/days`, `GET /nutrition/ai-error`, `MealProposal`, `Meal`, `MealVersion`, `AiError`, `ConsumptionService`, `NutritionController`, `docs/dbml/nutrition.dbml`

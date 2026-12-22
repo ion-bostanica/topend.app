@@ -1,48 +1,117 @@
-// TopEnd — Nutrition domain data model (Article #2)
+// TopEnd — Nutrition domain data model
 // Canonical source. ER diagram rendered via dbdiagram.io.
-// Persistence is not implemented yet (in-memory store) — see ADR-0003.
+// Stored in MongoDB (ADR 0007): one collection per table below. Items, micros, totals and
+// ai_error are embedded documents, drawn as tables for the diagram. Ids are UUID strings.
+// The author of every record is the signed-in owner's Google sub, never the request body (R7).
 
-Table consumptions {
-  id uuid [pk]
-  consumed_at timestamptz [not null]
-  source varchar [not null, note: 'photo | manual']
-  photo_ref varchar [null, note: 'storage ref of the original photo']
-  confidence decimal [null, note: 'overall AI proposal confidence 0..1']
-  confirmed_by varchar [null, note: 'FR-NUT-2: human confirm loop; null = unconfirmed proposal']
-  created_at timestamptz [not null]
+Enum source {
+  photo
+  typed
 }
 
-// Nutrient amounts below are TOTALS for the consumed quantity.
-// FDC expresses nutrients per 100 g/ml — the extractor converts: total = value_per_100 * quantity / 100.
-Table consumption_items {
-  id uuid [pk]
-  consumption_id uuid [not null, ref: > consumptions.id]
-  fdc_id bigint [null, note: 'USDA FoodData Central fdcId; null when unresolved or custom food (FR-NUT-3)']
+Enum proposal_status {
+  unconfirmed
+  confirmed
+  rejected
+}
+
+// An AI output, photo or typed, stored apart from meals (R14, ADR 0011 amended).
+Table proposals {
+  id varchar [pk, note: '_id']
+  source source [not null]
+  provider varchar [not null, note: 'anthropic | openai (spring.ai.default)']
+  model varchar [null, note: 'model that answered, from the chat response']
+  duration_ms bigint [not null, note: 'measured by the service; top end 5,000 ms (R17)']
+  tokens bigint [not null, note: 'summed over every round of the tool loop; top end 15,000 (R17)']
+  status proposal_status [not null]
+  items embedded [not null, note: 'array of items; empty when no food was found (R70)']
+  totals embedded [not null, note: 'totals of the items']
+  confidence decimal [not null, note: 'overall 0..1']
+  photo_id varchar [null, ref: - photos.id, note: 'source photo only']
+  text varchar [null, note: 'source typed only: the owner\'s words']
+  author varchar [not null]
+  taken_at timestamp [null, note: 'when the photo was taken, if the app sent it']
+  created_at timestamp [not null]
+}
+
+// A reduced copy of the meal photo: JPEG, long edge at most 1,280 px; the original is never stored (R86).
+Table photos {
+  id varchar [pk, note: '_id']
+  content_type varchar [not null, note: 'image/jpeg']
+  jpeg binary [not null]
+  created_at timestamp [not null]
+}
+
+// The latest version of each confirmed meal; days and AI-error averages read only these,
+// deleted = false (R85).
+Table meals {
+  id varchar [pk, note: '_id']
+  proposal_id varchar [not null, ref: - proposals.id]
+  source source [not null, note: 'copied from the proposal']
+  author varchar [not null, note: 'who saved the latest version']
+  eaten_at timestamp [not null]
+  version int [not null, note: '1 on confirm, +1 on every correction or delete']
+  items embedded [not null]
+  totals embedded [not null]
+  ai_error embedded [not null]
+  created_at timestamp [not null]
+  changed_at timestamp [null, note: 'null until the first correction or delete']
+  deleted boolean [not null]
+}
+
+// Append-only: every version of every meal, deleted ones included (R85, P6).
+Table meal_versions {
+  id varchar [pk, note: '_id = meal_id:version']
+  meal_id varchar [not null, ref: > meals.id]
+  version int [not null]
+  proposal_id varchar [not null, ref: > proposals.id]
+  source source [not null]
+  author varchar [not null]
+  eaten_at timestamp [not null]
+  items embedded [not null]
+  totals embedded [not null]
+  ai_error embedded [not null]
+  deleted boolean [not null]
+  saved_at timestamp [not null]
+
+  indexes {
+    (meal_id, version) [unique]
+  }
+}
+
+// Embedded in proposals.items, meals.items and meal_versions.items.
+// Nutrient amounts are TOTALS for the consumed quantity.
+// FDC expresses nutrients per 100 g/ml — the service converts: total = value_per_100 * quantity / 100.
+Table item {
   name varchar [not null]
+  fdc_id bigint [null, note: 'USDA FoodData Central fdcId; null when unresolved (FR-NUT-3)']
   quantity decimal [not null]
   unit varchar [not null, note: 'g | ml']
-  is_liquid boolean [not null]
+  liquid boolean [not null]
   kcal decimal [not null]
-  protein_g decimal [not null]
-  fat_total_g decimal [not null]
-  fat_saturated_g decimal
-  fat_mono_g decimal
-  fat_poly_g decimal
-  carbs_total_g decimal [not null]
-  sugars_g decimal
-  fiber_g decimal
-  starch_g decimal
+  macros embedded [not null, note: 'fat {totalG, saturatedG, monoG, polyG}, carbs {totalG, sugarsG, fiberG, starchG}, proteinG']
+  micros embedded [not null, note: 'array of micro']
   confidence decimal [note: 'per-item AI confidence 0..1']
 }
 
-Table consumption_item_micros {
-  item_id uuid [ref: > consumption_items.id]
-  nutrient_key varchar [note: 'stable slug, e.g. iron, vitamin_c']
-  fdc_nutrient_id bigint [null, note: 'FDC nutrientId, e.g. 1089 = Iron; null for custom foods']
-  amount decimal [not null, note: 'total for the consumed quantity (converted from FDC per-100g basis)']
+Table micro {
+  nutrient_key varchar [not null, note: 'stable slug, e.g. iron, vitamin_c']
+  amount decimal [not null, note: 'total for the consumed quantity']
   unit varchar [not null, note: 'FDC unitName: MG | UG | IU']
+}
 
-  indexes {
-    (item_id, nutrient_key) [pk]
-  }
+// Embedded as proposals.totals, meals.totals and meal_versions.totals; rounded to 0.01.
+Table totals {
+  kcal decimal [not null]
+  protein_g decimal [not null]
+  carbs_g decimal [not null]
+  fat_g decimal [not null]
+}
+
+// Embedded as meals.ai_error: proposal totals minus the version's totals; negative = the AI was under (R81).
+Table ai_error {
+  kcal decimal [not null]
+  protein_g decimal [not null]
+  carbs_g decimal [not null]
+  fat_g decimal [not null]
 }

@@ -1,0 +1,319 @@
+import {test, expect} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import {fileURLToPath} from 'node:url';
+
+test.use({serviceWorkers: 'block'});
+
+const PHOTO = fileURLToPath(new URL('./fixtures/meal.jpg', import.meta.url));
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const ZONE = 'Europe/Berlin';
+const NO_CONNECTION = 'No connection. Your meal is kept on this device until you send or discard it.';
+
+const EGGS = {name: 'Eggs, whole, cooked', fdcId: 173424, quantity: 100, unit: 'g', liquid: false, kcal: 155,
+  macros: {fat: {totalG: 10.6, saturatedG: 3.3, monoG: 4.1, polyG: 1.4}, carbs: {totalG: 1.1, sugarsG: 1.1, fiberG: 0, starchG: 0}, proteinG: 12.6},
+  micros: [{nutrientKey: 'iron', amount: 1.2, unit: 'MG'}], confidence: 0.9};
+const TOAST = {name: 'Bread, whole-wheat, toasted', fdcId: 172688, quantity: 40, unit: 'g', liquid: false, kcal: 110,
+  macros: {fat: {totalG: 1.5, saturatedG: 0.3, monoG: 0.3, polyG: 0.7}, carbs: {totalG: 19, sugarsG: 2, fiberG: 3, starchG: 14}, proteinG: 5},
+  micros: [], confidence: 0.6};
+const MILK = {name: 'Milk, whole', fdcId: 746782, quantity: 250, unit: 'ml', liquid: true, kcal: 150,
+  macros: {fat: {totalG: 8, saturatedG: 4.6, monoG: 2, polyG: 0.5}, carbs: {totalG: 12, sugarsG: 12, fiberG: 0, starchG: 0}, proteinG: 8},
+  micros: [], confidence: 0.8};
+
+const proposal = (o = {}) => ({id: 'p1', source: 'photo', provider: 'Claude', model: 'claude-sonnet', durationMs: 3200, tokens: 9000, items: [EGGS, TOAST],
+  totals: {kcal: 265, proteinG: 17.6, carbsG: 20.1, fatG: 12.1}, confidence: 0.8, photo: '/api/nutrition/photos/p1', status: 'unconfirmed', createdAt: '2026-12-21T11:41:05Z', ...o});
+
+const pause = ms => new Promise(r => setTimeout(r, ms));
+const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
+
+// answers: one per proposals call, in order; the last repeats. Each {status, body, delay, abort}.
+async function setup(page, {answers = [{status: 201, body: proposal()}], day = true} = {}) {
+  const calls = {proposals: [], rejects: [], meals: []};
+  const queue = [...answers];
+  await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
+  await page.route('**/api/nutrition/profile', route => json(route, 200, {heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: ZONE}));
+  await page.route('**/api/nutrition/days?*', route => json(route, 200, [{date: '2026-12-21', totals: {kcal: 600}, meals: [{id: 'm0', source: 'typed', eatenAt: '2026-12-21T07:30:00Z', items: [{...TOAST, name: 'Porridge'}], totals: {kcal: 600}}]}]));
+  await page.route('**/api/nutrition/targets?*', route => day ? json(route, 200, [{date: '2026-12-21', dayType: 'Easy', fast: false, energyKcal: 2400, proteinG: 144, fatG: 72, carbsG: 290}]) : json(route, 404, {}));
+  await page.route('**/api/nutrition/proposals', async route => {
+    const req = route.request();
+    calls.proposals.push({type: req.headers()['content-type'] || '', body: req.postDataBuffer()});
+    const a = queue.length > 1 ? queue.shift() : queue[0];
+    if (a.delay) await pause(a.delay);
+    if (a.abort) { await route.abort('connectionrefused').catch(() => {}); return; }
+    await json(route, a.status, a.body).catch(() => {});
+  });
+  await page.route('**/api/nutrition/proposals/*/reject', route => { calls.rejects.push(route.request().url()); return route.fulfill({status: 204}); });
+  await page.route('**/api/nutrition/meals', route => {
+    const body = route.request().postDataJSON();
+    calls.meals.push(body);
+    return json(route, 201, {id: 'm1', proposalId: body.proposalId, source: 'photo', author: 'owner@example.com', eatenAt: body.eatenAt, version: 1, items: body.items, totals: {kcal: 265}, aiError: {kcal: 0, proteinG: 0, carbsG: 0, fatG: 0}, changedAt: null});
+  });
+  return calls;
+}
+
+async function openLog(page) {
+  await page.goto('/');
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'home');
+  await page.locator('.tab-log').filter({visible: true}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeFocused();
+}
+
+async function pickPhoto(page) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', {name: 'Take or choose a photo'}).click();
+  await (await chooser).setFiles(PHOTO);
+}
+
+async function typeMeal(page, text) {
+  await page.getByLabel('What you ate').fill(text);
+  await page.getByRole('button', {name: 'Send typed meal'}).click();
+}
+
+async function axe(page) {
+  for (const colorScheme of ['dark', 'light']) {
+    await page.emulateMedia({colorScheme});
+    const result = await new AxeBuilder({page}).withTags(WCAG).analyze();
+    expect(result.violations, `${colorScheme}: ${result.violations.map(v => v.id).join(', ')}`).toEqual([]);
+  }
+  await page.emulateMedia({colorScheme: null});
+}
+
+const multipartField = (buf, name) => {
+  const m = new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`).exec(buf.toString('latin1'));
+  return m ? m[1] : null;
+};
+
+for (const width of [375, 1440]) {
+  test.describe(`at ${width}`, () => {
+    test.beforeEach(async ({page}) => { await page.setViewportSize({width, height: 900}); });
+
+    test('photo: the + opens Log a meal, the wait shows the elapsed time, the check lists items, then Added to today (R23, R25)', async ({page}) => {
+      const calls = await setup(page, {answers: [{status: 201, body: proposal(), delay: 1600}]});
+      await openLog(page);
+      await expect(page.getByText('Take a photo of your plate. The AI names the foods, you check the portions, TopEnd does the sums.')).toBeVisible();
+      await axe(page);
+      await pickPhoto(page);
+      await expect(page.getByRole('heading', {level: 1, name: 'Reading your photo'})).toBeVisible();
+      await expect(page.locator('#lg-elapsed')).toHaveText('1 s');
+      await axe(page);
+      await expect(page.getByRole('heading', {level: 1, name: 'Check the proposal'})).toBeFocused();
+      expect(calls.proposals).toHaveLength(1);
+      expect(calls.proposals[0].type).toContain('multipart/form-data');
+      expect(calls.proposals[0].body.toString('latin1')).toContain('name="photo"; filename="meal.jpg"');
+      expect(multipartField(calls.proposals[0].body, 'takenAt')).toBe('2026-12-21T11:41:00.000Z');
+      const sheet = page.getByRole('region', {name: 'AI proposal'});
+      await expect(sheet.getByText('Claude found 2 foods. Nothing is counted until you add it.')).toBeVisible();
+      await expect(sheet.locator('.te-item')).toHaveCount(2);
+      await expect(sheet.getByLabel('Portion of Eggs, whole, cooked in grams')).toHaveValue('100');
+      await expect(sheet.getByLabel('Portion of Bread, whole-wheat, toasted in grams')).toHaveValue('40');
+      await expect(sheet.locator('#st-0')).toHaveText('AI guess. Sure of this');
+      await expect(sheet.locator('#st-1')).toHaveText('AI guess. Fairly sure');
+      const totals = sheet.locator('#p-totals');
+      await expect(totals.locator('.is-sum dd')).toHaveText('265 kcal');
+      await expect(totals).toContainText('Protein18 g');
+      await expect(totals).toContainText('Carbohydrate20 g');
+      await expect(totals).toContainText('Fat12 g');
+      await expect(page.locator('#p-level')).toHaveAttribute('aria-label', 'Energy: 600 of 2,400 kilocalories counted, 265 more proposed and not counted yet');
+      await expect(sheet.getByRole('button', {name: 'Working and cost', exact: true})).toBeVisible();
+      await axe(page);
+      await sheet.getByRole('button', {name: 'Add to today'}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Added to today'})).toBeFocused();
+      await expect(page.getByText('265 kcal now counts toward today.')).toBeVisible();
+      expect(calls.meals).toHaveLength(1);
+      expect(calls.meals[0].proposalId).toBe('p1');
+      expect(calls.meals[0].items.map(i => [i.name, i.quantity, i.kcal])).toEqual([['Eggs, whole, cooked', 100, 155], ['Bread, whole-wheat, toasted', 40, 110]]);
+      await expect(page.locator('.te-meal h3')).toHaveText('Eggs, whole, cooked, Bread, whole-wheat, toasted');
+      await expect(page.locator('.te-meal')).toContainText('12:41, from a photo, checked by you.');
+      await expect(page.locator('#s-day')).toBeVisible();
+      await axe(page);
+      await page.getByRole('button', {name: 'Done'}).click();
+      await expect(page.locator('#s1-h')).toBeFocused();
+    });
+
+    test('typed: plain words go to the same check (R24); the meal time defaults to now', async ({page}) => {
+      await page.clock.setFixedTime(new Date('2026-12-22T09:30:00Z'));
+      const calls = await setup(page, {answers: [{status: 201, body: proposal({source: 'typed', photo: null})}]});
+      await openLog(page);
+      await typeMeal(page, 'two eggs and toast');
+      await expect(page.getByRole('heading', {level: 1, name: 'Check the proposal'})).toBeFocused();
+      expect(calls.proposals[0].type).toContain('application/json');
+      expect(JSON.parse(calls.proposals[0].body.toString())).toEqual({text: 'two eggs and toast'});
+      await expect(page.getByLabel('Meal time')).toHaveValue('2026-12-22T10:30');
+      await expect(page.locator('.te-item')).toHaveCount(2);
+      await axe(page);
+    });
+
+    test('check: edit a portion, add a food, remove a food; the meal time changed before confirming is sent (R25, R71)', async ({page}) => {
+      const calls = await setup(page, {answers: [{status: 201, body: proposal()}, {status: 201, body: proposal({id: 'p2', source: 'typed', items: [MILK]})}]});
+      await openLog(page);
+      await pickPhoto(page);
+      const sheet = page.getByRole('region', {name: 'AI proposal'});
+      await expect(page.getByLabel('Meal time')).toHaveValue('2026-12-21T12:41');
+      const eggs = sheet.getByLabel('Portion of Eggs, whole, cooked in grams');
+      await eggs.fill('150');
+      await expect(sheet.locator('#st-0')).toHaveText('Changed by you. The AI guessed 100 g');
+      await expect(eggs).not.toHaveClass(/is-ai/);
+      await expect(sheet.locator('#p-totals .is-sum dd')).toHaveText('343 kcal');
+      await sheet.getByLabel('Add a food the AI missed').fill('a glass of milk');
+      await sheet.getByRole('button', {name: 'Add', exact: true}).click();
+      await expect(sheet.locator('.te-item')).toHaveCount(3);
+      expect(JSON.parse(calls.proposals[1].body.toString())).toEqual({text: 'a glass of milk'});
+      await expect(sheet.getByLabel('Portion of Milk, whole in millilitres')).toHaveValue('250');
+      await expect(sheet.locator('#st-2')).toHaveText('Added by you');
+      await sheet.getByRole('button', {name: 'Remove Bread, whole-wheat, toasted'}).click();
+      await expect(sheet.locator('.te-item')).toHaveCount(2);
+      await expect(sheet.locator('#p-totals .is-sum dd')).toHaveText('383 kcal');
+      await page.getByLabel('Meal time').fill('2026-12-21T13:15');
+      await axe(page);
+      await sheet.getByRole('button', {name: 'Add to today'}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Added to today'})).toBeVisible();
+      const sent = calls.meals[0];
+      expect(sent.proposalId).toBe('p1');
+      expect(sent.eatenAt).toBe('2026-12-21T12:15:00.000Z');
+      expect(sent.items.map(i => i.name)).toEqual(['Eggs, whole, cooked', 'Milk, whole']);
+      expect(sent.items[0].quantity).toBe(150);
+      expect(sent.items[0].kcal).toBe(232.5);
+      expect(sent.items[0].macros.proteinG).toBe(18.9);
+      expect(sent.items[0].micros[0].amount).toBe(1.8);
+    });
+
+    test('check: removing every food disables Add to today; Discard rejects the proposal (R25)', async ({page}) => {
+      const calls = await setup(page);
+      await openLog(page);
+      await pickPhoto(page);
+      const sheet = page.getByRole('region', {name: 'AI proposal'});
+      await sheet.getByRole('button', {name: 'Remove Eggs, whole, cooked'}).click();
+      await sheet.getByRole('button', {name: 'Remove Bread, whole-wheat, toasted'}).click();
+      await expect(sheet.getByRole('button', {name: 'Add one food first'})).toBeDisabled();
+      await sheet.getByRole('button', {name: 'Discard'}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeFocused();
+      expect(calls.rejects).toHaveLength(1);
+      expect(calls.rejects[0]).toMatch(/\/api\/nutrition\/proposals\/p1\/reject$/);
+      expect(calls.meals).toHaveLength(0);
+      await expect(page.locator('#live')).toHaveText('Discarded. Nothing was counted.');
+    });
+
+    test('a proposal past both top ends shows as over, not failed, and can still be confirmed (R17, AE15)', async ({page}) => {
+      const calls = await setup(page, {answers: [{status: 201, body: proposal({durationMs: 8000, tokens: 16000}), delay: 1200}]});
+      await openLog(page);
+      await pickPhoto(page);
+      const sheet = page.getByRole('region', {name: 'AI proposal'});
+      const cost = sheet.getByRole('button', {name: 'Working and cost: over its top end'});
+      await expect(cost).toBeVisible();
+      await cost.click();
+      const dialog = page.getByRole('dialog', {name: 'Working and cost'});
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByText('Over its top end by 1,000 tokens and 3.0 s.')).toBeVisible();
+      await expect(dialog.getByRole('figure', {name: 'Tokens: 16,000 of 15,000'})).toHaveClass(/te-tube--over/);
+      await expect(dialog.getByRole('figure', {name: 'Time: 8.0 of 5.0 seconds'})).toHaveClass(/te-tube--over/);
+      await expect(dialog.getByText('tokens over the top end of 15,000')).toBeVisible();
+      await expect(dialog.getByText('seconds over the top end of 5.0')).toBeVisible();
+      await axe(page);
+      await dialog.getByRole('button', {name: 'Close'}).click();
+      await expect(cost).toBeFocused();
+      await sheet.getByRole('button', {name: 'Add to today'}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Added to today'})).toBeVisible();
+      expect(calls.meals).toHaveLength(1);
+    });
+
+    test('inside both top ends the cost says so', async ({page}) => {
+      await setup(page);
+      await openLog(page);
+      await pickPhoto(page);
+      await page.getByRole('button', {name: 'Working and cost', exact: true}).click();
+      const dialog = page.getByRole('dialog', {name: 'Working and cost'});
+      await expect(dialog.getByText('Inside both top ends.')).toBeVisible();
+      await expect(dialog.getByText('tokens of headroom, of 15,000')).toBeVisible();
+      await expect(dialog.locator('.te-lines')).toContainText('ProviderClaude');
+      await expect(dialog.locator('.te-lines')).toContainText('Time3.2 s');
+    });
+
+    test('a proposal past 60 seconds (504) says so, keeps the photo and tries again (R70)', async ({page}) => {
+      const calls = await setup(page, {answers: [{status: 504, body: {}}, {status: 201, body: proposal()}]});
+      await openLog(page);
+      await pickPhoto(page);
+      await expect(page.getByRole('heading', {level: 1, name: 'The AI took too long'})).toBeFocused();
+      await expect(page.getByText('No answer within 60 seconds. Your photo is kept here. Try again, or type the meal instead.')).toBeVisible();
+      await axe(page);
+      await page.getByRole('button', {name: 'Try again'}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Check the proposal'})).toBeVisible();
+      expect(calls.proposals).toHaveLength(2);
+      expect(calls.proposals[1].body.toString('latin1')).toContain('name="photo"; filename="meal.jpg"');
+      expect(multipartField(calls.proposals[1].body, 'takenAt')).toBe('2026-12-21T11:41:00.000Z');
+    });
+
+    test('a failed proposal says so and offers Type it instead (R70)', async ({page}) => {
+      await setup(page, {answers: [{status: 500, body: {}}]});
+      await openLog(page);
+      await pickPhoto(page);
+      await expect(page.getByRole('heading', {level: 1, name: 'The AI could not read it'})).toBeVisible();
+      await page.getByRole('button', {name: 'Type it instead'}).click();
+      await expect(page.getByLabel('What you ate')).toBeFocused();
+      await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeVisible();
+    });
+
+    test('no food found says so and keeps the typed words for Type it instead (R70)', async ({page}) => {
+      await setup(page, {answers: [{status: 201, body: proposal({source: 'typed', items: []})}]});
+      await openLog(page);
+      await typeMeal(page, 'a walk in the park');
+      await expect(page.getByRole('heading', {level: 1, name: 'No food found'})).toBeVisible();
+      await expect(page.getByText('The AI found no food in what you typed. What you typed is kept here.', {exact: false})).toBeVisible();
+      await page.getByRole('button', {name: 'Type it instead'}).click();
+      await expect(page.getByLabel('What you ate')).toHaveValue('a walk in the park');
+    });
+
+    test('no connection: the capture is kept with its time, listed after a reload, and resent (R78)', async ({page, context}) => {
+      const calls = await setup(page);
+      await openLog(page);
+      await context.setOffline(true);
+      await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'offline');
+      await pickPhoto(page);
+      await expect(page.getByRole('heading', {level: 2, name: 'No connection.'})).toBeVisible();
+      await expect(page.locator('.s1-main').getByText(NO_CONNECTION)).toBeVisible();
+      await expect(page.locator('#live')).toHaveText(NO_CONNECTION);
+      const list = page.getByRole('region', {name: 'Not sent yet'});
+      await expect(list.getByText('Meal photo')).toBeVisible();
+      expect(calls.proposals).toHaveLength(0);
+      await axe(page);
+      await context.setOffline(false);
+      await page.reload();
+      await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'home');
+      await page.locator('.tab-log').filter({visible: true}).click();
+      await expect(list.locator('.s1-row')).toHaveCount(1);
+      await expect(list).toContainText('Made at 21 Dec, 12:41');
+      await list.getByRole('button', {name: 'Send meal photo, made at 21 Dec, 12:41'}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Check the proposal'})).toBeVisible();
+      expect(multipartField(calls.proposals[0].body, 'takenAt')).toBe('2026-12-21T11:41:00.000Z');
+      await expect(page.getByLabel('Meal time')).toHaveValue('2026-12-21T12:41');
+      await page.getByRole('button', {name: 'Discard'}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeVisible();
+      await expect(page.getByRole('region', {name: 'Not sent yet'})).toHaveCount(0);
+    });
+
+    test('service unreachable: the typed meal is kept; Discard removes it (R78)', async ({page}) => {
+      await setup(page, {answers: [{abort: true}]});
+      await openLog(page);
+      await typeMeal(page, 'porridge with berries');
+      await expect(page.locator('.s1-main').getByText(NO_CONNECTION)).toBeVisible();
+      const list = page.getByRole('region', {name: 'Not sent yet'});
+      await expect(list.getByText('“porridge with berries”')).toBeVisible();
+      await page.reload();
+      await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'home');
+      await page.locator('.tab-log').filter({visible: true}).click();
+      await expect(list.locator('.s1-row')).toHaveCount(1);
+      await list.getByRole('button', {name: /^Discard porridge with berries, made at/}).click();
+      await expect(page.getByRole('region', {name: 'Not sent yet'})).toHaveCount(0);
+      await expect(page.locator('#live')).toHaveText('Discarded.');
+      expect(await page.evaluate(() => new Promise(ok => { const r = indexedDB.open('topend', 1); r.onsuccess = () => { const q = r.result.transaction('unsent').objectStore('unsent').count(); q.onsuccess = () => ok(q.result); }; }))).toBe(0);
+    });
+
+    test('without a day target the check still works, with no level', async ({page}) => {
+      await setup(page, {day: false});
+      await openLog(page);
+      await pickPhoto(page);
+      await expect(page.getByRole('heading', {level: 1, name: 'Check the proposal'})).toBeVisible();
+      await expect(page.locator('#p-level')).toHaveCount(0);
+      await expect(page.getByRole('region', {name: 'AI proposal'})).not.toHaveClass(/te-sheet--dock/);
+      await axe(page);
+    });
+  });
+}

@@ -33,6 +33,8 @@ export function iosSafari(ua = navigator.userAgent) {
 let ctx = null;
 let root = null;
 let state = 'home';
+let view = 'home';
+let log = null;
 let arrived = false;
 let wired = false;
 
@@ -53,6 +55,7 @@ function noteHtml() {
 }
 
 function mainHtml(draw) {
+  if (view === 'log') return '';
   if (state === 'loading') {
     return '<section class="blk"><div class="te-stack" aria-busy="true"><span class="te-sr">Loading</span><div class="s1-skel s1-skel--hello"></div><div class="s1-skel s1-skel--line"></div><div class="s1-skel s1-skel--ring"></div><div class="s1-skel s1-skel--band"></div><div class="s1-skel s1-skel--band"></div></div></section>';
   }
@@ -67,11 +70,13 @@ function frameHtml(draw) {
   const email = ctx.email;
   const init = email ? esc(email[0].toUpperCase()) : '';
   const name = email ? `Account, signed in as ${esc(email)}` : 'Account';
-  const nav = PARTS.map(([id, label]) => `<li><button type="button" data-act="part" data-id="${id}" aria-current="page"><span>${label}</span></button></li>`).join('');
+  const nav = PARTS.map(([id, label]) => `<li><button type="button" data-act="part" data-id="${id}"${view === id ? ' aria-current="page"' : ''}><span>${label}</span></button></li>`).join('');
+  const plus = `<button class="tab-log" type="button" data-act="log-open" aria-label="Log a meal"${view === 'log' ? ' aria-current="page"' : ''}>+</button>`;
   return `${state === 'offline' ? `<p class="s1-off"><span>${OFFLINE}</span></p>` : ''}`
     + `<header class="s1-bar">${wordmark('gwBar')}<button class="s1-who" type="button" data-act="acct" aria-haspopup="dialog" aria-label="${name}">${init}</button></header>`
-    + `<nav class="s1-side" aria-label="Main">${wordmark('gwSide')}<ul class="s1-nav">${nav}</ul><button class="s1-who" type="button" data-act="acct" aria-haspopup="dialog"><i aria-hidden="true">${init}</i><span>${email ? `<span class="te-sr">Account, signed in as </span>${wbr(email)}` : 'Account'}</span></button></nav>`
-    + `<div class="s1-main" tabindex="0">${mainHtml(draw)}</div>`;
+    + `<nav class="s1-side" aria-label="Main">${wordmark('gwSide')}<ul class="s1-nav">${nav}</ul>${plus}<button class="s1-who" type="button" data-act="acct" aria-haspopup="dialog"><i aria-hidden="true">${init}</i><span>${email ? `<span class="te-sr">Account, signed in as </span>${wbr(email)}` : 'Account'}</span></button></nav>`
+    + `<div class="s1-main" tabindex="0">${mainHtml(draw)}</div>`
+    + `<div class="s1-plus">${plus}</div>`;
 }
 
 const ANNOUNCE = {offline: OFFLINE, unreachable: UNREACHABLE, loading: 'Loading'};
@@ -93,16 +98,33 @@ function render({focus = false} = {}) {
   }
   app.addEventListener('click', onClick);
   root.replaceChildren(app);
-  const heading = app.querySelector('#s1-h') || app.querySelector('.s1-main');
+  if (view === 'log' && log) log.mount(app.querySelector('.s1-main'), logCtx(), {focus});
+  const heading = app.querySelector('#s1-h, #lg-h') || app.querySelector('.s1-main');
   const same = key ? [...app.querySelectorAll(key)].find(b => b.getClientRects().length) : null;
-  if (focus) heading.focus({preventScroll: true});
+  if (focus) { if (view !== 'log') heading.focus({preventScroll: true}); }
   else if (was && !was.isConnected) (same || heading).focus({preventScroll: true});
 }
 
 function show(next, {focus = true} = {}) {
   state = next;
   render({focus});
-  ctx.say(ANNOUNCE[state] || greeting());
+  if (view !== 'log' || ANNOUNCE[state]) ctx.say(ANNOUNCE[state] || greeting());
+}
+
+function logCtx() {
+  return {api: ctx.api, SignedOut: ctx.SignedOut, TimedOut: ctx.TimedOut, say: ctx.say, openSheet, home: () => { view = 'home'; show(state === 'loading' ? 'home' : state); }};
+}
+
+async function openLog() {
+  try {
+    log = log || await import('./log.js');
+  } catch {
+    ctx.say(UNREACHABLE);
+    return;
+  }
+  if (view === 'log') log.again();
+  view = 'log';
+  render({focus: true});
 }
 
 async function ask() {
@@ -120,15 +142,20 @@ function remember(me) {
 let lastFocus = null;
 const sheet = () => document.getElementById('sheet');
 
-function openAccount() {
+function openSheet(title, body) {
   const wrap = sheet();
-  lastFocus = document.activeElement;
-  wrap.innerHTML = '<div class="sheet te-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t"><div class="te-row te-row--between"><h2 class="heading" id="sheet-t">Signed in</h2><button class="te-btn te-btn--small" type="button" id="sheet-x" data-act="close">Close</button></div><p class="s1-mail"></p><div class="te-row">' + btn('Sign out', 'signout', '') + '</div></div>';
-  const mail = wrap.querySelector('.s1-mail');
-  if (ctx.email) mail.innerHTML = wbr(ctx.email); else mail.remove();
+  if (wrap.hidden) lastFocus = document.activeElement;
+  wrap.innerHTML = `<div class="sheet te-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t"><div class="te-row te-row--between"><h2 class="heading" id="sheet-t">${title}</h2><button class="te-btn te-btn--small" type="button" id="sheet-x" data-act="close">Close</button></div>${body}</div>`;
   wrap.hidden = false;
   root.inert = true;
   wrap.querySelector('#sheet-x').focus();
+  return wrap.firstElementChild;
+}
+
+function openAccount() {
+  const box = openSheet('Signed in', '<p class="s1-mail"></p><div class="te-row">' + btn('Sign out', 'signout', '') + '</div>');
+  const mail = box.querySelector('.s1-mail');
+  if (ctx.email) mail.innerHTML = wbr(ctx.email); else mail.remove();
 }
 
 function closeAccount({restore = true} = {}) {
@@ -138,7 +165,7 @@ function closeAccount({restore = true} = {}) {
   wrap.innerHTML = '';
   root.inert = false;
   if (!restore) return;
-  if (lastFocus && lastFocus.isConnected) lastFocus.focus(); else root.querySelector('#s1-h')?.focus({preventScroll: true});
+  if (lastFocus && lastFocus.isConnected) lastFocus.focus(); else root.querySelector('#s1-h, #lg-h')?.focus({preventScroll: true});
 }
 
 async function signOut() {
@@ -162,7 +189,8 @@ async function onInstall() {
 
 const ACTIONS = {
   acct: openAccount,
-  part: () => show('home'),
+  part: () => { view = 'home'; show(state === 'loading' ? 'home' : state); },
+  'log-open': openLog,
   retry: ask,
   install: onInstall,
   notnow: () => { store.set(DISMISSED, '1'); show('home'); },
@@ -197,6 +225,7 @@ export function renderShell(el, options) {
   root = el;
   ctx = {...options, email: ''};
   arrived = false;
+  view = 'home';
   if (options.me) remember(options.me); else ctx.email = store.get(EMAIL) || '';
   wire();
   show(options.state || 'home');

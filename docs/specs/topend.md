@@ -4,16 +4,16 @@ One section per feature. SPEC-01 and SPEC-02 are built (`api/`, tag `0.2.0`). SP
 the requirement areas of the product vision in `docs/FUNCTIONAL_SPEC.md`, not built yet; each
 requirement keeps its id there, where the full text, rationale and non-functional requirements live.
 
-## SPEC-01 Meal photo to nutrition proposal
+## SPEC-01 Meal photo or words to nutrition proposal
 
-An AI agent identifies the foods on a meal photo, resolves each against USDA FoodData Central through a tool it calls, and returns a structured nutrient proposal; nothing is stored.
+An AI agent identifies the foods on a meal photo or in the owner's own words, resolves each against USDA FoodData Central through a tool it calls, and returns a structured nutrient proposal, stored as unconfirmed (SPEC-03).
 
-- R1. `POST /nutrition/consumptions/extracts` takes a multipart `photo` part and answers a `ConsumptionProposal`: items with name, `fdcId`, quantity, unit (g or ml), liquid flag, kcal, macros, micronutrients and a 0..1 confidence, plus an overall confidence.
-- R2. A request without a `photo` part answers 400; a photo over 10 MB answers 413 (ADR 0013).
+- R1. `POST /nutrition/proposals` takes a multipart `photo` part (and an optional `takenAt` ISO instant) or JSON `{text}`, and answers 201 with the proposal: `id`, `source` (`photo` or `typed`), `provider`, `model`, `durationMs`, `tokens`, `items` (name, `fdcId`, quantity, unit g or ml, liquid flag, kcal, macros, micronutrients, 0..1 confidence), `totals` (kcal, protein, carbs, fat), overall `confidence`, `photo` (the URL of the reduced copy, or null), `text`, `status: unconfirmed`, `takenAt` and `createdAt` (plan R15, R17, R23, R24).
+- R2. A multipart request without a `photo` part, or blank `text`, answers 400; a photo over 10 MB answers 413 (ADR 0013). No food found answers 201 with no items; an AI call past 60 seconds answers 504 and stores nothing (plan R70).
 - R3. The agent calls `searchFoods` once with every food it sees and gets up to three candidates per food (fdcId, description, per-100 g/ml values of the nutrients the proposal uses); the model returns only name, `fdcId`, quantity, unit, liquid flag and confidence. A food with no match, or an `fdcId` the tool did not return, keeps `fdcId` null and zero nutrients for the owner to fix (FR-NUT-2).
 - R4. The service, not the model, computes the totals for the estimated quantity from the picked candidate: FDC value per 100 g or ml × quantity / 100, rounded to 0.01. Micronutrients are iron, calcium, potassium, sodium and vitamin C (MG), where FDC has them.
-- R5. The provider is `spring.ai.default` (`anthropic` or `openai`); both run the same tool and the same output schema (ADR 0001, ADR 0012). The instructions are the system message; on Anthropic the system message and tool definitions are prompt-cached.
-- R6. Tokens per model call are counted in the `gen_ai.client.token.usage` metric (tagged by provider, model and token type), read at `/actuator/metrics`, which needs the owner's sign-in.
+- R5. The provider is `spring.ai.default` (`anthropic` or `openai`); both run the same tool, the same instructions and the same output schema for a photo and for typed words (ADR 0001, ADR 0012). The instructions are the system message; on Anthropic the system message and tool definitions are prompt-cached.
+- R6. Tokens per model call are counted in the `gen_ai.client.token.usage` metric (tagged by provider, model and token type), read at `/actuator/metrics`, which needs the owner's sign-in. Each proposal also stores the model that answered, the tokens summed over every round of the tool loop, and the time the service measured around the call (plan R17).
 
 ### Workflow
 
@@ -51,22 +51,27 @@ flowchart TD
   pr --> rv
 ```
 
-## SPEC-02 Log a confirmed consumption
+## SPEC-02 Confirm, correct and delete a meal
 
-The owner posts the meal they confirmed or entered by hand, and the service stores it with a new id.
+The owner confirms a stored proposal into a meal, linked to it; corrections and deletes add versions. Everything is kept in MongoDB across restarts and deploys (plan R6, R13, R14).
 
-- R1. `POST /nutrition/consumptions` takes JSON with `consumedAt`, `source`, `confirmedBy` and `items` (the proposal's item shape) and answers 201 with the stored consumption and its id.
-- R2. An empty or missing item list answers 400.
-- R3. Consumptions are kept in memory and are lost on restart (ADR 0003); the target model is `docs/dbml/nutrition.dbml`.
+- R1. `POST /nutrition/meals` takes JSON `{proposalId, eatenAt, items}` (the proposal's item shape, as confirmed or edited) and answers 201 with the meal: `id`, `proposalId`, `source` (the proposal's), `author`, `eatenAt`, `version` 1, `items`, `totals`, `aiError`, `createdAt`, `changedAt` null, `deleted` false. The proposal becomes `confirmed` (plan R13, R14).
+- R2. An empty or missing item list, or a missing `proposalId`, answers 400; an unknown proposal 404; a proposal already confirmed or rejected 409. A missing `eatenAt` is the time of the call.
+- R3. `POST /nutrition/proposals/{id}/reject` answers 204 and keeps the proposal as `rejected`.
+- R4. `PUT /nutrition/meals/{id}` with `{eatenAt, items}` saves the next version and answers it with `changedAt`; `DELETE /nutrition/meals/{id}` saves a deleted version and answers 204. Earlier versions are kept; a deleted meal leaves day totals and AI-error averages but stays stored; changing a deleted meal answers 409 (plan R85, AE14).
+- R5. The author of every proposal, meal and version is the signed-in owner's Google `sub`, never a field of the body; the source is `photo` or `typed` (plan R7, R68).
+- R6. `GET /nutrition/photos/{id}` answers the reduced copy as `image/jpeg`: long edge at most 1,280 px, re-encoded as JPEG; the original upload is never stored. A format the service cannot read is kept as sent, which the app already reduces to such a JPEG (plan R86).
+- R7. The stored shape is `docs/dbml/nutrition.dbml`: collections `proposals`, `photos`, `meals` (latest version) and `meal_versions` (append-only).
 
 ### States
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Proposed: photo extracted
-  Proposed --> Confirmed: owner posts the items
-  Proposed --> [*]: owner discards
-  Confirmed --> [*]: service restarts
+  [*] --> Unconfirmed: photo or words proposed
+  Unconfirmed --> Rejected: owner rejects
+  Unconfirmed --> Confirmed: owner posts the items, meal version 1
+  Confirmed --> Confirmed: owner corrects, version n+1
+  Confirmed --> Deleted: owner deletes, version n+1
 ```
 
 ## SPEC-03 Nutrition tracking
@@ -74,6 +79,8 @@ stateDiagram-v2
 Nutrition beyond the photo: text and voice logging, micronutrients, daily targets, supplements and medications.
 
 - FR-NUT-2. Keep the AI proposal and the confirmed value side by side, so estimator drift is measurable.
+  - Built: every meal carries `aiError` {kcal, proteinG, carbsG, fatG} = its proposal's totals minus its latest version's totals, so a negative value means the AI was under (a 620 kcal proposal confirmed at 800 kcal is −180 kcal, plan AE2). `GET /nutrition/ai-error` answers `{photo: {count, meanKcal, meanAbsKcal}, typed: {…}}` over meals not deleted, each with the number of meals behind it (plan R81).
+  - Built: `GET /nutrition/days?from&to&zone` answers one entry per local date in the owner's zone (default UTC, at most 366 days), `{date, totals, meals[]}`, from the latest version of meals not deleted; proposals never count (plan R14, R85).
 - FR-NUT-3. Track micronutrients from USDA FoodData Central, Open Food Facts and a local custom-food table.
 - FR-NUT-4. Log meals by text and voice; recurring meals repeat in one tap.
 - FR-NUT-5. Derive daily calorie and macro targets from body mass, training load, day type and goal phase, fasting windows included.
@@ -208,3 +215,15 @@ A static page at `/privacy`, open without sign-in, that Google's consent screen 
 - Says TopEnd is a single-owner service; Google sign-in (openid, email, profile) is used only to check the owner's account id.
 - Says no data is sold or shared with third parties, and data stays on the owner's server with daily backups.
 - Points to the support email on the consent screen for contact.
+
+## SPEC-18 Log a meal in the app
+
+The owner logs a meal from a photo or in plain words, waits on screen, checks the AI's proposal and adds it to today; a capture made without a connection is kept on the device. Built to D6 (Log) with two recorded deviations: the owner waits on screen (decision 29) and types the meal in free words (decision 35).
+
+- R23, R24. The **+** (bottom of the screen on a phone, in the side rail on a laptop) opens **Log a meal**. **Take or choose a photo** picks or takes a photo; the device reduces it to a JPEG with a long edge of at most 1,280 px and sends it with its capture time to `POST /api/nutrition/proposals`. **Or type the meal** sends the words (for example "two eggs and toast") to the same call; the proposal has the same shape.
+- R71. The capture time is the photo's EXIF time (its offset when the camera wrote one, else the owner's time zone), else the file's time; a typed meal's time is when it was typed. **Check the proposal** shows it as **Meal time**, which the owner can change; the meal is stored with the time shown when it is added.
+- R70, R17. While the AI reads, the screen shows the elapsed seconds against the 60-second limit. The proposal call waits up to 60 seconds. A 504 or no answer within 60 seconds shows "The AI took too long", any other failure "The AI could not read it", a proposal with no items "No food found"; each keeps the photo or words and offers **Try again** and **Type it instead**. A proposal over 5,000 ms or 15,000 tokens is not a failure: **Working and cost: over its top end** opens the time and tokens as two levels against their top ends with what went over ("Over its top end by 1,000 tokens and 3.0 s."); otherwise it reads "Inside both top ends."
+- R25. **Check the proposal** lists each item with its USDA FoodData Central id, its portion in g or ml (an AI guess until changed: "AI guess. Sure of this", "Changed by you. The AI guessed 100 g") and **Remove**. **Add a food the AI missed** takes plain words, reads them through the same proposal call and adds the foods it finds as "Added by you". The totals (energy, protein, carbohydrate, fat) are summed by the app from the AI's values scaled to each portion. When today's target is known, the day's energy level stands above the proposal with the meal shown as proposed, not counted. **Add to today** sends `POST /api/nutrition/meals` with the proposal id, the meal time and the checked items, then shows **Added to today** with the meal, its macros, its time and **Working and cost**; **Done** returns to the opening screen, **Log another** starts again. **Discard** sends `POST /api/nutrition/proposals/{id}/reject` and returns to **Log a meal**; nothing is counted.
+- R78. With no connection, or when the service cannot be reached (no answer, 502 or 503), the app says "No connection. Your meal is kept on this device until you send or discard it.", keeps the photo or words with their time in the device's IndexedDB, and lists them under **Not sent yet** on **Log a meal**, after a reload too, with **Send** and **Discard** for each. A sent capture leaves the list once its proposal arrives.
+- R10. Times show in the owner's time zone from `GET /api/nutrition/profile`, else the device's; amounts are metric (kcal, g, ml).
+- R63. The screens use the kit's classes and both palettes and pass axe at WCAG 2.2 AA in dark and light, at 375 and 1440 px; each new screen moves focus to its heading and announces its state.

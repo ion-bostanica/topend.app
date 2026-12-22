@@ -6,6 +6,8 @@ const SHELL = [
   '/js/app.js',
   '/js/signin.js',
   '/js/shell.js',
+  '/js/log.js',
+  '/js/pending.js',
   '/fonts/Geist-Variable.woff2',
   '/manifest.webmanifest',
   '/icons/icon-192.png',

@@ -1,6 +1,6 @@
 package app.topend.api.nutrition;
 
-import app.topend.api.nutrition.application.port.in.ConsumptionUseCase;
+import app.topend.api.nutrition.application.port.out.VisionExtractionPort;
 import app.topend.api.nutrition.domain.ConsumptionProposal;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,7 +28,7 @@ class ExtractionAgentIT {
 	private static final Logger log = LoggerFactory.getLogger(ExtractionAgentIT.class);
 
 	@Autowired
-	ConsumptionUseCase consumptions;
+	VisionExtractionPort extraction;
 
 	@Autowired
 	MeterRegistry meters;
@@ -41,7 +41,7 @@ class ExtractionAgentIT {
 		double inputBefore = tokens("input");
 		double outputBefore = tokens("output");
 
-		ConsumptionProposal proposal = this.consumptions.extractFromPhoto(image, "image/jpeg").block();
+		ConsumptionProposal proposal = this.extraction.extract(image, "image/jpeg").block().proposal();
 
 		log.info("Proposal for {}: {}", photo, proposal);
 		log.info("Tokens for {}: input={} output={}", photo, (long) (tokens("input") - inputBefore),

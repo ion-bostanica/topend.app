@@ -9,6 +9,7 @@ const root = document.getElementById('app');
 const live = document.getElementById('live');
 
 export class SignedOut extends Error {}
+export class TimedOut extends Error {}
 
 export const install = {prompt: null, listeners: new Set()};
 addEventListener('beforeinstallprompt', e => {
@@ -71,10 +72,14 @@ export async function api(path, options = {}) {
     const token = readCookie('XSRF-TOKEN');
     if (token) headers.set('X-XSRF-TOKEN', token);
   }
-  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), API_TIMEOUT);
+  const {timeout = API_TIMEOUT, ...rest} = options;
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), timeout);
   let res;
   try {
-    res = await fetch(path, {...options, method, headers, credentials: 'same-origin', signal: stop.signal});
+    res = await fetch(path, {...rest, method, headers, credentials: 'same-origin', signal: stop.signal});
+  } catch (e) {
+    if (stop.signal.aborted) throw new TimedOut();
+    throw e;
   } finally {
     clearTimeout(timer);
   }
@@ -140,7 +145,7 @@ async function showShell(state, me) {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   try {
     const shell = await import('./shell.js');
-    shell.renderShell(root, {state, me, say, signOut, askMe, install});
+    shell.renderShell(root, {state, me, say, signOut, askMe, install, api, SignedOut, TimedOut});
   } catch {
     const h = document.createElement('h1');
     h.className = 's1-mark';
