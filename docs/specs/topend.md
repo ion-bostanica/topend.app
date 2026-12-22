@@ -10,9 +10,10 @@ An AI agent identifies the foods on a meal photo, resolves each against USDA Foo
 
 - R1. `POST /nutrition/consumptions/extracts` takes a multipart `photo` part and answers a `ConsumptionProposal`: items with name, `fdcId`, quantity, unit (g or ml), liquid flag, kcal, macros, micronutrients and a 0..1 confidence, plus an overall confidence.
 - R2. A request without a `photo` part answers 400; a photo over 10 MB answers 413 (ADR 0013).
-- R3. The agent calls `searchFood` for each food it sees; a food with no match keeps `fdcId` null for the owner to fix (FR-NUT-2).
-- R4. Totals are for the estimated quantity: FDC value per 100 g or ml × quantity / 100.
-- R5. The provider is `spring.ai.default` (`anthropic` or `openai`); both run the same tool and the same output schema (ADR 0001, ADR 0012).
+- R3. The agent calls `searchFoods` once with every food it sees and gets up to three candidates per food (fdcId, description, per-100 g/ml values of the nutrients the proposal uses); the model returns only name, `fdcId`, quantity, unit, liquid flag and confidence. A food with no match, or an `fdcId` the tool did not return, keeps `fdcId` null and zero nutrients for the owner to fix (FR-NUT-2).
+- R4. The service, not the model, computes the totals for the estimated quantity from the picked candidate: FDC value per 100 g or ml × quantity / 100, rounded to 0.01. Micronutrients are iron, calcium, potassium, sodium and vitamin C (MG), where FDC has them.
+- R5. The provider is `spring.ai.default` (`anthropic` or `openai`); both run the same tool and the same output schema (ADR 0001, ADR 0012). The instructions are the system message; on Anthropic the system message and tool definitions are prompt-cached.
+- R6. Tokens per model call are counted in the `gen_ai.client.token.usage` metric (tagged by provider, model and token type), read at `/actuator/metrics`, which needs the owner's sign-in.
 
 ### Workflow
 
@@ -26,15 +27,16 @@ flowchart TD
     sz{Photo at most 10 MB?}
     rj([413 Content Too Large])
     ex[Sends photo, prompt, tool and schema to the model]
+    tot[Computes totals from per-100 g values × quantity]
     pr[Returns the proposal]
   end
   subgraph Model
     id[Identifies foods and quantities]
     more{Food left to resolve?}
-    tot[Computes totals and confidence]
+    pick[Picks an fdcId per food and sets confidence]
   end
   subgraph FoodData Central
-    fs[Searches foods, five candidates]
+    fs[Searches all foods in one call, three candidates each]
   end
   up --> sz
   sz -- no --> rj
@@ -43,7 +45,8 @@ flowchart TD
   id --> more
   more -- yes --> fs
   fs --> more
-  more -- no --> tot
+  more -- no --> pick
+  pick --> tot
   tot --> pr
   pr --> rv
 ```

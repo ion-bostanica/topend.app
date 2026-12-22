@@ -123,6 +123,7 @@ class SecurityConfigTest {
 	@Test
 	void pathsOutsideTheOpenListNeedTheOwner() {
 		this.client.get().uri("/actuator/env").exchange().expectStatus().isUnauthorized();
+		this.client.get().uri("/actuator/metrics").exchange().expectStatus().isUnauthorized();
 		this.client.get().uri("/v3/api-docs").exchange().expectStatus().isUnauthorized();
 	}
 

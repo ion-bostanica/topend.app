@@ -6,6 +6,8 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,7 +16,7 @@ import org.springframework.core.io.ClassPathResource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Live agentic-loop test: real vision model + real USDA FDC calls via the searchFood tool.
+ * Live agentic-loop test: real vision model + real USDA FDC calls via the searchFoods tool.
  * Photos are human-classified samples from Wikimedia Commons (a red apple; a bibimbap bowl).
  * Opt-in: only runs when FDC_API_KEY is exported; the AI key comes from the active
  * provider's config (switch providers with SPRING_AI_DEFAULT=anthropic|openai).
@@ -28,14 +30,22 @@ class ExtractionAgentIT {
 	@Autowired
 	ConsumptionUseCase consumptions;
 
+	@Autowired
+	MeterRegistry meters;
+
 	@ParameterizedTest
 	@ValueSource(strings = { "photos/apple.jpg", "photos/meal.jpg" })
 	void extractsFoodsFromKnownPhoto(String photo) throws Exception {
 		byte[] image = new ClassPathResource(photo).getInputStream().readAllBytes();
 
+		double inputBefore = tokens("input");
+		double outputBefore = tokens("output");
+
 		ConsumptionProposal proposal = this.consumptions.extractFromPhoto(image, "image/jpeg").block();
 
 		log.info("Proposal for {}: {}", photo, proposal);
+		log.info("Tokens for {}: input={} output={}", photo, (long) (tokens("input") - inputBefore),
+				(long) (tokens("output") - outputBefore));
 		assertThat(proposal).isNotNull();
 		assertThat(proposal.items()).isNotEmpty();
 		assertThat(proposal.items()).allSatisfy(item -> assertThat(item.name()).isNotBlank());
@@ -46,6 +56,15 @@ class ExtractionAgentIT {
 			assertThat(item.kcal()).isGreaterThan(0);
 		});
 		assertThat(proposal.confidence()).isBetween(0.0, 1.0);
+	}
+
+	private double tokens(String type) {
+		return this.meters.find("gen_ai.client.token.usage")
+			.tag("gen_ai.token.type", type)
+			.counters()
+			.stream()
+			.mapToDouble(Counter::count)
+			.sum();
 	}
 
 }

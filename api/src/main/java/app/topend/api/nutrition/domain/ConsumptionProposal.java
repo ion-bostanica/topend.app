@@ -11,7 +11,7 @@ public record ConsumptionProposal(
 
 	public record Item(
 			@JsonPropertyDescription("Short food name") String name,
-			@JsonPropertyDescription("USDA FoodData Central fdcId resolved via the searchFood tool; null if no match") Long fdcId,
+			@JsonPropertyDescription("USDA FoodData Central fdcId resolved via the searchFoods tool; null if no match") Long fdcId,
 			@JsonPropertyDescription("Estimated consumed quantity") double quantity,
 			@JsonPropertyDescription("g for solids, ml for liquids") String unit,
 			@JsonPropertyDescription("true for drinks and liquid foods") boolean liquid,

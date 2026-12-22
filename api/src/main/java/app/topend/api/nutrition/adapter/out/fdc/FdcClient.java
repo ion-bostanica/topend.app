@@ -13,7 +13,7 @@ import org.springframework.web.client.RestClient;
 @Component
 public class FdcClient {
 
-	private static final int PAGE_SIZE = 5;
+	private static final int PAGE_SIZE = FoodSearchTool.CANDIDATES_PER_QUERY;
 
 	private final RestClient restClient;
 

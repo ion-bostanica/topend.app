@@ -39,6 +39,12 @@ server:
         secure: true
         same-site: lax
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics    # metrics (gen_ai.client.token.usage) stays behind the owner sign-in
+
 topend:
   owner-sub: ${TOPEND_OWNER_SUB:}  # the owner's Google `sub`; the service refuses to start without it
 

@@ -1,6 +1,6 @@
 # Meal photo to nutrition proposal
 
-One photo becomes a proposal; nothing is stored until the owner posts the confirmed meal (ADR 0011). The food search is an in-process tool the model calls once per food (ADR 0002), and the answer comes back as provider-native structured output (ADR 0012).
+One photo becomes a proposal; nothing is stored until the owner posts the confirmed meal (ADR 0011). The food search is an in-process tool the model calls once for the whole plate (ADR 0002), and the answer comes back as provider-native structured output (ADR 0012).
 
 ```mermaid
 sequenceDiagram
@@ -14,15 +14,16 @@ sequenceDiagram
     O->>C: POST /nutrition/consumptions/extracts (photo, at most 10 MB)
     C->>S: extractFromPhoto(bytes, mimeType)
     S->>A: extract(image, mimeType)
-    A->>M: prompt + photo + searchFood tool + output schema
-    M->>A: tool call searchFood(food name)
-    A->>T: searchFood(query)
-    T->>F: GET /v1/foods/search
-    F-->>T: five candidates, nutrients per 100 g
-    T-->>A: candidates
+    A->>M: system prompt + photo + searchFoods tool + output schema
+    M->>A: tool call searchFoods(all food names)
+    A->>T: searchFoods(queries)
+    T->>F: GET /v1/foods/search, one per food
+    F-->>T: three candidates each, nutrients per 100 g
+    T-->>A: candidates (fdcId, description, used nutrients only)
     A->>M: tool result
-    M-->>A: ConsumptionProposal (items, fdcId, totals, confidence)
-    A-->>S: proposal
+    M-->>A: picks (name, fdcId, quantity, unit, liquid, confidence)
+    A->>A: totals = per-100 g value × quantity / 100
+    A-->>S: ConsumptionProposal
     S-->>C: proposal
     C-->>O: 200 proposal
     O->>C: POST /nutrition/consumptions (confirmed items)
