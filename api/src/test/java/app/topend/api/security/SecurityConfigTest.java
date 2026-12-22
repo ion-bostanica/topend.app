@@ -67,13 +67,7 @@ class SecurityConfigTest {
 
 	static final String OWNER_EMAIL = "owner@example.com";
 
-	static final String CONSUMPTION = """
-			{"consumedAt":"2026-08-19T12:00:00Z","source":"photo","confirmedBy":"owner",
-			 "items":[{"name":"apple","fdcId":1750340,"quantity":182,"unit":"g","liquid":false,
-			           "kcal":107,"macros":{"fat":{"totalG":0.3,"saturatedG":0,"monoG":0,"polyG":0},
-			           "carbs":{"totalG":27,"sugarsG":21,"fiberG":4.8,"starchG":0},"proteinG":0.4},
-			           "micros":[],"confidence":0.95}]}
-			""";
+	static final String CONSUMPTION = "{\"text\":\"an apple\"}";
 
 	@Autowired
 	WebTestClient client;
@@ -147,7 +141,7 @@ class SecurityConfigTest {
 			.mutateWith(csrf());
 		foreign.get().uri("/api/me").exchange().expectStatus().isUnauthorized();
 		foreign.post()
-			.uri("/api/nutrition/consumptions")
+			.uri("/api/nutrition/proposals")
 			.contentType(MediaType.APPLICATION_JSON)
 			.bodyValue(CONSUMPTION)
 			.exchange()
@@ -170,7 +164,7 @@ class SecurityConfigTest {
 	void writeWithoutCsrfTokenIsRefused() {
 		this.client.mutateWith(owner())
 			.post()
-			.uri("/api/nutrition/consumptions")
+			.uri("/api/nutrition/proposals")
 			.contentType(MediaType.APPLICATION_JSON)
 			.bodyValue(CONSUMPTION)
 			.exchange()
@@ -181,12 +175,12 @@ class SecurityConfigTest {
 
 	@Test
 	void writeWithCsrfTokenIsCreated() {
-		BDDMockito.given(this.consumptions.log(BDDMockito.any()))
-			.willAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+		BDDMockito.given(this.consumptions.proposeFromText(BDDMockito.any(), BDDMockito.any()))
+			.willReturn(Mono.empty());
 		this.client.mutateWith(owner())
 			.mutateWith(csrf())
 			.post()
-			.uri("/api/nutrition/consumptions")
+			.uri("/api/nutrition/proposals")
 			.contentType(MediaType.APPLICATION_JSON)
 			.bodyValue(CONSUMPTION)
 			.exchange()

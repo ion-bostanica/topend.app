@@ -1,0 +1,19 @@
+# A systemd --user unit of topend-runner: replaces every backup archive with a fresh dump after
+# the owner erased records (deployment/topend-erase.sh). Started by topend-erase.path.
+# The wait between failed tries is ExecStopPost: a marker still there makes topend-erase.path start
+# the service again as soon as it has failed, past RestartSec, but never before ExecStopPost ends.
+# --no-deps: without it podman-compose `run` recreates mongo and the api, taking production down.
+[Unit]
+Description=TopEnd backups replaced after an erase
+After=topend.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/topend-runner/actions-runner/_work/topend.app/topend.app
+ExecStart=/bin/docker compose -f docker-compose.prod.yml --env-file .env.prod --profile backup run --rm --no-deps erase-backups
+ExecStopPost=/bin/sh -c 'test "$$SERVICE_RESULT" = success || sleep 60'
+TimeoutStartSec=900
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=1

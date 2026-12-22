@@ -23,6 +23,7 @@ h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+h1[tabindex="-1"]:focus-visible { outline: none; }
 .te-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .te-soft { color: var(--ink-soft); }
 .te-small { font-size: 14px; line-height: 20px; }
@@ -124,7 +125,6 @@ html, body { height: 100%; }
 .s1-main { overflow-y: auto; min-height: 0; display: grid; gap: var(--space-5); align-content: start; padding: var(--space-3) 0 calc(var(--space-6) + env(safe-area-inset-bottom)); }
 .s1-main > .blk { max-width: 760px; }
 .s1-hello { display: grid; gap: var(--space-2); }
-.s1-hello .display { outline-offset: 6px; }
 .s1-off { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3) var(--gutter); background: var(--over); color: var(--over-ink); font-size: 14px; line-height: 20px; font-weight: 600; }
 .s1-note { display: grid; gap: var(--space-3); margin-inline: var(--inset); padding: var(--space-4) 18px; border-radius: var(--radius-glass); background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); }
 .s1-note--glow { background: linear-gradient(to right, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); }
@@ -152,3 +152,170 @@ html, body { height: 100%; }
   .s1-main > .s1-ringbox { grid-column: 2; grid-row: 1 / span 4; --ring: 420px; }
   .s1-hello .display { font-size: 64px; line-height: 64px; }
 }
+
+/* D6: Log a meal. Kit pieces the log screens use: the screen head, the level, tubes, fields, the proposal rows and the + . */
+.title { font-family: var(--font-sans); font-size: 24px; line-height: 28px; font-weight: 700; letter-spacing: -0.02em; }
+.top { display: grid; gap: var(--space-1); padding: var(--space-5) var(--gutter) 0; }
+.top + .te-level { margin-top: calc(var(--space-2) - var(--space-5)); }
+.blk--rows { gap: 0; }
+.te-layer, .te-tube__glass { -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); box-shadow: inset 0 0 0 1px var(--rim); background: var(--glass); }
+.te-level { --cap: 52px; --gut: var(--gutter); --at: min(var(--lv) + var(--pv), 1); position: relative; height: var(--h, 480px); overflow: hidden; background: var(--ground); color: var(--ink);
+  transition: --lv var(--dur-rise) var(--ease-settle), --pv var(--dur-rise) var(--ease-settle); }
+.te-level--over { --cap: 150px; }
+.te-top { position: absolute; z-index: 2; left: 0; right: 0; top: calc(var(--cap) - 30px); height: 30px; display: flex; justify-content: space-between; align-items: center; gap: var(--space-2);
+  padding: 0 var(--gut); font-size: 13px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.te-top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--ink); box-shadow: var(--glow-line); }
+.te-light { position: absolute; inset: auto 0 0; height: calc(min(var(--lv), 1) * (100% - var(--cap))); display: flex; flex-direction: column-reverse; gap: var(--space-2); padding: 12px var(--inset) calc(12px + var(--foot, 0px)); overflow: hidden;
+  background: linear-gradient(to top, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); box-shadow: var(--glow-field); }
+.te-layer { container-type: size; flex: var(--w, 1) 1 0; min-height: 0; display: flex; border-radius: var(--radius-glass); }
+.te-layer > div { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: 0 18px; }
+.te-layer span { min-width: 0; }
+.te-layer b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; }
+.te-layer b, .te-layer small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.te-layer small { display: block; font-size: 13px; line-height: 16px; font-weight: 500; }
+.te-layer i { font-style: normal; font-size: 26px; line-height: 28px; font-weight: 300; letter-spacing: -0.03em; white-space: nowrap; }
+@container (max-height: 43px) { .te-layer small { display: none; } }
+@container (max-height: 27px) { .te-layer b, .te-layer i { font-size: 13px; line-height: 16px; letter-spacing: 0; } .te-layer i { font-weight: 500; } }
+@container (max-height: 15px) { .te-layer > div { display: none; } }
+.te-hero { position: absolute; z-index: 1; left: var(--gut); right: var(--gut); bottom: calc(var(--at) * (100% - var(--cap)) + 6px); pointer-events: none; }
+.te-hero span { display: block; margin: 10px 0 14px; font-weight: 600; }
+.te-level--high .te-hero { bottom: auto; top: calc(var(--cap) + (1 - var(--hl, var(--at))) * (100% - var(--cap))); padding: 16px 0 0; }
+.te-level--high .te-light { padding-top: calc(12px + var(--hero-h, 150px)); }
+.te-light:empty { padding-block: 0; }
+.te-fig { display: block; font-size: var(--fs, 140px); line-height: 0.8; letter-spacing: -0.07em; margin-left: -0.055em; white-space: nowrap;
+  font-weight: calc(200 + var(--at, min(var(--lv), 1)) * 500); }
+.te-mist { position: absolute; left: 0; right: 0; bottom: calc(min(var(--lv), 1) * (100% - var(--cap))); height: calc(min(var(--pv), 1 - min(var(--lv), 1)) * (100% - var(--cap))); overflow: hidden; }
+.te-mist::before { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, var(--glow-3), var(--glow-2)); opacity: 0.42; animation: te-breathe var(--dur-breathe) ease-in-out infinite alternate; }
+.te-mist em { position: absolute; right: var(--gut); top: 12px; font-style: normal; font-size: 13px; line-height: 16px; font-weight: 600; }
+.te-level--thru .te-mist em { display: none; }
+.te-past { position: absolute; left: 0; right: 0; top: 0; height: var(--cap); background: var(--over); color: var(--over-ink); padding: 16px var(--gut) 0; }
+.te-level--over .te-top { color: var(--over-ink); }
+.te-rise .te-past { animation: te-past var(--dur-over) var(--ease-out) calc(var(--dur-rise) * 0.6) backwards; }
+@keyframes te-past { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+.te-past .te-fig { font-size: var(--sfs, 64px); font-weight: 700; }
+.te-past span { display: block; margin-top: 8px; font-size: 14px; line-height: 18px; font-weight: 600; }
+.te-tubes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); padding-top: var(--space-5); }
+.te-tube { --at: min(var(--lv), 1); display: grid; gap: var(--space-4); align-content: start; transition: --lv var(--dur-rise) var(--ease-settle); }
+.te-tube__glass { position: relative; height: 300px; border-radius: var(--radius-pill); overflow: hidden; }
+.te-tube__glass i { position: absolute; inset: auto 0 0; height: calc(var(--at) * 100%); background: linear-gradient(to top, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); }
+.te-tube--over .te-tube__glass { box-shadow: inset 0 0 0 1px var(--rim), var(--glow-over); }
+.te-tube--over .te-tube__glass i { background: linear-gradient(to top, var(--glow-1), var(--glow-3) 60%, var(--over)); }
+.te-tube figcaption span { display: block; margin-top: 8px; font-size: 13px; line-height: 16px; font-weight: 600; }
+.te-field { display: grid; gap: var(--space-2); }
+.te-field > label { font-size: 13px; line-height: 16px; font-weight: 600; }
+.te-input { width: 100%; height: 52px; padding: 0 16px; border: 0; border-radius: var(--radius-field); background: var(--field, var(--well)); color: var(--ink); font-size: 17px; font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--ink-soft); }
+.te-input.is-ai { background: linear-gradient(to top, color-mix(in srgb, var(--glow-3) 42%, var(--ground)), color-mix(in srgb, var(--glow-2) 42%, var(--ground))); }
+.te-input--num { width: 104px; text-align: right; }
+.te-unit { font-size: 14px; font-weight: 600; }
+.te-meal, .te-item { display: grid; gap: var(--space-1); padding: var(--space-3) 0; }
+.te-meal__top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.te-meal__top h3, .te-item strong { font-size: 17px; line-height: 22px; font-weight: 600; }
+.te-num { font-size: 26px; line-height: 28px; font-weight: 300; letter-spacing: -0.03em; white-space: nowrap; }
+.te-num small { font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.te-lines { display: grid; gap: var(--space-1); }
+.te-lines > div { display: flex; justify-content: space-between; gap: var(--space-4); font-size: 15px; line-height: 22px; }
+.te-lines dt { color: var(--ink-soft); }
+.te-lines dd { font-weight: 600; text-align: right; }
+.te-lines .is-sum dt { color: var(--ink); font-weight: 600; }
+.te-lines .is-sum dd { font-size: 26px; line-height: 28px; font-weight: 300; letter-spacing: -0.03em; }
+.te-item { grid-template-columns: 1fr auto; column-gap: var(--space-3); align-items: center; }
+.te-item__qty { display: flex; align-items: center; gap: var(--space-2); }
+.te-item__foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); font-size: 13px; line-height: 18px; }
+.te-totals { display: grid; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-field); background: var(--well); }
+.te-sheet--dock { position: relative; z-index: 3; margin: -56px var(--inset) 0; }
+.coach-form { display: flex; gap: var(--space-2); }
+.coach-form .te-input { flex: 1; min-width: 0; }
+.s1-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; }
+.viewfinder { position: relative; display: grid; place-items: center; height: 300px; margin-inline: var(--inset); border-radius: var(--radius-glass); background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); }
+.plate { position: relative; width: 210px; height: 210px; border-radius: 50%; background: var(--ground); }
+.plate i { position: absolute; border-radius: 50%; }
+.plate .f1 { left: 30px; top: 40px; width: 96px; height: 80px; background: linear-gradient(to top, var(--glow-1), var(--glow-3)); }
+.plate .f2 { right: 28px; top: 62px; width: 70px; height: 70px; background: var(--glow-2); }
+.plate .f3 { left: 62px; bottom: 26px; width: 86px; height: 56px; background: var(--ink-soft); }
+.tab-log { flex: none; display: grid; place-items: center; width: 62px; height: 62px; border: 0; border-radius: 50%; background: linear-gradient(135deg, var(--glow-1), var(--glow-2) 60%, var(--glow-3)); color: var(--ink); font-size: 36px; line-height: 1; font-weight: 200; cursor: pointer;
+  box-shadow: 0 0 0 4px var(--ground), 0 8px 30px color-mix(in srgb, var(--glow-3) 60%, transparent); transition: transform var(--dur-ack) var(--ease-out); }
+.tab-log:active { transform: scale(0.94); }
+.tab-log[aria-current] { box-shadow: 0 0 0 4px var(--ground), 0 0 0 6px var(--ink); }
+.s1-main { padding-bottom: calc(var(--space-7) + 62px + env(safe-area-inset-bottom)); }
+.s1-side .tab-log { justify-self: start; align-self: start; margin-left: var(--space-3); }
+@container app (min-width: 900px) {
+  .s1-side { grid-template-rows: auto auto 1fr auto; }
+  .s1-main { padding-bottom: var(--space-7); }
+}
+
+/* D5: Nutrition. Kit pieces: the week (seven levels under one top-end line), bands past the top end, the empty day, the tab bar with the + . */
+.te-band i { font-style: normal; display: block; font-size: 26px; line-height: 28px; font-weight: 300; letter-spacing: -0.03em; }
+.te-band--over::before { width: calc(100% / var(--lv)); }
+.te-band--over::after { content: ""; position: absolute; inset: 0 0 0 calc(100% / var(--lv)); background: var(--over); border-left: 1px solid var(--ink); }
+.te-band--over { padding-right: calc(18px + 100% - 100% / var(--lv)); }
+.te-week { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 220px; }
+.te-week::after { content: ""; position: absolute; left: 0; right: 0; bottom: 80%; height: 1px; background: var(--ink); box-shadow: var(--glow-line); pointer-events: none; }
+.te-day { border: 0; padding: 0 0 12px; display: flex; align-items: flex-end; justify-content: center; border-radius: var(--radius-pill); font-size: 13px; line-height: 16px; font-weight: 600; color: var(--ink); cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--rim); transition: --lv var(--dur-rise) var(--ease-settle);
+  background: linear-gradient(to top, var(--glow-1), var(--glow-3) calc(min(var(--lv), 1) * 80%), var(--over) 0 calc(min(var(--lv), 1.25) * 80%), var(--well) 0); }
+.te-day span { padding: 3px 7px; border-radius: var(--radius-pill); }
+.te-day[aria-pressed="true"] span { background: var(--ink); color: var(--ground); }
+.te-day:focus-visible { outline-offset: -3px; }
+.blk > .te-week { margin-inline: calc(var(--inset) - var(--gutter)); }
+.te-empty { position: relative; display: grid; gap: var(--space-3); justify-items: start; padding: var(--space-5) var(--gutter) var(--space-6); border-top: 1px solid var(--ink); }
+.te-empty .te-fig { --lv: 0; margin-bottom: var(--space-2); }
+.te-empty h2, .te-empty h3 { font-size: 19px; line-height: 24px; font-weight: 600; }
+.nu-part { display: grid; gap: var(--space-5); align-content: start; min-width: 0; }
+.nu-part > .blk { max-width: 760px; }
+.nu-edit { margin-inline: var(--inset); }
+.nu-sub { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.te-meal .te-row { margin-top: var(--space-1); }
+.te-nav { display: flex; padding: 4px; border-radius: var(--radius-glass); background: var(--glass-float); color: var(--ink); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); box-shadow: inset 0 0 0 1px var(--rim); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .te-nav { background-color: var(--sheet-solid); } }
+.s1-tabs { position: fixed; z-index: 4; left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); align-items: center; }
+.s1-tabs > button:not(.tab-log) { flex: 1 1 0; min-height: 44px; padding: 0 8px; border: 0; border-radius: var(--radius-pill); background: none; color: inherit; font-size: 13px; line-height: 16px; font-weight: 600; cursor: pointer; }
+.s1-tabs > button[aria-current]:not(.tab-log) { background: var(--ink); color: var(--ground); }
+.s1-tabs > button:focus-visible { outline-offset: -5px; }
+.s1-tabs > button[aria-current]:not(.tab-log):focus-visible { outline-color: var(--ground); }
+.te-nav .tab-log { margin: -20px 4px 0; }
+@container app (min-width: 900px) {
+  .s1-tabs { display: none; }
+}
+
+/* D8: Settings and onboarding. Kit pieces: segmented choices, the legend, two and three fields a row, the history table, the onboarding light. */
+.te-legend { font-size: 13px; line-height: 16px; font-weight: 600; }
+.te-legend .te-tag, .te-field > label .te-tag, .heading .te-tag { height: 22px; margin-left: var(--space-1); vertical-align: 1px; }
+.te-seg { display: flex; padding: 4px; border-radius: var(--radius-pill); background: var(--field, var(--well)); }
+.te-seg label { flex: 1; position: relative; }
+.te-seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.te-seg span { display: grid; place-items: center; min-height: 44px; padding: 0 10px; border-radius: var(--radius-pill); font-size: 14px; font-weight: 600; text-align: center; }
+.te-seg input:checked + span { background: var(--ink); color: var(--ground); }
+.te-seg input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 3px; }
+.te-row--nowrap { flex-wrap: nowrap; }
+select.te-input { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%); background-position: right 22px center, right 16px center; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 40px; }
+input.te-input[type="date"], input.te-input[type="time"] { min-width: 0; }
+.set2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.set3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); }
+.history { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
+.history th { text-align: left; font-size: 13px; font-weight: 600; color: var(--ink-soft); padding: 0 var(--space-2) var(--space-2) 0; }
+.history td { vertical-align: top; padding: var(--space-2) var(--space-2) var(--space-2) 0; }
+.history td:last-child { font-weight: 600; }
+.te-meal__top h4 { font-size: 17px; line-height: 22px; font-weight: 600; }
+.se-fw { display: grid; gap: var(--space-3); padding-top: var(--space-3); }
+button.te-band { width: auto; border: 0; font: inherit; text-align: left; cursor: pointer; }
+.s1-app--ob { display: block; overflow-y: auto; }
+.ob-wrap { position: relative; isolation: isolate; min-height: 100%; display: grid; align-content: start; }
+.ob-wrap > * { min-width: 0; }
+.ob { --ink-soft: var(--ink); display: grid; gap: var(--space-5); align-content: start; max-width: 640px; padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--gutter) calc(var(--space-6) + env(safe-area-inset-bottom)); transition: --lv var(--dur-rise) var(--ease-settle); }
+.ob::before { content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: calc(var(--lv) * 100%); background: linear-gradient(to top, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); box-shadow: var(--glow-field); }
+.ob-mark { width: 250px; }
+.ob-mark svg { display: block; width: 100%; }
+.ob-step { font-size: 13px; line-height: 16px; font-weight: 600; }
+
+/* D8: Privacy. Kit pieces: the toast of a running or finished job. The sheet is a native dialog, so its wrap drops the browser's own box. */
+.toasts { position: fixed; z-index: 5; top: calc(var(--space-3) + env(safe-area-inset-top)); left: var(--inset); right: var(--inset); display: grid; gap: var(--space-2); }
+.te-toast { --lv: 0; display: grid; gap: var(--space-1); padding: 14px 18px; border-radius: var(--radius-glass); color: var(--ink); transition: --lv 120ms linear;
+  -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); box-shadow: inset 0 0 0 1px var(--rim);
+  background: linear-gradient(to right, var(--glow-1), var(--glow-2) 72%, var(--glow-3)) 0 0 / calc(var(--lv) * 100%) 100% no-repeat, var(--glass-float); }
+.te-toast--done { --lv: 1; }
+.te-toast__top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.te-toast strong { font-size: 16px; font-weight: 600; }
+.te-toast .te-link { font-size: 14px; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .te-toast { background-color: var(--sheet-solid); } }
+.se-dialog { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: var(--ink); }
+.se-dialog::backdrop { background: none; }

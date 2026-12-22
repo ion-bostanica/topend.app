@@ -1,19 +1,19 @@
 # TopEnd — functional spec by feature
 
-One section per feature. SPEC-01 and SPEC-02 are built (`api/`, tag `0.2.0`). SPEC-03 onward are
-the requirement areas of the product vision in `docs/FUNCTIONAL_SPEC.md`, not built yet; each
-requirement keeps its id there, where the full text, rationale and non-functional requirements live.
+One section per feature. SPEC-01, SPEC-02 and SPEC-17 to SPEC-21 are built; in SPEC-03 the lines
+marked "Built" are. SPEC-04 to SPEC-16 are the requirement areas of the product vision in
+`docs/FUNCTIONAL_SPEC.md`, not built yet; each requirement keeps its id there, where the full text, rationale and non-functional requirements live.
 
-## SPEC-01 Meal photo to nutrition proposal
+## SPEC-01 Meal photo or words to nutrition proposal
 
-An AI agent identifies the foods on a meal photo, resolves each against USDA FoodData Central through a tool it calls, and returns a structured nutrient proposal; nothing is stored.
+An AI agent identifies the foods on a meal photo or in the owner's own words, resolves each against USDA FoodData Central through a tool it calls, and returns a structured nutrient proposal, stored as unconfirmed (SPEC-03).
 
-- R1. `POST /nutrition/consumptions/extracts` takes a multipart `photo` part and answers a `ConsumptionProposal`: items with name, `fdcId`, quantity, unit (g or ml), liquid flag, kcal, macros, micronutrients and a 0..1 confidence, plus an overall confidence.
-- R2. A request without a `photo` part answers 400; a photo over 10 MB answers 413 (ADR 0013).
+- R1. `POST /nutrition/proposals` takes a multipart `photo` part (and an optional `takenAt` ISO instant) or JSON `{text}`, and answers 201 with the proposal: `id`, `source` (`photo` or `typed`), `provider`, `model`, `durationMs`, `tokens`, `items` (name, `fdcId`, quantity, unit g or ml, liquid flag, kcal, macros, micronutrients, 0..1 confidence), `totals` (kcal, protein, carbs, fat), overall `confidence`, `photo` (the URL of the reduced copy, or null), `text`, `status: unconfirmed`, `takenAt` and `createdAt` (plan R15, R17, R23, R24).
+- R2. A multipart request without a `photo` part, or blank `text`, answers 400; a photo over 10 MB answers 413 (ADR 0013). No food found answers 201 with no items; an AI call past 60 seconds answers 504 and stores nothing (plan R70).
 - R3. The agent calls `searchFoods` once with every food it sees and gets up to three candidates per food (fdcId, description, per-100 g/ml values of the nutrients the proposal uses); the model returns only name, `fdcId`, quantity, unit, liquid flag and confidence. A food with no match, or an `fdcId` the tool did not return, keeps `fdcId` null and zero nutrients for the owner to fix (FR-NUT-2).
 - R4. The service, not the model, computes the totals for the estimated quantity from the picked candidate: FDC value per 100 g or ml × quantity / 100, rounded to 0.01. Micronutrients are iron, calcium, potassium, sodium and vitamin C (MG), where FDC has them.
-- R5. The provider is `spring.ai.default` (`anthropic` or `openai`); both run the same tool and the same output schema (ADR 0001, ADR 0012). The instructions are the system message; on Anthropic the system message and tool definitions are prompt-cached.
-- R6. Tokens per model call are counted in the `gen_ai.client.token.usage` metric (tagged by provider, model and token type), read at `/actuator/metrics`, which needs the owner's sign-in.
+- R5. The provider is `spring.ai.default` (`anthropic` or `openai`); both run the same tool, the same instructions and the same output schema for a photo and for typed words (ADR 0001, ADR 0012). The instructions are the system message; on Anthropic the system message and tool definitions are prompt-cached.
+- R6. Tokens per model call are counted in the `gen_ai.client.token.usage` metric (tagged by provider, model and token type), read at `/actuator/metrics`, which needs the owner's sign-in. Each proposal also stores the model that answered, the tokens summed over every round of the tool loop, and the time the service measured around the call (plan R17).
 
 ### Workflow
 
@@ -51,22 +51,30 @@ flowchart TD
   pr --> rv
 ```
 
-## SPEC-02 Log a confirmed consumption
+## SPEC-02 Confirm, correct and delete a meal
 
-The owner posts the meal they confirmed or entered by hand, and the service stores it with a new id.
+The owner confirms a stored proposal into a meal, linked to it; corrections and deletes add versions. Everything is kept in MongoDB across restarts and deploys (plan R6, R13, R14).
 
-- R1. `POST /nutrition/consumptions` takes JSON with `consumedAt`, `source`, `confirmedBy` and `items` (the proposal's item shape) and answers 201 with the stored consumption and its id.
-- R2. An empty or missing item list answers 400.
-- R3. Consumptions are kept in memory and are lost on restart (ADR 0003); the target model is `docs/dbml/nutrition.dbml`.
+- R1. `POST /nutrition/meals` takes JSON `{proposalId, eatenAt, items}` (the proposal's item shape, as confirmed or edited) and answers 201 with the meal: `id`, `proposalId`, `source` (the proposal's), `author`, `eatenAt`, `version` 1, `items`, `totals`, `aiError`, `createdAt`, `changedAt` null, `deleted` false. The proposal becomes `confirmed` (plan R13, R14).
+- R2. An empty or missing item list, or a missing `proposalId`, answers 400; an unknown proposal 404; a proposal already confirmed or rejected 409. A missing `eatenAt` is the time of the call.
+- R3. `POST /nutrition/proposals/{id}/reject` answers 204 and keeps the proposal as `rejected`.
+- R4. `PUT /nutrition/meals/{id}` with `{eatenAt, items}` saves the next version and answers it with `changedAt`; `DELETE /nutrition/meals/{id}` saves a deleted version and answers 204. Earlier versions are kept; a deleted meal leaves day totals and AI-error averages but stays stored; changing a deleted meal answers 409 (plan R85, AE14).
+- R5. The author of every proposal, meal and version is the signed-in owner's Google `sub`, never a field of the body; the source is `photo` or `typed` (plan R7, R68).
+- R6. `GET /nutrition/photos/{id}` answers the reduced copy as `image/jpeg`: long edge at most 1,280 px, re-encoded as JPEG; the original upload is never stored. A format the service cannot read is kept as sent, which the app already reduces to such a JPEG (plan R86).
+- R7. The stored shape is `docs/dbml/nutrition.dbml`: collections `proposals`, `photos`, `meals` (latest version) and `meal_versions` (append-only).
+- R8. `GET /nutrition/export` answers one zip (`application/zip`) of every meal and target record: `proposals.json`, `meals.json` (latest versions), `mealVersions.json` (every version), `profile.json` (every version), `settings.json` (the whole settings history) and `photos/<id>.jpg`. Each JSON record carries its source, time and author; profile and settings versions, which the owner always types, are marked `typed` (plan R8, R68, AE14).
+- R9. `DELETE /nutrition/data/{part}?confirm=<part>`, with `part` `meals` (meals, versions, proposals, photos), `targets` (profile and settings versions) or `all`, erases the part and answers `{erased: {<kind>: <count>}}`; a missing or different `confirm`, or an unknown part, answers 400 and erases nothing. The erase then has the backups replaced: a fresh dump is taken and every older archive deleted, usually within minutes, retried a minute after each failure until it succeeds (`deployment/README.md`). When the backups cannot be asked for, it answers 503; if that is known up front, nothing is erased. The logs hold the part and the count, never record content (plan R9, R68).
+- R68. The service delivers saving, source marking, export and erasure for every record kind it keeps: proposals, photos, meals, meal versions, profile versions and target settings. A new record kind joins the export and the erase when it is added.
 
 ### States
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Proposed: photo extracted
-  Proposed --> Confirmed: owner posts the items
-  Proposed --> [*]: owner discards
-  Confirmed --> [*]: service restarts
+  [*] --> Unconfirmed: photo or words proposed
+  Unconfirmed --> Rejected: owner rejects
+  Unconfirmed --> Confirmed: owner posts the items, meal version 1
+  Confirmed --> Confirmed: owner corrects, version n+1
+  Confirmed --> Deleted: owner deletes, version n+1
 ```
 
 ## SPEC-03 Nutrition tracking
@@ -74,9 +82,18 @@ stateDiagram-v2
 Nutrition beyond the photo: text and voice logging, micronutrients, daily targets, supplements and medications.
 
 - FR-NUT-2. Keep the AI proposal and the confirmed value side by side, so estimator drift is measurable.
+  - Built: every meal carries `aiError` {kcal, proteinG, carbsG, fatG} = its proposal's totals minus its latest version's totals, so a negative value means the AI was under (a 620 kcal proposal confirmed at 800 kcal is −180 kcal, plan AE2). `GET /nutrition/ai-error` answers `{photo: {count, meanKcal, meanAbsKcal}, typed: {…}}` over meals not deleted, each with the number of meals behind it (plan R81).
+  - Built: `GET /nutrition/days?from&to&zone` answers one entry per local date in the owner's zone (default UTC, at most 366 days), `{date, totals, meals[]}`, from the latest version of meals not deleted; proposals never count (plan R14, R85).
 - FR-NUT-3. Track micronutrients from USDA FoodData Central, Open Food Facts and a local custom-food table.
 - FR-NUT-4. Log meals by text and voice; recurring meals repeat in one tap.
-- FR-NUT-5. Derive daily calorie and macro targets from body mass, training load, day type and goal phase, fasting windows included.
+- FR-NUT-5. Derive each day's calorie and macro targets: resting energy by Mifflin-St Jeor from weight, height, age and sex (asked at first sign-in) × a daily-living factor + the day's activity energy; protein and fat in g/kg per day type (Hard, Easy, Rest); carbs fill the rest; the goal phase (Lose fat, Get stronger, Stay steady) adds or takes a share of energy. Every factor has an editable default and keeps its history; each target shows the weight it used and that weight's date; fasting windows mark whole days as fasts (plan decisions 25 and 36).
+  - Built, profile: `GET /nutrition/profile` answers 404 until the owner has one (the app asks for it before showing targets) and then `{id, heightCm, birthDate, sex, weightKg, weightDate, zone, author, savedAt}`. `PUT /nutrition/profile` with `{heightCm, birthDate, sex (male|female), weightKg, weightDate?, zone}` saves a new version and answers it; a missing `weightDate` is today in `zone`. Height outside 100–250 cm, weight outside 30–300 kg, a birth date less than 10 years ago, a future weight date or an unknown zone answers 400. Every version is kept in `profile_versions` (plan R6, R7, R10, R80, R84).
+  - Built, settings: `GET /nutrition/settings` answers `{current, defaults[]}`: `current` is `{dailyLivingFactor, hard, easy, rest, week, goalPhase, phaseShares, fastingWindows, effectiveFrom, edited, author, savedAt}` (each day type `{plannedActivityKcal, proteinGPerKg, fatGPerKg}`, `week` seven day types Monday first, a fasting window `{startDay, startTime, hours}`), and `defaults[]` names every factor the owner has never set. Defaults: daily-living factor 1.2; Hard 600 kcal, 2.0 g/kg protein, 1.0 g/kg fat; Easy 300 kcal, 1.8, 0.9; Rest 0 kcal, 1.6, 0.8; week Hard, Easy, Hard, Easy, Rest, Hard, Rest; goal phase Stay steady; phase shares Lose fat −15 %, Get stronger +10 %, Stay steady 0; no fasting windows. `PUT /nutrition/settings` takes any of those factors (absent ones stay as they are), saves a new version in effect from today's local date in the profile zone, and answers like the GET; a factor out of range (daily-living factor 1.0–2.5, negative day factors, shares beyond ±50 %, a fasting window under 1 or over 168 hours) answers 400 (plan R26, R80).
+  - Built, settings history: `GET /nutrition/settings/history` answers every saved version, oldest first, each with its `savedAt`, `author` and `effectiveFrom`; versions are never changed (`target_settings`, plan R6, R80).
+  - Built, targets: `GET /nutrition/targets?from&to` (at most 366 days) answers one entry per local date, computed on read from the settings version in effect on that date (before the first save, the defaults): `{date, dayType, goalPhase, fast, kcal, proteinG, fatG, carbsG, restingKcal, activityKcal, activitySource, weightKg, weightDate, settingsId}`. Age is taken on the date; resting energy is 10 × kg + 6.25 × cm − 5 × age, +5 for a man and −161 for a woman; kcal = (resting × daily-living factor + activity) × (1 + phase share); carbs = (kcal − 4 × protein − 9 × fat) / 4, never below 0. A 30-year-old man, 180 cm, 80 kg on a Hard Stay-steady day with defaults gets 2,736 kcal, 160 g protein, 80 g fat, 344 g carbs (plan AE13). The weight is the latest typed on or before the date, else the earliest. Without a profile it answers 404 (plan R26, R80, R84).
+  - Built, activity: `activitySource` is `planned` (the day type's planned activity energy) while no activity is recorded for the day; an activity recorded through the activity port replaces it as `recorded`. Only the planned source exists until Garmin joins (plan R87, decision 26).
+  - Built, fast days: `fast` is true when a fasting window, counted in elapsed hours from its weekly start in the profile zone (so a clock change moves its local end), covers the whole local day; the app shows such a day as a fast, not a shortfall. Sunday 20:00 for 36 hours makes Monday a fast; for 24 hours, no day (plan R28, AE4).
+  - Built: the stored shape is `docs/dbml/targets.dbml` (`profile_versions`, `target_settings`); targets are never stored. Profile and settings versions carry the owner's Google `sub` as author, never a field of the body (plan R7, R68).
 - FR-NUT-6. Keep a supplement and medication register with schedules, tapering and adherence.
 - FR-NUT-7. Share today's fuelling state with training, and back.
 
@@ -208,3 +225,54 @@ A static page at `/privacy`, open without sign-in, that Google's consent screen 
 - Says TopEnd is a single-owner service; Google sign-in (openid, email, profile) is used only to check the owner's account id.
 - Says no data is sold or shared with third parties, and data stays on the owner's server with daily backups.
 - Points to the support email on the consent screen for contact.
+
+## SPEC-18 Log a meal in the app
+
+The owner logs a meal from a photo or in plain words, waits on screen, checks the AI's proposal and adds it to today; a capture made without a connection is kept on the device. Built to D6 (Log) with two recorded deviations: the owner waits on screen (decision 29) and types the meal in free words (decision 35).
+
+- R23, R24. The **+** (in the tab bar at the bottom of the screen on a phone, in the side rail on a laptop) opens **Log a meal**. **Take or choose a photo** picks or takes a photo; the device reduces it to a JPEG with a long edge of at most 1,280 px and sends it with its capture time to `POST /api/nutrition/proposals`. **Or type the meal** sends the words (for example "two eggs and toast") to the same call; the proposal has the same shape.
+- R71. The capture time is the photo's EXIF time (its offset when the camera wrote one, else the owner's time zone), else the file's time; a typed meal's time is when it was typed. **Check the proposal** shows it as **Meal time**, which the owner can change; the meal is stored with the time shown when it is added.
+- R70, R17. While the AI reads, the screen shows the elapsed seconds against the 60-second limit. The proposal call waits up to 60 seconds. A 504 or no answer within 60 seconds shows "The AI took too long", any other failure "The AI could not read it", a proposal with no items "No food found"; each keeps the photo or words and offers **Try again** and **Type it instead**. A proposal over 5,000 ms or 15,000 tokens is not a failure: **Working and cost: over its top end** opens the time and tokens as two levels against their top ends with what went over ("Over its top end by 1,000 tokens and 3.0 s."); otherwise it reads "Inside both top ends."
+- R25. **Check the proposal** lists each item with its USDA FoodData Central id, its portion in g or ml (an AI guess until changed: "AI guess. Sure of this", "Changed by you. The AI guessed 100 g") and **Remove**. **Add a food the AI missed** takes plain words, reads them through the same proposal call and adds the foods it finds as "Added by you". The totals (energy, protein, carbohydrate, fat) are summed by the app from the AI's values scaled to each portion. When today's target is known, the day's energy level stands above the proposal with the meal shown as proposed, not counted. **Add to today** sends `POST /api/nutrition/meals` with the proposal id, the meal time and the checked items, then shows **Added to today** with the meal, its macros, its time and **Working and cost**; **Done** returns to the opening screen, **Nutrition** (SPEC-19), **Log another** starts again, and so does the **+** after leaving a finished or failed meal by the menu. Each stage starts at the top of the screen; a change within a stage keeps the scroll position. **Discard** sends `POST /api/nutrition/proposals/{id}/reject` and returns to **Log a meal**; nothing is counted.
+- R78. With no connection, or when the service cannot be reached (no answer, 502 or 503), the app says "No connection. Your meal is kept on this device until you send or discard it.", keeps the photo or words with their time in the device's IndexedDB, and lists them under **Not sent yet** on **Log a meal** and on **Nutrition** (SPEC-19), after a reload too, with **Send** and **Discard** for each. A sent capture leaves the list once its proposal arrives.
+- R10. Times show in the owner's time zone from `GET /api/nutrition/profile`, else the device's; amounts are metric (kcal, g, ml).
+- R63. The screens use the kit's classes and both palettes and pass axe at WCAG 2.2 AA in dark and light, at 375 and 1440 px; each new screen moves focus to its heading and announces its state.
+
+## SPEC-19 Nutrition in the app
+
+The app opens on **Nutrition**: each day's meals and totals against that day's targets, the week, the AI's error per meal and on average, and changing or deleting a meal. Built to D5 (Nutrition: week bars, the day level against the top end, macros) and D2 (menu) with the deviations recorded for decision 31: the per-meal AI error line, the photo and typed averages, the fast-day state, change and delete with versions, and the unsent captures list.
+
+- R77. The menu holds **Home**, **Nutrition** and **More** (a tab bar with the **+** after **Nutrition** on a phone, the side rail on a laptop); **More** lists **Settings** (SPEC-20). A fresh open, and **Done** after adding a meal, land on **Nutrition** with focus on its heading. Each screen, **Change the meal** and each onboarding step start at the top; a heading that takes focus shows no outline, a control does.
+- R77. **Home** greets by the time of day, says "Meals and targets are live. Medication, supplements and care come next.", and shows the day ring and **The first release**: seven bands, one per step, with Foundation and Meals and targets "Live" (full level), Medication, supplements and care "Next" (level 0.12) and the other four "Ahead" (empty).
+- R27. **Nutrition** reads `GET /api/nutrition/days`, `GET /api/nutrition/targets` and `GET /api/nutrition/ai-error` for the last seven local days, today last. The week is seven bars under one top-end line, each a level of that day's confirmed energy against its target (named, for example, "Tue 22 Dec: 1,800 of 2,400 kcal"); tapping a bar shows that day. The day shows its energy as a level with each meal as a layer and the headroom as the figure ("600 kcal of headroom"), or how far it went past ("+300 kcal over the top end"), and protein, carbohydrate and fat as bands against their targets. A day without a target shows its totals and "No target for this day yet."; today without meals shows "No meals yet" with **Log a meal**.
+- R28, AE4. A day a fasting window covers wholly (`fast` on its target) with no meals shows **Fast** ("An empty log is not a shortfall.") with no level and no headroom; its bar is named "fast". A fast day with meals is tagged "Fast day, meals logged" and shows its level as usual.
+- R81, AE2. The app shows for each confirmed meal the difference between its AI proposal and its latest version, and running averages for photo and for typed meals, counting only meals captured in the app. Each meal shows its time, whether it came from a photo or was typed, and the AI's error against its latest version ("AI proposal: 180 kcal under.", "… over.", "spot on."). **How far the AI was off** shows photo and typed meals apart, each with its count ("photo · 4 meals") and the mean size of the error in kcal; under three meals it shows "Too few meals for an average" and no figure.
+- R85, AE14. **Change** opens **Change the meal** with the same check as a proposal (SPEC-18): each food's portion, **Remove**, **Add a food the AI missed**, the meal time and the totals summed by the app; **Save the change** sends `PUT /api/nutrition/meals/{id}` and the day's totals use the new version, the meal then reading "Changed on 22 Dec 2026."; **Cancel** leaves it as it was. **Delete** asks "Delete this meal?" (it leaves the totals and averages and stays saved, with its versions, until erased) with **Delete** and **Keep**; **Delete** sends `DELETE /api/nutrition/meals/{id}` and the meal leaves the day.
+- R78. Captures kept on the device are listed under **Not sent yet** with their time; **Send** opens **Log a meal** and sends the capture there, **Discard** asks "Discard this capture? It can't be recovered." with **Discard** and **Keep**.
+- R10. Dates and times are in the owner's time zone from `GET /api/nutrition/profile`, else the device's; amounts are metric (kcal, g).
+- R63. Offline or with the service out of reach the screen still opens, showing the last loaded week and the unsent captures, and nothing loads. It uses the kit's classes and both palettes and passes axe at WCAG 2.2 AA in dark and light at 375 and 1440 px.
+
+## SPEC-20 First-login onboarding and the Targets section of Settings
+
+The owner gives their body data once at first login, and sets day types, goal phase, fasting windows and factors in **Settings**, seeing the targets that follow. Built to D8 (onboarding and Settings) and D2 (menu) with the deviations recorded for decisions 25 and 31: the onboarding asks body data instead of units, consents and provider, and Settings has a Targets section built from kit parts.
+
+- R84. After sign-in the app reads `GET /api/nutrition/profile`. A 404 opens the onboarding before any other screen, with no menu: **Set up**, then "Step 1 of 3" **What are you working toward?** (**Main goal**: Lose fat, Get stronger, Stay steady), "Step 2 of 3" **Your body** (height in cm, body weight in kg, **Weighed on**, today by default, birth date, sex) and "Step 3 of 3" **Your time zone** (the device's zone, changeable). **Next** stays on a step until each field is given and names the missing one; **Back** keeps what was typed. **Open TopEnd** sends `PUT /api/nutrition/profile` and `PUT /api/nutrition/settings` with the goal phase, then lands on **Nutrition**; a failed save stays on the step and says "Not saved." The next login, with a profile, skips it. A profile read that fails for any other reason leaves the app as it was.
+- R80. **More** → **Settings** shows **Body** (body weight and **Weighed on**, saved together by **Save the weight** with one `PUT /api/nutrition/profile`, so the earlier weigh-in stays unless the date is the same; height, birth date, sex and the time zone are shown) and **Targets**: **Goal phase**, **Day type per weekday** (Hard, Easy or Rest for Monday to Sunday), **Fasting windows** (each "Sunday 20:00 for 36 h" with the weekdays it covers from start to end, "Covers Monday", and **Remove**; a new one is set by **Starts on**, **At** and **Lasts** in hours, its covered days shown before **Add the window**), and **Factors** (daily-living factor; planned activity kcal, protein and fat g/kg for hard, easy and rest days; the energy share per goal phase in %). Each factor never set is tagged "default"; once changed the tag goes. Every change to the targets is saved at once with `PUT /api/nutrition/settings`, says "Saved. Your targets are updated.", and re-reads the targets. A change made while an earlier one, or the weight, is still being saved waits its turn and is sent next, on top of what was saved before it; the controls are redrawn and the message is said once all are answered. When only some of them were saved it says "Not every change is saved." with the reason.
+- R80. **Your targets, the next 7 days** lists each local date from today with its day type, kcal, protein, carbs and fat, a **Fast** tag on a fast day, and "From 80.0 kg, weighed 20 Dec 2026." **History** lists every saved settings version, newest first, with when it was saved, the date it is in effect from and what changed.
+- R10. Dates and times are in the profile's time zone; amounts are metric (cm, kg, kcal, g).
+- R63. Onboarding, **More** and **Settings** use the kit's classes and both palettes and pass axe at WCAG 2.2 AA in dark and light at 375 and 1440 px; each moves focus to its heading and announces itself.
+
+## SPEC-21 Privacy in Settings: export and erase
+
+The owner takes all meal and target records out as one file, and erases them whole or by part, from **More** → **Settings** → **Privacy**. Built to D8 (Privacy: "Your data", the erase sheet and the job toast); the sheet also asks which part to erase and a second sheet confirms again, as plan R66 requires.
+
+- R8. **Export my data** downloads `topend-export-<date>.zip` from `GET /api/nutrition/export` (SPEC-02 R8). A toast reads "Building your export", then "Export ready", or "No export … Try again." when it fails.
+- R66. Before erasing, the app names what will be erased, offers the export and asks the owner to confirm twice. **Erase my data** opens **Erase your data?** with **What to erase** (Meals, Targets, Everything), names what goes for the part chosen, says that meals not sent yet stay on the device, and offers **Export my data**. **Erase meals** (or **Erase targets**, **Erase everything**) opens a second sheet, for example **Erase your meals?**, which says it cannot be undone; only its **Erase meals** sends `DELETE /api/nutrition/data/{part}?confirm=<part>`. **Keep my data**, **Close** and Escape erase nothing.
+- R9. The result stays until closed and says what was erased, with counts, that a fresh backup is replacing the older ones, and "Copies already sent to the AI providers, Anthropic or OpenAI, are outside TopEnd’s reach." The Privacy section and the second sheet say the same about those copies. A failed erase reads "The erase did not finish. Some records or backups may remain. Erase again."
+- After an erase, also one that did not finish, **Nutrition** drops the week it had loaded and reads it again: erased meals and targets never show, and when that read fails it says "Meals could not load."
+- After the targets are erased, **Settings** shows "No body data or targets." with **Set up**, which opens the onboarding (SPEC-20) again; Privacy stays available there.
+- R63. The section, both sheets and the toasts use the kit's classes and both palettes, meet WCAG 2.2 AA in dark and light at 375 and 1440 px, and have targets of at least 44 px.
+
+## Design deviations
+
+- R62. The owner approves on production, after the merge, every screen part built as a recorded deviation from the kit. The deviations and who authorised them are listed in `docs/design/2026-12-13-first-release-step1/README.md`; a row marked `pending` there is not yet in the kit.

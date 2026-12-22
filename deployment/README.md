@@ -17,6 +17,8 @@ Browser → Cloudflare edge (TLS)
                              └─ compose network ─▶ topend-mongo (:27017, no published port)
                                                     data: /srv/topend/mongo
 topend-backup.timer (daily) ─▶ `compose run --rm backup` ─▶ /srv/topend/backups (7 kept)
+erase in the app ─▶ /srv/topend/erase/*.marker ─▶ topend-erase.path ─▶ topend-erase.service
+                    ─▶ `compose run --rm erase-backups`: one fresh dump, every older archive deleted
 
 GitHub Actions job (self-hosted runner on the VM) ──restarts──▶ topend.service (systemd --user)
                                                                 └─ owns `docker compose up --build`
@@ -44,10 +46,12 @@ restarts it.
    `GIT_SHA` set to the commit (`deployment/env.prod.example` shows its shape).
 4. Builds the image while the old container still serves, so a broken build never takes
    production down.
-5. `systemctl --user restart topend.service`, then prunes dangling images.
-6. Polls `http://127.0.0.1:<port>/actuator/health` until it reports `UP` (10 min at most).
+5. Creates `/srv/topend/erase` and installs and enables `topend-erase.path` and
+   `topend-erase.service`; the log line reads `topend-erase.path: enabled, active`.
+6. `systemctl --user restart topend.service`, then prunes dangling images.
+7. Polls `http://127.0.0.1:<port>/actuator/health` until it reports `UP` (10 min at most).
    The health check needs no sign-in and includes MongoDB.
-7. On failure dumps the unit's status and journal. It never tears the stack down.
+8. On failure dumps the unit's status and journal. It never tears the stack down.
 
 Every deploy restarts the api container; MongoDB keeps its data in `/srv/topend/mongo`.
 Sessions live in memory, so a deploy asks the owner to sign in again.
@@ -284,6 +288,17 @@ Access back first and investigate second.
 
   then set the same value with `gh secret set TOPEND_DB_PASSWORD -R $R --env Production` and
   rerun the deploy. The service fails its health check between the two steps.
+- **Erasure reaches the backups.** After the owner erases records, the api leaves an empty
+  `*.marker` file in `/srv/topend/erase` (`TOPEND_ERASE_MARKER_DIR` in the container).
+  `topend-erase.path` sees it and starts `topend-erase.service`, which runs
+  `deployment/topend-erase.sh` in a mongo container: a fresh dump, then every older archive
+  deleted, then the marker. Afterwards `/srv/topend/backups` holds that one dump, and the daily
+  timer builds up to seven again. A dump that fails deletes no archive, removes its own
+  half-written `.part` file, keeps the marker and is tried again a minute later; that wait is
+  `ExecStopPost` in the service, so it holds whether the path unit or `Restart=` starts the next
+  try. A marker older than a few minutes means the erase has not reached
+  the backups: read the service's journal (Operations). Copies of an archive made by hand
+  elsewhere are not touched; delete those yourself.
 - **Restore drill** (do it once after go-live, then after any change to the backup):
 
   ```bash
@@ -332,6 +347,9 @@ sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$U journalctl --user -u topend.s
 curl -s http://127.0.0.1:8091/actuator/health
 sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$U systemctl --user list-timers topend-backup.timer
 sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$U journalctl --user -u topend-backup.service -n 50
+sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$U systemctl --user status topend-erase.path topend-erase.service
+sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$U journalctl --user -u topend-erase.service -n 50
+ls -l /srv/topend/erase   # empty when every erase has reached the backups
 systemctl status "$(cat /home/topend-runner/actions-runner/.service)"   # the runner itself
 ```
 

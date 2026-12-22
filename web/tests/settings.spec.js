@@ -1,0 +1,312 @@
+import {test, expect} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+test.use({serviceWorkers: 'block', timezoneId: 'UTC'});
+
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const ZONE = 'Pacific/Auckland';
+const NOW = new Date('2026-12-22T12:30:00Z');
+const LOCAL_TODAY = '2026-12-23';
+const WEEK = ['hard', 'easy', 'hard', 'easy', 'rest', 'hard', 'rest'];
+const DEFAULTS = ['dailyLivingFactor', 'hard', 'easy', 'rest', 'week', 'goalPhase', 'phaseShares', 'fastingWindows'];
+const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
+const plus = (date, k) => new Date(Date.parse(date + 'T00:00:00Z') + k * 86400000).toISOString().slice(0, 10);
+const weekday = date => (new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7;
+
+// A fake service: settings versions with the defaults the owner has not touched, and targets from the latest version and profile.
+async function setup(page) {
+  await page.clock.setFixedTime(NOW);
+  const calls = {settings: [], profile: [], targets: []};
+  let profile = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: ZONE, author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
+  let current = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: {plannedActivityKcal: 600, proteinGPerKg: 2, fatGPerKg: 1}, easy: {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 0.9},
+    rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 0.8}, week: WEEK, goalPhase: 'staySteady', phaseShares: {loseFat: -0.15, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
+  const history = [current];
+  await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
+  await page.route('**/api/nutrition/profile', route => {
+    const req = route.request();
+    if (req.method() === 'PUT') { calls.profile.push(req.postDataJSON()); profile = {...profile, ...req.postDataJSON()}; }
+    return json(route, 200, profile);
+  });
+  const answer = () => ({current, defaults: DEFAULTS.filter(k => !current.edited.includes(k))});
+  await page.route('**/api/nutrition/settings', route => {
+    const req = route.request();
+    if (req.method() === 'PUT') {
+      const change = req.postDataJSON();
+      calls.settings.push(change);
+      current = {...current, ...change, id: `s${history.length}`, effectiveFrom: LOCAL_TODAY, edited: [...new Set([...current.edited, ...Object.keys(change)])], savedAt: NOW.toISOString()};
+      history.push(current);
+    }
+    return json(route, 200, answer());
+  });
+  await page.route('**/api/nutrition/settings/history', route => json(route, 200, history));
+  await page.route('**/api/nutrition/targets?*', route => {
+    const url = new URL(route.request().url()), from = url.searchParams.get('from');
+    calls.targets.push([from, url.searchParams.get('to')]);
+    return json(route, 200, Array.from({length: 7}, (_, i) => {
+      const date = plus(from, i), type = current.week[weekday(date)], f = current[type];
+      const fast = current.fastingWindows.some(w => w.startDay === 'SUNDAY' && w.hours >= 28 && weekday(date) === 0);
+      return {date, dayType: type, goalPhase: current.goalPhase, fast, kcal: Math.round(1800 * current.dailyLivingFactor + f.plannedActivityKcal), proteinG: Math.round(f.proteinGPerKg * profile.weightKg),
+        fatG: Math.round(f.fatGPerKg * profile.weightKg), carbsG: 200, restingKcal: 1800, activityKcal: f.plannedActivityKcal, activitySource: 'planned', weightKg: profile.weightKg, weightDate: profile.weightDate, settingsId: current.id};
+    }));
+  });
+  await page.route('**/api/nutrition/days?*', route => json(route, 200, []));
+  await page.route('**/api/nutrition/ai-error', route => json(route, 200, {photo: {count: 0}, typed: {count: 0}}));
+  return calls;
+}
+
+async function openSettings(page) {
+  await page.goto('/');
+  await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeVisible();
+  await page.getByRole('button', {name: 'More', exact: true}).filter({visible: true}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'More'})).toBeFocused();
+  await page.getByRole('button', {name: /^Settings/}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Settings'})).toBeFocused();
+  await expect(page.locator('#live')).toHaveText('Settings');
+  await expect(page.locator('#se-part [aria-busy="true"]')).toHaveCount(0);
+}
+
+const targets = page => page.locator('section[aria-labelledby="st-h"] article');
+
+for (const width of [375, 1440]) {
+  test(`at ${width}: Settings from More shows the Targets section; every factor starts marked default; the next 7 days in the profile's zone, each with its weight and date (R80, R10)`, async ({page}) => {
+    await page.setViewportSize({width, height: 900});
+    const calls = await setup(page);
+    await openSettings(page);
+    const more = page.getByRole('navigation', {name: 'Main'}).filter({visible: true}).getByRole('button', {name: 'More', exact: true});
+    await expect(more).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('heading', {level: 2, name: 'Targets'})).toBeVisible();
+    await expect(page.locator('.te-tag', {hasText: 'default'})).toHaveCount(DEFAULTS.length);
+    await expect(page.getByLabel('Body weight')).toHaveValue('80.0');
+    await expect(page.getByLabel('Weighed on')).toHaveValue('2026-12-20');
+    await expect(page.getByText('Times in Pacific/Auckland.')).toBeVisible();
+    expect(calls.targets.at(-1)).toEqual([LOCAL_TODAY, '2026-12-29']);
+    await expect(targets(page)).toHaveCount(7);
+    await expect(targets(page).first()).toContainText('Wed 23 Dec, Hard');
+    await expect(targets(page).first()).toContainText('2,760 kcal');
+    await expect(targets(page).first()).toContainText('From 80.0 kg, weighed 20 Dec 2026.');
+    for (const unit of await page.locator('#se-part .te-unit').allTextContents()) expect(['kg', 'kcal', 'g/kg', '%', '×', 'h']).toContain(unit);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+test('day type per weekday: a change is a PUT of the whole week, Day types loses "default", and the targets update in place (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  const wed = page.getByRole('radiogroup', {name: /^Wednesday/});
+  await wed.getByRole('radio', {name: 'Rest', exact: true}).check();
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  expect(calls.settings).toEqual([{week: ['hard', 'easy', 'rest', 'easy', 'rest', 'hard', 'rest']}]);
+  await expect(page.locator('#sw-h .te-tag')).toHaveCount(0);
+  await expect(targets(page).first()).toContainText('Wed 23 Dec, Rest');
+  await expect(targets(page).first()).toContainText('2,160 kcal');
+  await expect(page.locator('#se-day-2-rest')).toBeFocused();
+  await expect(page.locator('#se-day-2-rest')).toBeChecked();
+});
+
+test('goal phase: Lose fat / Get stronger / Stay steady, the choice is saved and shown in History', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  const phase = page.getByRole('radiogroup', {name: /^Goal phase/});
+  await expect(phase.getByRole('radio')).toHaveCount(3);
+  await expect(phase.getByRole('radio', {name: 'Stay steady'})).toBeChecked();
+  await phase.getByRole('radio', {name: 'Get stronger'}).check();
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  expect(calls.settings).toEqual([{goalPhase: 'getStronger'}]);
+  await expect(page.getByRole('radiogroup', {name: 'Goal phase'})).toBeVisible();
+  const rows = page.locator('.history tbody tr');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('23 Dec 2026 01:30');
+  await expect(rows.first()).toContainText('Goal phase: Get stronger');
+  await expect(rows.last()).toContainText('First targets');
+});
+
+test('a factor edited loses "default"; the others keep it (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  await expect(page.getByLabel(/^Protein/).first()).toHaveValue('2');
+  const protein = page.locator('#se-hard-p');
+  await protein.fill('2.2');
+  await protein.press('Enter');
+  await protein.blur();
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  expect(calls.settings).toEqual([{hard: {plannedActivityKcal: 600, proteinGPerKg: 2.2, fatGPerKg: 1}}]);
+  await expect(page.locator('.te-tag', {hasText: 'default'})).toHaveCount(DEFAULTS.length - 1);
+  await expect(page.locator('.te-legend', {hasText: 'Hard days'}).locator('.te-tag')).toHaveCount(0);
+  await expect(page.locator('.te-legend', {hasText: 'Easy days'}).locator('.te-tag')).toHaveText('default');
+  await expect(targets(page).first()).toContainText('Protein 176 g');
+});
+
+test('a planned activity of 1,000 kcal or more stays in its number field after the save (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  const activity = page.locator('#se-hard-act');
+  await expect(activity).toHaveValue('600');
+  await activity.fill('1200');
+  await activity.press('Enter');
+  await activity.blur();
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  expect(calls.settings).toEqual([{hard: {plannedActivityKcal: 1200, proteinGPerKg: 2, fatGPerKg: 1}}]);
+  await expect(page.locator('#se-hard-act')).toHaveAttribute('value', '1200');
+  await expect(page.locator('#se-hard-act')).toHaveValue('1200');
+});
+
+test('fasting window Sunday 20:00 for 36 h lists "covers Monday", is saved, and can be removed (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  await expect(page.getByText('No fasting windows.')).toBeVisible();
+  await page.getByLabel('Starts on').selectOption('SUNDAY');
+  await page.getByLabel('At', {exact: true}).fill('20:00');
+  await page.getByLabel('Lasts').fill('36');
+  await expect(page.locator('#se-fw-covers')).toHaveText('Covers Monday');
+  await page.getByLabel('Lasts').fill('16');
+  await expect(page.locator('#se-fw-covers')).toHaveText('Covers no whole day');
+  await page.getByLabel('Lasts').fill('36');
+  await page.getByRole('button', {name: 'Add the window'}).click();
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  expect(calls.settings).toEqual([{fastingWindows: [{startDay: 'SUNDAY', startTime: '20:00', hours: 36}]}]);
+  await expect(page.getByText('Sunday 20:00 for 36 h')).toBeVisible();
+  await expect(page.locator('section[aria-labelledby="sf-h"] .s1-row').getByText('Covers Monday')).toBeVisible();
+  await expect(page.locator('#sf-h .te-tag')).toHaveCount(0);
+  await page.getByRole('button', {name: 'Remove Sunday 20:00 for 36 h'}).click();
+  await expect(page.getByText('No fasting windows.')).toBeVisible();
+  expect(calls.settings.at(-1)).toEqual({fastingWindows: []});
+});
+
+test('body weight: a new weight and its date are saved once, together, so the old weigh-in stays (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  await page.getByLabel('Body weight').fill('78.4');
+  await page.getByLabel('Body weight').press('Tab');
+  await page.getByRole('radiogroup', {name: /^Goal phase/}).getByRole('radio', {name: 'Get stronger'}).check();
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  await expect(page.getByLabel('Body weight')).toHaveValue('78.4');
+  await page.getByLabel('Weighed on').fill('2026-12-23');
+  expect(calls.profile).toEqual([]);
+  await page.getByRole('button', {name: 'Save the weight'}).click();
+  await expect(targets(page).first()).toContainText('From 78.4 kg, weighed 23 Dec 2026.');
+  await expect(page.getByRole('button', {name: 'Save the weight'})).toBeFocused();
+  expect(calls.profile).toEqual([{heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 78.4, weightDate: '2026-12-23', zone: ZONE}]);
+});
+
+test('a save that cannot reach the server says so and keeps the value it had', async ({page}) => {
+  await setup(page);
+  await openSettings(page);
+  await page.route('**/api/nutrition/settings', route => route.abort('connectionrefused'));
+  await page.getByRole('radiogroup', {name: /^Goal phase/}).getByRole('radio', {name: 'Lose fat'}).click();
+  await expect(page.locator('#live')).toHaveText('Not saved. TopEnd can’t reach its server. Try again.');
+  await expect(page.getByRole('radio', {name: 'Stay steady'})).toBeChecked();
+});
+
+async function slowSaves(page, refuse = () => false) {
+  await page.route(/\/api\/nutrition\/(settings|profile)$/, async route => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    await new Promise(done => setTimeout(done, 400));
+    return refuse(route.request().postDataJSON()) ? json(route, 400, {}) : route.fallback();
+  });
+}
+
+test('quick changes: a second and third change made while the first is being saved are all sent, each on top of the one before (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  await slowSaves(page);
+  await page.locator('label:has(#se-day-0-rest)').click();
+  await page.locator('label:has(#se-day-1-hard)').click();
+  await page.locator('label:has(#se-phase-loseFat)').click();
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  expect(calls.settings).toEqual([
+    {week: ['rest', 'easy', 'hard', 'easy', 'rest', 'hard', 'rest']},
+    {week: ['rest', 'hard', 'hard', 'easy', 'rest', 'hard', 'rest']},
+    {goalPhase: 'loseFat'},
+  ]);
+  for (const id of ['#se-day-0-rest', '#se-day-1-hard', '#se-phase-loseFat']) await expect(page.locator(id)).toBeChecked();
+});
+
+test('quick changes: factors, a fasting window tapped twice and the weight are each saved once (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  await slowSaves(page);
+  await page.locator('#se-hard-act').fill('700');
+  await page.locator('#se-hard-p').fill('2.2');
+  await page.getByRole('button', {name: 'Add the window'}).dblclick();
+  await page.getByLabel('Body weight').fill('78.4');
+  await page.getByRole('button', {name: 'Save the weight'}).click();
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  expect(calls.settings).toEqual([
+    {hard: {plannedActivityKcal: 700, proteinGPerKg: 2, fatGPerKg: 1}},
+    {hard: {plannedActivityKcal: 700, proteinGPerKg: 2.2, fatGPerKg: 1}},
+    {fastingWindows: [{startDay: 'SUNDAY', startTime: '20:00', hours: 36}]},
+  ]);
+  expect(calls.profile.map(p => p.weightKg)).toEqual([78.4]);
+});
+
+test('quick changes: a second window removed before the redraw is the one tapped, and a second tap on the first changes nothing (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  for (const [day, title] of [['MONDAY', 'Monday'], ['WEDNESDAY', 'Wednesday'], ['FRIDAY', 'Friday']]) {
+    await page.getByLabel('Starts on').selectOption(day);
+    await page.getByRole('button', {name: 'Add the window'}).click();
+    await expect(page.getByRole('button', {name: `Remove ${title} 20:00 for 36 h`})).toBeVisible();
+  }
+  await page.route('**/api/nutrition/settings/history', async route => {
+    await new Promise(done => setTimeout(done, 1500));
+    return route.fallback();
+  });
+  const saved = page.waitForResponse(res => res.request().method() === 'PUT');
+  await page.getByRole('button', {name: 'Remove Monday 20:00 for 36 h'}).click();
+  await (await saved).finished();
+  await page.getByRole('button', {name: 'Remove Monday 20:00 for 36 h'}).click();
+  await page.getByRole('button', {name: 'Remove Wednesday 20:00 for 36 h'}).click();
+  await expect(page.getByRole('button', {name: /^Remove /})).toHaveCount(1);
+  await expect(page.getByRole('button', {name: 'Remove Friday 20:00 for 36 h'})).toBeVisible();
+  expect(calls.settings.slice(3).map(c => c.fastingWindows.map(w => w.startDay))).toEqual([['WEDNESDAY', 'FRIDAY'], ['FRIDAY']]);
+});
+
+test('quick changes: when one is refused the others are saved without it, and the message says so (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  await slowSaves(page, change => change.week && change.week[0] === 'rest');
+  await page.locator('label:has(#se-day-0-rest)').click();
+  await page.locator('label:has(#se-day-1-hard)').click();
+  await expect(page.locator('#live')).toHaveText('Not every change is saved. Check the value.');
+  expect(calls.settings).toEqual([{week: ['hard', 'hard', 'hard', 'easy', 'rest', 'hard', 'rest']}]);
+  await expect(page.locator('#se-day-0-hard')).toBeChecked();
+  await expect(page.locator('#se-day-1-hard')).toBeChecked();
+});
+
+test('"More" above the title goes back to More', async ({page}) => {
+  await setup(page);
+  await openSettings(page);
+  await page.locator('#se-part').getByRole('button', {name: 'More'}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'More'})).toBeFocused();
+});
+
+for (const width of [375, 1440]) {
+  test(`Settings at ${width}: every visible control has a name and a 44 px target`, async ({page}) => {
+    await page.setViewportSize({width, height: 900});
+    await setup(page);
+    await openSettings(page);
+    const controls = page.locator('#se-part button:visible, #se-part .te-seg label:visible, #se-part input:not([type="radio"]):visible, #se-part select:visible');
+    const n = await controls.count();
+    for (let i = 0; i < n; i++) {
+      const box = await controls.nth(i).boundingBox();
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+    }
+  });
+}
+
+for (const colorScheme of ['dark', 'light']) {
+  for (const width of [375, 1440]) {
+    test(`WCAG 2.2 AA, ${colorScheme} palette at ${width}: More and Settings (R63)`, async ({page}) => {
+      await page.setViewportSize({width, height: 900});
+      await page.emulateMedia({colorScheme, reducedMotion: 'reduce'});
+      await setup(page);
+      await openSettings(page);
+      let result = await new AxeBuilder({page}).withTags(WCAG).analyze();
+      expect(result.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
+      await page.locator('#se-part').getByRole('button', {name: 'More'}).click();
+      result = await new AxeBuilder({page}).withTags(WCAG).analyze();
+      expect(result.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
+    });
+  }
+}

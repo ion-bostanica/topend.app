@@ -1,0 +1,74 @@
+// TopEnd — Nutrition targets data model (profile and target settings)
+// Canonical source. ER diagram rendered via dbdiagram.io.
+// Stored in MongoDB (ADR 0007): one collection per table below; both are append-only, every
+// version is kept (R6, R80). Day factors, phase shares and fasting windows are embedded
+// documents, drawn as tables for the diagram. Ids are UUID strings.
+// The author of every version is the signed-in owner's Google sub, never the request body (R7).
+// Targets are not stored: each date's are computed on read (R26).
+
+Enum sex {
+  male
+  female
+}
+
+Enum day_type {
+  hard
+  easy
+  rest
+}
+
+Enum goal_phase {
+  loseFat
+  getStronger
+  staySteady
+}
+
+// One version per profile save; the latest saved is the profile (R84).
+Table profile_versions {
+  id varchar [pk, note: '_id']
+  height_cm decimal [not null, note: '100 to 250']
+  birth_date date [not null, note: 'age is taken on each target date']
+  sex sex [not null, note: 'Mifflin-St Jeor: +5 male, -161 female']
+  weight_kg decimal [not null, note: '30 to 300; the weight targets use (R80)']
+  weight_date date [not null, note: 'local date the weight was taken; today when not sent']
+  zone varchar [not null, note: 'IANA zone; dates and fasting are checked in it (R10, R28)']
+  author varchar [not null]
+  saved_at timestamp [not null]
+}
+
+// One version per settings save, in effect from its local date until the next (R26, R80).
+Table target_settings {
+  id varchar [pk, note: '_id']
+  effective_from date [not null, note: 'local date of the save in the profile zone']
+  daily_living_factor decimal [not null, note: 'default 1.2; 1.0 to 2.5']
+  hard embedded [not null, note: 'day_factors; default 600 kcal, 2.0 g/kg protein, 1.0 g/kg fat']
+  easy embedded [not null, note: 'day_factors; default 300 kcal, 1.8 g/kg protein, 0.9 g/kg fat']
+  rest embedded [not null, note: 'day_factors; default 0 kcal, 1.6 g/kg protein, 0.8 g/kg fat']
+  week "day_type[]" [not null, note: '7 entries, Monday first; default hard easy hard easy rest hard rest']
+  goal_phase goal_phase [not null, note: 'default staySteady']
+  phase_shares embedded [not null, note: 'default loseFat -0.15, getStronger +0.10, staySteady 0']
+  fasting_windows embedded [not null, note: 'array of fasting_window; default none']
+  edited "varchar[]" [not null, note: 'factors the owner has set; the rest still hold defaults']
+  author varchar [not null]
+  saved_at timestamp [not null]
+}
+
+Table day_factors {
+  planned_activity_kcal decimal [not null, note: 'used while no activity is recorded (R87)']
+  protein_g_per_kg decimal [not null]
+  fat_g_per_kg decimal [not null]
+}
+
+Table phase_shares {
+  lose_fat decimal [not null, note: '-0.5 to 0.5 of day energy']
+  get_stronger decimal [not null]
+  stay_steady decimal [not null]
+}
+
+// A standing weekly fast; a local day it wholly covers is a fast (R28, decision 28).
+Table fasting_window {
+  start_day varchar [not null, note: 'MONDAY .. SUNDAY']
+  start_time time [not null, note: 'local time in the profile zone']
+  hours int [not null, note: '1 to 168 elapsed hours']
+}
+

@@ -15,7 +15,7 @@ execution: code
 
 - **Objective:** Replace the owner's Claude-driven prototype routine with one installable web app, for the owner alone, covering the whole routine in seven steps that are each usable on their own.
 - **Product authority:** The owner decides every open choice. This document records the decisions taken on 2026-12-12 and 2026-12-13.
-- **Open blockers:** The owner supplies the prototype's files before the meals step is planned. It does not block planning step 1.
+- **Open blockers:** None. On 2026-12-22 the owner confirmed that the prototype has no files to import (decision 33).
 
 ---
 
@@ -55,11 +55,26 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 | 16 | Step 2 takes body weight, day type per weekday, goal phase and fasting windows as settings; step 5's logged weight replaces the typed one. | Review, 2026-12-13. Step 2 works without the prototype. Accepted: a typed weight can go stale (P2×I1 = 2). |
 | 17 | The app opens on the newest built part until step 3, on the today list in steps 3 to 6, and from step 7 on the main view with the today list as its first block. | Review, 2026-12-13. Due items never need a tap. Accepted: status blocks could push due items down on a phone (P1×I2 = 2). |
 | 18 | With no connection, a capture or mark is kept on the device and the owner resends it. | Review, 2026-12-13. Nothing is lost without bringing back offline use. Accepted: a kept capture may never be resent (P2×I1 = 2). |
-| 19 | Until step 6 is live, each built step's export is in a form the prototype can read. | Review, 2026-12-13. The prototype's plans keep seeing app data. Accepted: the prototype may not read it (P2×I2 = 4). |
+| 19 | Dropped on 2026-12-22 (decision 33): there are no prototype files to read an export. Was: until step 6 is live, each built step's export is in a form the prototype can read. | Review, 2026-12-13. The prototype's plans keep seeing app data. Accepted: the prototype may not read it (P2×I2 = 4). |
 | 20 | Hard rules of fixed types are checked by the app; free-text rules go to the AI as guidance, marked as not checked. | Review, 2026-12-13. Every rule can be held and the guarantee stays honest. Accepted: a free-text rule is not enforced (P2×I2 = 4). |
 | 21 | If the owner's own plan edit breaks a hard rule, the app names the rule and still lets the owner confirm. | Review, 2026-12-13. The rules bind the AI; the owner decides knowingly. Accepted: warnings get clicked through (P2×I1 = 2). |
 | 22 | A due item left unmarked stays "not marked", never "skipped", and earlier days can be marked. | Review, 2026-12-13. Records say only what the owner said. Accepted: old days can stay unknown (P2×I1 = 2). |
 | 23 | Step 2 shows each meal's AI error and a running average; step 7 adds the view over time. | Review, 2026-12-13. The proof point is visible with the meals step. Accepted: an average over few meals misleads early (P2×I1 = 2). |
+| 24 | The service stores each AI proposal, photo or typed, as an unconfirmed proposal with provider, model, time and tokens, apart from meals; confirming links the meal to it (ADR 0011 amended). | Owner, 2026-12-22. R14 and R81 need the proposal beside the meal. |
+| 25 | Targets: Mifflin-St Jeor resting energy from weight, height, age and sex (asked at first login) × a daily-living factor + the day's activity energy; protein and fat in g/kg per day type; carbs the rest; goal phase ± a share of energy; editable defaults with history. | Owner, 2026-12-22: "the most reliable formula", adjusting with the day's activities. |
+| 26 | Activity energy comes through a port: the day type's planned estimate until a recorded activity replaces it; Garmin joins in step 4. | Owner, 2026-12-22. |
+| 27 | Day types are Hard, Easy and Rest. | Owner, 2026-12-22. Step 6 reuses them. |
+| 28 | A fasting window is a start (weekday and local time) and a length; a day is a fast when a window covers the whole local day. | Owner, 2026-12-22. |
+| 29 | The owner waits on screen for a photo proposal; time and tokens are shown against 5,000 ms and 15,000 tokens, over shown as over; the call fails only past 60 s. | Owner, 2026-12-22. R17 and R70 amended. |
+| 30 | Confirmed meals can be corrected or deleted; each change is a new version and the old ones are kept. | Owner, 2026-12-22. Settles the Deferred question on corrections for meals. |
+| 31 | Screen parts the kit does not draw are built from the kit's parts, recorded as deviations and walked by the owner on production. | Owner, 2026-12-22. |
+| 32 | A reduced copy of each meal photo (about 300 KB) is kept; originals are never stored. | Owner, 2026-12-22. |
+| 33 | The prototype has no files: R29, AE9, R79 and decision 19 are dropped; export is one zip of JSON records plus photos. | Owner, 2026-12-22. The imports of later steps are settled when each is planned. |
+| 34 | Goal phases are "Lose fat", "Get stronger" and "Stay steady". | Owner, 2026-12-22, as in the kit. |
+| 35 | A typed meal goes through the same stored proposal; the AI-error average is shown apart for photo and typed meals. | Owner, 2026-12-22. |
+| 36 | FR-NUT-5 in the functional spec is reworded to decision 25. | Owner, 2026-12-22. |
+
+Decisions 24 to 36 are detailed in `docs/plans/2026-12-22-001-feat-first-release-step2-meals-plan.md`.
 
 ### Actors
 
@@ -137,16 +152,16 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - R11. The repository, its test data and its articles shall hold no real personal or health data.
 - R12. The Garmin sign-in and the AI providers' keys shall be kept in a secret store, never in a repository file and never shown or logged.
 - R67. The database shall require a sign-in of its own and shall be reachable only by the TopEnd service. Its data and its backups shall be encrypted at rest.
-- R79. Until step 6 is live, the export of each built step, including step 2's target settings, shall be in a form the prototype can read.
+- R79. Withdrawn on 2026-12-22 (decision 33).
 - R68. R6 to R9, R12 and R67 shall hold from the first step that saves or sends a record. Each step shall deliver saving, source marking, export and erasure for its own records.
 
 **AI rules**
 
 - R13. The app shall treat every AI output as a proposal and shall save it as the owner's record only after the owner confirms or edits it.
-- R14. When the owner confirms a meal proposal, the app shall keep the AI proposal beside the confirmed meal so the difference can be measured.
+- R14. When the service returns a meal proposal, it shall store it as an unconfirmed proposal apart from meals, and when the owner confirms, it shall link the meal to that proposal so the difference can be measured (decision 24).
 - R15. Every AI feature shall work on Claude and on OpenAI, chosen by a setting.
 - R16. The app may send any of the owner's records, including medication and dependency records, to the AI providers to produce proposals and plans, only under provider terms that exclude training on the data and with the shortest retention the provider offers.
-- R17. A meal-photo proposal shall take at most 5,000 ms and at most 15,000 tokens.
+- R17. Each meal-photo proposal shall record its time and tokens and show them against top ends of 5,000 ms and 15,000 tokens; a proposal over a top end is shown as over, not failed (decision 29).
 - R18. Each AI plan shall name the records it was built from.
 - R19. The AI shall give no diagnosis, no dosing and no treatment advice.
 
@@ -168,9 +183,13 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - R80. The owner shall be able to set body weight, the day type for each weekday, the goal phase and standing fasting windows. The targets shall show the weight they used and its date. From step 5 the logged weight replaces the typed one.
 - R27. The app shall show each day's confirmed totals against that day's targets.
 - R28. While a fasting window covers a day, the app shall not flag that day's empty log as a shortfall.
-- R29. Step 2 shall import the prototype's past meals.
-- R70. If a proposal fails, takes longer than 5,000 ms or finds no food, then the app shall say so, keep the photo, and let the owner try again or type the meal instead.
+- R29. Withdrawn on 2026-12-22 (decision 33).
+- R70. If a proposal fails, takes longer than 60 seconds or finds no food, then the app shall say so, keep the photo, and let the owner try again or type the meal instead.
 - R81. The app shall show for each confirmed meal the difference between the AI proposal and the confirmed meal, and a running average with the number of meals behind it, counting only meals captured in the app.
+- R84. When the owner opens the app without a profile, the app shall ask for height, birth date, sex, body weight and time zone before showing targets (decision 25).
+- R85. When the owner corrects or deletes a confirmed meal, the app shall save a new version and keep the earlier ones; a deleted meal leaves totals and averages but stays saved until erased (decision 30).
+- R86. The service shall keep a reduced copy of each meal photo with its proposal and never the original (decision 32).
+- R87. While no activity is recorded for a day, the targets shall use the day type's planned activity energy, and a recorded activity shall replace it (decision 26).
 - R71. A meal's time shall default to the photo's capture time, or to now for a typed meal, and the owner shall be able to change it before confirming.
 
 **Step 3: medication, supplements and care routines**
@@ -246,7 +265,7 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - AE6. **Covers R38.** Given a sync that already saved the last seven days, when the sync runs again, then only today and yesterday are fetched again, no day appears twice and no value older than yesterday changes.
 - AE7. **Covers R39.** Given Garmin refuses the sign-in, when the owner opens the sleep view, then yesterday's saved data is shown with the date of the last sync that worked.
 - AE8. **Covers R50.** Given a rule that forbids two hard days in a row, when the AI writes a week with hard sessions on two days in a row, then the owner never sees that plan and receives one that keeps the rule.
-- AE9. **Covers R60.** Given the meals import has run once, when it runs again on the same files, then the number of saved meals is unchanged.
+- AE9. Withdrawn on 2026-12-22 (decision 33).
 - AE10. **Covers R38.** Given a sync at noon and a workout that evening, when the next sync runs, then that day shows the workout.
 - AE11. **Covers R65.** Given an account that is not the owner's but carries the owner's email address, when it signs in, then it is refused.
 - AE12. **Covers R50.** Given every rewrite of a plan still breaks the same rule, when the third rewrite fails, then the owner sees no plan and the name of that rule.
@@ -257,7 +276,7 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - From step 2 on, the owner can do that step's part of the routine in the app without the prototype.
 - Every confirmed meal captured in the app has its AI proposal beside it, and the measured error is visible from step 2, over time in step 7.
 - Every AI feature has run on both providers.
-- A meal-photo proposal stays within 5,000 ms and 15,000 tokens.
+- Each meal-photo proposal shows its time and tokens against 5,000 ms and 15,000 tokens (decision 29).
 - One article is published per step that ships AI work.
 - A later planning run can cut each step into a plan without inventing product behaviour beyond the per-step detail listed under Outstanding Questions.
 
@@ -287,7 +306,7 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - TopEnd signs in with Google directly in this release (decision 11), so nothing in it depends on Sport Hub at run time and `docs/adr/0008-standalone-connector-to-sport-hub.md` stands as written. Step 1 records the sign-in choice in a new ADR.
 - Decisions 4, 6 and 15 replace parts of `docs/FUNCTIONAL_SPEC.md` for this release: local-first storage and offline use (P1, P5, the local-first clause of NFR-1, NFR-3), keeping dependency and clinical data from hosted models by default (FR-ADD-2, NFR-2), and the phone as a separate capture surface (NFR-10). NFR-1's encryption at rest stays in force (R67). Step 1 records the amendment in the spec.
 - Assumption: TopEnd runs on the Oracle machine that also hosts Sport Hub. The go-live work is an open pull request and is not merged.
-- The owner supplies the prototype's files before step 2 is planned. Their formats are unknown until then.
+- The prototype has no files (owner, 2026-12-22, decision 33).
 - Step 2's planning starts by measuring the present photo proposal on both providers against the limits in R17 (5,000 ms, 15,000 tokens), and cuts what the food database sends back if it is over.
 - Garmin's unofficial sign-in can stop working without notice; step 4 can then only show saved data.
 - `docs/adr/0007-mongodb-persistence.md` already decides the database and requires export and erasure from the first saved record.
@@ -304,7 +323,6 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - [Affects R23 to R58][Product] Per-step detail is settled when that step is planned, with the prototype's files at hand: one-tap repeat of an earlier meal, logging sessions the watch does not record (taekwondo, mobility), urge and trigger logging, streak policies, which areas the main view shows.
 - [Affects R6, R7][Product] Whether a correction keeps the earlier version of a record (the spec's append-only principle) in this release.
 - [Affects R12, R36][Technical] Where the Garmin sign-in is stored and how it is renewed.
-- [Affects R79][Needs research] The export form the prototype can read, checked against its files when step 2 is planned.
 - [Affects R29, R40, R72, R74, R76][Needs research] The import formats, and which of these records the prototype's files hold, once the files arrive.
 - [Affects R1][Technical] How the web app is built and served beside the service.
 - [Affects R3, R4, R65][Technical] How the service checks that a Google sign-in was issued for TopEnd and carries the owner's account identifier.

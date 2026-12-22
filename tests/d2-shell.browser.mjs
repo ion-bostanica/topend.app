@@ -33,16 +33,23 @@ function signature() {
   if (!app) return null;
   const props = window.__props;
   const seen = el => el.getClientRects().length > 0;
+  const ownText = el => {
+    if (!el.classList.contains('s1-side')) return el.textContent;
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('.s1-nav, .tab-log').forEach(n => n.remove());
+    return copy.textContent;
+  };
   const one = el => {
     const cs = getComputedStyle(el);
     return {
       tag: el.tagName.toLowerCase(),
       cls: [...el.classList].filter(c => /^(te-|s1-|blk|display|heading)/.test(c) && !['te-rise'].includes(c)).sort().join(' '),
-      text: el.textContent.replace(/\s+/g, ' ').replace(/now \d\d:\d\d/, 'now').trim(),
+      text: ownText(el).replace(/\s+/g, ' ').replace(/now \d\d:\d\d/, 'now').trim(),
+      ...(el.classList.contains('te-band') ? {lv: el.style.getPropertyValue('--lv').trim()} : {}),
       style: Object.fromEntries(props.map(p => [p, cs.getPropertyValue(p)])),
     };
   };
-  const pick = '.s1-off, .s1-bar, .s1-side, .s1-nav button, .s1-who, .s1-note, .s1-note h2, .s1-note p, .s1-main button, .s1-hello h1, .s1-hello p, .s1-ringbox > p, #st-h, .te-band, .te-band b, .te-band small';
+  const pick = '.s1-off, .s1-bar, .s1-side, .s1-nav button[aria-current], .s1-who, .s1-note, .s1-note h2, .s1-note p, .s1-main button, .s1-hello h1, .s1-hello p, .s1-ringbox > p, #st-h, .te-band, .te-band b, .te-band small';
   const main = app.querySelector(".s1-main");
   const rows = [...app.querySelectorAll(pick)].filter(seen).map(one);
   const sheet = document.querySelector('.te-sheet');
@@ -82,8 +89,15 @@ async function appState(browser, width, scheme, state) {
   const page = await context.newPage();
   await page.addInitScript(email => { localStorage.setItem('topend.signedIn', '1'); localStorage.setItem('topend.email', email); }, OWNER);
   await page.route('**/api/me', route => (state === 'unreachable' ? route.abort('connectionrefused') : route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({email: OWNER})})));
+  const json = (route, body) => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+  await page.route('**/api/nutrition/profile', route => json(route, {zone: 'Europe/Berlin'}));
+  await page.route('**/api/nutrition/days?*', route => json(route, []));
+  await page.route('**/api/nutrition/targets?*', route => json(route, []));
+  await page.route('**/api/nutrition/ai-error', route => json(route, {photo: {count: 0, meanKcal: 0, meanAbsKcal: 0}, typed: {count: 0, meanKcal: 0, meanAbsKcal: 0}}));
   await page.goto(APP + '/');
-  await page.waitForSelector('.s1-app');
+  await page.waitForSelector('.s1-app:not(.s1-app--ob)');
+  await page.locator('[data-act="part"][data-id="home"]').filter({visible: true}).first().click();
+  await page.waitForSelector('.s1-main #s1-h.display');
   if (state === 'offline') { await context.setOffline(true); await page.waitForSelector('.s1-off'); }
   if (state === 'install') {
     await page.evaluate(() => { const e = new Event('beforeinstallprompt', {cancelable: true}); e.prompt = async () => {}; e.userChoice = Promise.resolve({outcome: 'dismissed'}); dispatchEvent(e); });
@@ -95,6 +109,29 @@ async function appState(browser, width, scheme, state) {
   const sig = await page.evaluate(signature);
   await context.close();
   return sig;
+}
+
+const SENTENCE = ['TopEnd is set up. Meals and targets come next.', 'Meals and targets are live. Medication, supplements and care come next.'];
+const STEP_CHANGES = [
+  {step: 'Meals and targets', end: 'Step 2', label: ['Next', 'Live'], lv: ['0.12', '1']},
+  {step: 'Medication, supplements and care', end: 'Step 3', label: ['Ahead', 'Next'], lv: ['0', '0.12']},
+];
+
+function withLiveSteps(kit, where) {
+  if (!kit) return kit;
+  const rows = kit.rows.map(r => ({...r}));
+  const change = (row, field, [from, to], what) => {
+    if (!row || row[field] !== from) throw new Error(`${where}: the kit no longer has ${what} "${from}"`);
+    row[field] = to;
+  };
+  change(rows.find(r => r.tag === 'p' && r.text === SENTENCE[0]), 'text', SENTENCE, 'the sentence');
+  for (const {step, end, label, lv} of STEP_CHANGES) {
+    const at = rows.findIndex(r => r.lv !== undefined && r.text.startsWith(step));
+    change(rows[at], 'text', label.map(l => step + l + end), 'the band');
+    change(rows[at], 'lv', lv, 'the level');
+    change(rows[at + 2], 'text', label, 'the label');
+  }
+  return {...kit, rows};
 }
 
 const PX = /^-?\d+(\.\d+)?px$/;
@@ -113,7 +150,7 @@ function diff(kit, app, where) {
   kit.rows.forEach((k, i) => {
     const a = app.rows[i];
     if (!a) return;
-    for (const f of ['tag', 'cls', 'text']) if (k[f] !== a[f]) out.push(`${where} #${i}: ${f} kit="${k[f]}" app="${a[f]}"`);
+    for (const f of ['tag', 'cls', 'text', 'lv']) if (k[f] !== a[f]) out.push(`${where} #${i}: ${f} kit="${k[f]}" app="${a[f]}"`);
     for (const p of Object.keys(k.style)) if (!sameValue(k.style[p], a.style[p])) out.push(`${where} #${i} ${k.tag}.${k.cls}: ${p} kit=${k.style[p]} app=${a.style[p]}`);
   });
   return out;
@@ -125,7 +162,7 @@ try {
   await waitForServer();
   for (const width of WIDTHS) for (const scheme of SCHEMES) for (const state of STATES) {
     const where = `${state} @${width} ${scheme}`;
-    const [kit, app] = [await kitState(browser, width, scheme, state), await appState(browser, width, scheme, state)];
+    const [kit, app] = [withLiveSteps(await kitState(browser, width, scheme, state), where), await appState(browser, width, scheme, state)];
     const d = diff(kit, app, where);
     console.log(`${d.length ? 'FAIL' : 'ok  '} ${where}`);
     failures = failures.concat(d);

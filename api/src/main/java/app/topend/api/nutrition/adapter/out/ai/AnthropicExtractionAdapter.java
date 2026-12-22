@@ -2,7 +2,6 @@ package app.topend.api.nutrition.adapter.out.ai;
 
 import app.topend.api.nutrition.adapter.out.fdc.FdcClient;
 import app.topend.api.nutrition.application.port.out.VisionExtractionPort;
-import app.topend.api.nutrition.domain.ConsumptionProposal;
 import org.springframework.ai.anthropic.AnthropicCacheOptions;
 import org.springframework.ai.anthropic.AnthropicCacheStrategy;
 import org.springframework.ai.anthropic.AnthropicChatModel;
@@ -25,8 +24,13 @@ public class AnthropicExtractionAdapter implements VisionExtractionPort {
 	}
 
 	@Override
-	public Mono<ConsumptionProposal> extract(byte[] image, String mimeType) {
+	public Mono<Extraction> extract(byte[] image, String mimeType) {
 		return agent.extract(image, mimeType);
+	}
+
+	@Override
+	public Mono<Extraction> extractFromText(String text) {
+		return agent.extractFromText(text);
 	}
 
 	@Override

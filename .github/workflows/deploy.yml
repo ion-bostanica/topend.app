@@ -86,6 +86,18 @@ jobs:
         timeout-minutes: 15
         run: docker compose -f docker-compose.prod.yml --env-file .env.prod build
 
+      # The api runs as `nobody`, another host uid under rootless podman, so the marker folder is
+      # open to every uid; /srv/topend itself lets only the runner account in.
+      - name: Install the erase units
+        run: |
+          mkdir -p /srv/topend/erase ~/.config/systemd/user
+          chmod 1777 /srv/topend/erase
+          cp deployment/topend-erase.path deployment/topend-erase.service ~/.config/systemd/user/
+          systemctl --user daemon-reload
+          systemctl --user enable topend-erase.path
+          systemctl --user restart topend-erase.path
+          echo "topend-erase.path: $(systemctl --user is-enabled topend-erase.path), $(systemctl --user is-active topend-erase.path)"
+
       - name: Restart the stack
         run: |
           systemctl --user daemon-reload
