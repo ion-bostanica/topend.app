@@ -197,6 +197,82 @@ test('a save that cannot reach the server says so and keeps the value it had', a
   await expect(page.getByRole('radio', {name: 'Stay steady'})).toBeChecked();
 });
 
+async function slowSaves(page, refuse = () => false) {
+  await page.route(/\/api\/nutrition\/(settings|profile)$/, async route => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    await new Promise(done => setTimeout(done, 400));
+    return refuse(route.request().postDataJSON()) ? json(route, 400, {}) : route.fallback();
+  });
+}
+
+test('quick changes: a second and third change made while the first is being saved are all sent, each on top of the one before (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  await slowSaves(page);
+  await page.locator('label:has(#se-day-0-rest)').click();
+  await page.locator('label:has(#se-day-1-hard)').click();
+  await page.locator('label:has(#se-phase-loseFat)').click();
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  expect(calls.settings).toEqual([
+    {week: ['rest', 'easy', 'hard', 'easy', 'rest', 'hard', 'rest']},
+    {week: ['rest', 'hard', 'hard', 'easy', 'rest', 'hard', 'rest']},
+    {goalPhase: 'loseFat'},
+  ]);
+  for (const id of ['#se-day-0-rest', '#se-day-1-hard', '#se-phase-loseFat']) await expect(page.locator(id)).toBeChecked();
+});
+
+test('quick changes: factors, a fasting window tapped twice and the weight are each saved once (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  await slowSaves(page);
+  await page.locator('#se-hard-act').fill('700');
+  await page.locator('#se-hard-p').fill('2.2');
+  await page.getByRole('button', {name: 'Add the window'}).dblclick();
+  await page.getByLabel('Body weight').fill('78.4');
+  await page.getByRole('button', {name: 'Save the weight'}).click();
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  expect(calls.settings).toEqual([
+    {hard: {plannedActivityKcal: 700, proteinGPerKg: 2, fatGPerKg: 1}},
+    {hard: {plannedActivityKcal: 700, proteinGPerKg: 2.2, fatGPerKg: 1}},
+    {fastingWindows: [{startDay: 'SUNDAY', startTime: '20:00', hours: 36}]},
+  ]);
+  expect(calls.profile.map(p => p.weightKg)).toEqual([78.4]);
+});
+
+test('quick changes: a second window removed before the redraw is the one tapped, and a second tap on the first changes nothing (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  for (const [day, title] of [['MONDAY', 'Monday'], ['WEDNESDAY', 'Wednesday'], ['FRIDAY', 'Friday']]) {
+    await page.getByLabel('Starts on').selectOption(day);
+    await page.getByRole('button', {name: 'Add the window'}).click();
+    await expect(page.getByRole('button', {name: `Remove ${title} 20:00 for 36 h`})).toBeVisible();
+  }
+  await page.route('**/api/nutrition/settings/history', async route => {
+    await new Promise(done => setTimeout(done, 1500));
+    return route.fallback();
+  });
+  const saved = page.waitForResponse(res => res.request().method() === 'PUT');
+  await page.getByRole('button', {name: 'Remove Monday 20:00 for 36 h'}).click();
+  await (await saved).finished();
+  await page.getByRole('button', {name: 'Remove Monday 20:00 for 36 h'}).click();
+  await page.getByRole('button', {name: 'Remove Wednesday 20:00 for 36 h'}).click();
+  await expect(page.getByRole('button', {name: /^Remove /})).toHaveCount(1);
+  await expect(page.getByRole('button', {name: 'Remove Friday 20:00 for 36 h'})).toBeVisible();
+  expect(calls.settings.slice(3).map(c => c.fastingWindows.map(w => w.startDay))).toEqual([['WEDNESDAY', 'FRIDAY'], ['FRIDAY']]);
+});
+
+test('quick changes: when one is refused the others are saved without it, and the message says so (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  await slowSaves(page, change => change.week && change.week[0] === 'rest');
+  await page.locator('label:has(#se-day-0-rest)').click();
+  await page.locator('label:has(#se-day-1-hard)').click();
+  await expect(page.locator('#live')).toHaveText('Not every change is saved. Check the value.');
+  expect(calls.settings).toEqual([{week: ['hard', 'hard', 'hard', 'easy', 'rest', 'hard', 'rest']}]);
+  await expect(page.locator('#se-day-0-hard')).toBeChecked();
+  await expect(page.locator('#se-day-1-hard')).toBeChecked();
+});
+
 test('"More" above the title goes back to More', async ({page}) => {
   await setup(page);
   await openSettings(page);

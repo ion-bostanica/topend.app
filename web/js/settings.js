@@ -12,7 +12,7 @@ let shellState = 'home';
 let S = fresh();
 
 function fresh() {
-  return {loaded: false, failed: false, noProfile: false, profile: null, current: null, defaults: [], history: [], targets: [], busy: false, body: {}, fw: {day: 'SUNDAY', time: '20:00', hours: '36'}};
+  return {loaded: false, failed: false, noProfile: false, profile: null, current: null, defaults: [], history: [], targets: [], busy: false, queue: [], last: '', saves: 0, body: {}, fw: {day: 'SUNDAY', time: '20:00', hours: '36'}};
 }
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -52,7 +52,7 @@ function head() {
 function bodyHtml() {
   const p = S.profile;
   return blk(`<h2 class="heading" id="sb-h">Body</h2><div class="set2">${numField('se-weight', 'Body weight', S.body.weight ?? kg(p.weightKg), 'kg', 'step="0.1" min="30" max="300" required')}${dateField('se-wdate', 'Weighed on', S.body.date ?? p.weightDate, `max="${todayIn(zone())}" required`)}</div>`
-    + `<p class="te-hint">For a new weigh-in, change both. A weight saved with the same date replaces the one from that date.</p><div class="te-row">${btn('Save the weight', 'se-weigh', ' te-btn--small', S.busy ? ' disabled' : '')}</div>`
+    + `<p class="te-hint">For a new weigh-in, change both. A weight saved with the same date replaces the one from that date.</p><div class="te-row">${btn('Save the weight', 'se-weigh', ' te-btn--small')}</div>`
     + `<p class="te-hint">Height ${n(p.heightCm)} cm, born ${onDate(p.birthDate)}, ${esc(p.sex)}. Times in ${esc(String(p.zone).replace(/_/g, ' '))}.</p>`, ' aria-labelledby="sb-h"');
 }
 
@@ -65,21 +65,21 @@ function weekHtml() {
   return blk(`<h3 class="heading" id="sw-h">Day type per weekday${tag('week')}</h3><p class="te-small te-soft">Hard and easy days plan more activity energy than rest days.</p>${days}`, ' aria-labelledby="sw-h"');
 }
 
-function windowRow(w, i) {
+function windowRow(w) {
   const what = `${cap(w.startDay)} ${hhmm(w.startTime)} for ${n(w.hours)} h`;
-  return `<div class="s1-row"><div><strong>${what}</strong><br><span class="te-small te-soft">${coversText(w)}</span></div>${btn('Remove', 'se-fw-remove', ' te-btn--small', ` data-id="${i}" aria-label="Remove ${what}"`)}</div>`;
+  return `<div class="s1-row"><div><strong>${what}</strong><br><span class="te-small te-soft">${coversText(w)}</span></div>${btn('Remove', 'se-fw-remove', ' te-btn--small', ` data-id="${esc(JSON.stringify(w))}" aria-label="Remove ${what}"`)}</div>`;
 }
 
 function fastingHtml() {
   const list = S.current.fastingWindows || [], f = S.fw;
   const opts = WEEKDAYS.map(d => `<option value="${d}"${d === f.day ? ' selected' : ''}>${cap(d)}</option>`).join('');
   return `<section class="blk blk--rows" aria-labelledby="sf-h"><h3 class="heading" id="sf-h">Fasting windows${tag('fastingWindows')}</h3><p class="te-small te-soft">A window repeats every week. A day it covers from start to end is a fast day.</p>`
-    + (list.length ? list.map(windowRow).join('') : '<p class="te-small te-soft se-none">No fasting windows.</p>')
+    + (list.length ? windows(S.current).map(windowRow).join('') : '<p class="te-small te-soft se-none">No fasting windows.</p>')
     + `<div class="se-fw"><div class="te-field"><label for="se-fw-day">Starts on</label><select class="te-input" id="se-fw-day" data-in="fw-day">${opts}</select></div>`
     + `<div class="te-field"><label for="se-fw-time">At</label><input class="te-input" id="se-fw-time" type="time" required value="${esc(f.time)}" data-in="fw-time"></div>`
     + numField('se-fw-hours', 'Lasts', f.hours, 'h', 'step="1" min="1" max="168" required')
     + `<p class="te-small" id="se-fw-covers">${coversText({startDay: f.day, startTime: f.time, hours: f.hours})}</p>`
-    + `<div class="te-row">${btn('Add the window', 'se-fw-add', ' te-btn--small', S.busy ? ' disabled' : '')}</div></div></section>`;
+    + `<div class="te-row">${btn('Add the window', 'se-fw-add', ' te-btn--small')}</div></div></section>`;
 }
 
 function factorsHtml() {
@@ -168,8 +168,10 @@ async function readTargets() {
 }
 
 async function load() {
+  const saves = S.saves;
   try {
     const [profile, settings] = await Promise.all([read('/api/nutrition/profile'), read('/api/nutrition/settings')]);
+    if (S.busy || S.saves !== saves) return false;
     S.profile = profile;
     S.current = settings.current;
     S.defaults = settings.defaults || [];
@@ -182,49 +184,68 @@ async function load() {
     S.noProfile = !S.loaded && e.status === 404;
     S.failed = !S.loaded && !S.noProfile;
   }
-  return true;
+  return !S.busy;
 }
 
-async function save(change, keep) {
-  if (S.busy) return;
-  S.busy = true;
-  let res = null;
-  try {
-    res = await put('/api/nutrition/settings', change);
-    if (res.ok) {
-      const settings = await res.json();
-      S.current = settings.current;
-      S.defaults = settings.defaults || [];
-      await readTargets().catch(() => {});
+function enqueue(job) {
+  if (job.key && S.last === job.key) return;
+  S.last = job.key;
+  S.queue.push(job);
+  if (!S.busy) drain();
+}
+
+async function drain() {
+  const s = S;
+  let saved = 0, failed = null, keep = '';
+  s.busy = true;
+  while (s.queue.length) {
+    while (s.queue.length) {
+      const job = s.queue[0];
+      let res = null;
+      keep = job.keep;
+      try {
+        res = await job.send();
+        if (res.ok) {
+          const body = await res.json();
+          if (S !== s) return;
+          job.take(body);
+          s.saves++;
+          saved++;
+        }
+      } catch (e) {
+        if (e instanceof ctx.SignedOut) { s.queue = []; s.last = ''; s.busy = false; return; }
+        res = null;
+      }
+      if (S !== s) return;
+      if (!res || !res.ok) failed = res && res.status === 400 ? 'Check the value.' : 'TopEnd can’t reach its server. Try again.';
+      s.queue.shift();
     }
-  } catch (e) {
-    if (e instanceof ctx.SignedOut) { S.busy = false; return; }
+    if (saved) await readTargets().catch(() => {});
+    if (S !== s) return;
   }
-  S.busy = false;
+  s.busy = false;
+  s.last = '';
   render({keep});
-  ctx.say(res && res.ok ? 'Saved. Your targets are updated.' : res && res.status === 400 ? 'Not saved. Check the value.' : 'Not saved. TopEnd can’t reach its server. Try again.');
+  ctx.say(!failed ? 'Saved. Your targets are updated.' : `${saved ? 'Not every change is saved.' : 'Not saved.'} ${failed}`);
 }
 
-async function saveWeight() {
-  if (S.busy) return;
+function save(change, keep, key = '') {
+  enqueue({
+    key, keep,
+    send: () => put('/api/nutrition/settings', change(S.current)),
+    take: settings => { S.current = settings.current; S.defaults = settings.defaults || []; },
+  });
+}
+
+function saveWeight() {
   const weight = root.querySelector('#se-weight'), date = root.querySelector('#se-wdate');
   for (const el of [weight, date]) if (!el.checkValidity()) { el.focus(); ctx.say(el.validationMessage || 'Check this field.'); return; }
-  S.busy = true;
-  const p = S.profile;
-  let res = null;
-  try {
-    res = await put('/api/nutrition/profile', {heightCm: p.heightCm, birthDate: p.birthDate, sex: p.sex, weightKg: +weight.value, weightDate: date.value, zone: p.zone});
-    if (res.ok) {
-      S.profile = await res.json();
-      S.body = {};
-      await readTargets().catch(() => {});
-    }
-  } catch (e) {
-    if (e instanceof ctx.SignedOut) { S.busy = false; return; }
-  }
-  S.busy = false;
-  render({keep: '[data-act="se-weigh"]'});
-  ctx.say(res && res.ok ? 'Saved. Your targets are updated.' : res && res.status === 400 ? 'Not saved. Check the value.' : 'Not saved. TopEnd can’t reach its server. Try again.');
+  const weightKg = +weight.value, weightDate = date.value;
+  enqueue({
+    key: `weight ${weightKg} ${weightDate}`, keep: '[data-act="se-weigh"]',
+    send: () => { const p = S.profile; return put('/api/nutrition/profile', {heightCm: p.heightCm, birthDate: p.birthDate, sex: p.sex, weightKg, weightDate, zone: p.zone}); },
+    take: profile => { S.profile = profile; S.body = {}; },
+  });
 }
 
 // ---------- privacy: export and erase ----------
@@ -363,7 +384,7 @@ async function eraseData(part) {
 }
 
 // ---------- events ----------
-const windows = () => (S.current.fastingWindows || []).map(w => ({startDay: w.startDay, startTime: hhmm(w.startTime), hours: +w.hours}));
+const windows = settings => (settings.fastingWindows || []).map(w => ({startDay: w.startDay, startTime: hhmm(w.startTime), hours: +w.hours}));
 
 const ACTS = {
   'se-weigh': saveWeight,
@@ -373,14 +394,17 @@ const ACTS = {
   'se-erase': () => askErase(),
   'se-reload': () => { S.failed = false; render(); load().then(drawn => { if (drawn !== false) render(); }); },
   'se-fw-remove': el => {
-    const list = windows();
-    list.splice(+el.dataset.id, 1);
-    save({fastingWindows: list}, '#se-fw-day');
+    const gone = el.dataset.id;
+    save(settings => {
+      const list = windows(settings), at = list.findIndex(w => JSON.stringify(w) === gone);
+      return {fastingWindows: list.filter((w, i) => i !== at)};
+    }, '#se-fw-day', `remove ${gone}`);
   },
   'se-fw-add': () => {
     const hours = root.querySelector('#se-fw-hours'), time = root.querySelector('#se-fw-time');
     for (const el of [time, hours]) if (!el.checkValidity()) { el.focus(); ctx.say(el.validationMessage || 'Check this field.'); return; }
-    save({fastingWindows: [...windows(), {startDay: S.fw.day, startTime: S.fw.time, hours: +S.fw.hours}]}, '[data-act="se-fw-add"]');
+    const added = {startDay: S.fw.day, startTime: S.fw.time, hours: +S.fw.hours};
+    save(settings => ({fastingWindows: [...windows(settings), added]}), '[data-act="se-fw-add"]', `add ${JSON.stringify(added)}`);
   },
 };
 
@@ -400,22 +424,22 @@ function onDraft(e) {
 }
 
 function onChange(e) {
-  const el = e.target, id = el.dataset.in || '';
+  const el = e.target, id = el.dataset.in || '', value = el.value;
   if (!S.loaded || !id || id === 'se-weight' || id === 'se-wdate' || id.startsWith('fw-') || id.startsWith('se-fw-')) return;
   const keep = '#' + CSS.escape(el.id);
   if (el.type !== 'radio' && !el.checkValidity()) { ctx.say(el.validationMessage || 'Check this field.'); return; }
-  if (id === 'se-phase') { save({goalPhase: el.value}, keep); return; }
+  if (id === 'se-phase') { save(() => ({goalPhase: value}), keep); return; }
   const day = /^se-day-(\d)$/.exec(id);
-  if (day) { const week = [...S.current.week]; week[+day[1]] = el.value; save({week}, keep); return; }
-  if (id === 'se-dlf') { save({dailyLivingFactor: +el.value}, keep); return; }
+  if (day) { save(settings => ({week: settings.week.map((type, i) => i === +day[1] ? value : type)}), keep); return; }
+  if (id === 'se-dlf') { save(() => ({dailyLivingFactor: +value}), keep); return; }
   const f = /^se-(hard|easy|rest)-(act|p|f)$/.exec(id);
   if (f) {
     const field = {act: 'plannedActivityKcal', p: 'proteinGPerKg', f: 'fatGPerKg'}[f[2]];
-    save({[f[1]]: {...S.current[f[1]], [field]: +el.value}}, keep);
+    save(settings => ({[f[1]]: {...settings[f[1]], [field]: +value}}), keep);
     return;
   }
   const s = /^se-share-(\w+)$/.exec(id);
-  if (s) save({phaseShares: {...S.current.phaseShares, [s[1]]: +el.value / 100}}, keep);
+  if (s) save(settings => ({phaseShares: {...settings.phaseShares, [s[1]]: +value / 100}}), keep);
 }
 
 // ---------- the shell's side ----------
