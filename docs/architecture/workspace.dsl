@@ -13,7 +13,7 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
                 controller = component "NutritionController" "POST /api/nutrition/consumptions (multipart photo | JSON)"
                 service = component "ConsumptionService" "Use case orchestration; in-memory store for now"
                 extraction = component "Extraction adapters" "Anthropic / OpenAI vision + tool-calling agent"
-                foodTool = component "FoodSearchTool" "@Tool the model calls to resolve foods"
+                foodTool = component "FoodSearchTool" "@Tool the model calls once to resolve every food on the plate"
                 fdcClient = component "FdcClient" "WebClient consumer of USDA FDC search API"
                 security = component "Security" "Google sign-in (authorization code), server-side session cookie, owner-only check at sign-in and on every /api request; /api answers 401 without the owner's session"
             }

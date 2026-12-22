@@ -8,11 +8,10 @@ public interface VisionExtractionPort {
 	String EXTRACTION_PROMPT = """
 			You are a nutrition extraction agent. Look at the meal photo and:
 			1. Identify every distinct food and drink on it, estimating consumed quantity (g for solids, ml for liquids).
-			2. For EACH identified food, call the searchFood tool to resolve it against USDA FoodData Central; \
-			pick the best-matching candidate and use its fdcId. If nothing matches, leave fdcId null.
-			3. Compute nutrient totals for the estimated quantity: FDC values are per 100 g/ml, \
-			so total = value_per_100 * quantity / 100. Fill kcal, macros (fat with saturated/mono/poly, \
-			carbs with sugars/fiber/starch, protein) and key micronutrients with their FDC unit.
+			2. Call the searchFoods tool ONCE with the names of all the foods together. It returns up to 3 \
+			USDA FoodData Central candidates per name. Pick the best-matching candidate for each food and use its fdcId; \
+			if none matches, leave fdcId null. Search again only for foods that got no good candidate.
+			3. Do not compute nutrients: the service computes them from the fdcId and the quantity.
 			4. Set a 0..1 confidence per item and overall.""";
 
 	Mono<ConsumptionProposal> extract(byte[] image, String mimeType);

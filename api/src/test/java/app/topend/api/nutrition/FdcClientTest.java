@@ -32,7 +32,7 @@ class FdcClientTest {
 		server.expect(requestTo(org.hamcrest.Matchers.startsWith("https://api.nal.usda.gov/fdc/v1/foods/search")))
 			.andExpect(method(GET))
 			.andExpect(queryParam("query", "apple"))
-			.andExpect(queryParam("pageSize", "5"))
+			.andExpect(queryParam("pageSize", "3"))
 			.andExpect(queryParam("api_key", "test-api-key"))
 			.andRespond(withSuccess(cannedJson, MediaType.APPLICATION_JSON));
 
