@@ -36,9 +36,10 @@ restarts it.
 
 ## What a deploy does
 
-`.github/workflows/deploy.yml`, on every push to `main` (or a manual run on `main`):
+`.github/workflows/deploy.yml`, on every push to `main` that changes more than `docs/` (or a manual run on `main`):
 
-1. Stops at once, before touching the VM, when a required secret (`GOOGLE_CLIENT_ID`,
+1. Stops at once, before touching the VM, when a required secret (`FDC_API_KEY`, the key of the AI provider in use,
+   `GOOGLE_CLIENT_ID`,
    `GOOGLE_CLIENT_SECRET`, `TOPEND_OWNER_SUB`, `MONGO_ROOT_PASSWORD`, `TOPEND_DB_PASSWORD`)
    is empty: the running container stays.
 2. Checks the repo out on the VM (the runner *is* the VM).

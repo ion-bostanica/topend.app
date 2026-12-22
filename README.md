@@ -108,7 +108,7 @@ Actuator is on: <http://localhost:8080/actuator/health>
 
 ## Deploy
 
-Every push to `main` deploys the API to an Oracle Cloud VM: `.github/workflows/deploy.yml`
+Every push to `main` that changes more than `docs/` deploys the API to an Oracle Cloud VM: `.github/workflows/deploy.yml`
 runs on a self-hosted runner on the VM, builds `api/Dockerfile` through
 `docker-compose.prod.yml`, restarts the stack and waits for `/actuator/health` to report
 `UP`. The VM is reachable only through a Cloudflare Tunnel. One-time setup, the secrets and

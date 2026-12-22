@@ -7,9 +7,13 @@ name: Deploy to Oracle Cloud
 #
 # Public repo + self-hosted runner: this workflow must never get a `pull_request` trigger.
 
+# A push that only touches docs/ (the handoff log lands there many times a day) does not deploy:
+# nothing in docs/ reaches the image, and a restart signs the owner out.
+
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**']
   workflow_dispatch:
 
 permissions:
@@ -48,7 +52,12 @@ jobs:
       - name: Check required secrets
         run: |
           missing=0
-          for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET TOPEND_OWNER_SUB MONGO_ROOT_PASSWORD TOPEND_DB_PASSWORD; do
+          # The key of the AI provider in use; anthropic is the default in application.yaml.
+          case "${SPRING_AI_DEFAULT:-anthropic}" in
+            openai) ai_key=OPENAI_API_KEY ;;
+            *) ai_key=ANTHROPIC_API_KEY ;;
+          esac
+          for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET TOPEND_OWNER_SUB MONGO_ROOT_PASSWORD TOPEND_DB_PASSWORD FDC_API_KEY "$ai_key"; do
             if [ -z "${!name}" ]; then
               echo "::error::Production secret $name is empty"
               missing=1
