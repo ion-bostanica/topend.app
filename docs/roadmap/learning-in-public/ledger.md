@@ -1,6 +1,7 @@
 # Learning in public — Hands-On AI Dose articles
 
-One short article per feature, each tied to a repository tag (ADR 0015). Drafts and assets live in
+One short article per AI feature, each tied to a repository tag (ADR 0015). Non-AI work gets no article (owner,
+2026-12-22): the first release's step 1 (sign-in, app shell, deploy) has none. Drafts and assets live in
 `medium/`.
 
 ## Chain

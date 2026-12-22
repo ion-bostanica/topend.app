@@ -49,7 +49,7 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 | 10 | Build order: foundation; meals and targets; medication, supplements and care routines; Garmin sleep and training; goals, habits and dependency tracking; training and day plans; dashboards. | Daily capture first, so the app is used from the second step on. |
 | 11 | Sign-in uses Google directly and admits only the owner's Google account. | Changed on 2026-12-13 after the review, replacing sign-in through Sport Hub's sign-in server. TopEnd does not wait for Sport Hub and does not depend on it at run time. Accepted: moving to Sport Hub's sign-in later is rework. |
 | 12 | The release is done when all seven steps are live and pass their checks. | The owner chose this over "the prototype is retired". |
-| 13 | Three measures are kept: the measured AI error per meal, both AI providers for every AI feature, one article per step. | They are the strategy's proof points. "One article per day" was not chosen. |
+| 13 | Three measures are kept: the measured AI error per meal, both AI providers for every AI feature, one article per step. Amended 2026-12-22 by the owner: one article per AI feature; non-AI work gets none. | They are the strategy's proof points. "One article per day" was not chosen. |
 | 14 | The journal, medical records and long-term life goals stay out; the prototype's journal is not imported. Body weight is in, under goals. | Confirmed with the scope. |
 | 15 | Data lives on the server and may be sent to hosted AI. | Follows from decisions 4 and 6. It replaces the spec's local-first and offline principles for this release. |
 | 16 | Step 2 takes body weight, day type per weekday, goal phase and fasting windows as settings; step 5's logged weight replaces the typed one. | Review, 2026-12-13. Step 2 works without the prototype. Accepted: a typed weight can go stale (P2×I1 = 2). |
@@ -234,7 +234,7 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 
 - R62. The owner shall approve a walkable design of each screen before it is built.
 - R63. The app shall have a modern look of its own, not a generic dashboard look, in a dark and a light palette that follow the device's setting, both meeting WCAG 2.2 AA (owner, 2026-12-13).
-- R64. Each of the seven steps shall ship with one article tied to a tag in the repository.
+- R64. Each step that ships AI work shall ship with one article tied to a tag in the repository. A step with no AI work ships no article and no tag (owner, 2026-12-22; step 1 has none).
 
 ### Acceptance Examples
 
@@ -258,7 +258,7 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - Every confirmed meal captured in the app has its AI proposal beside it, and the measured error is visible from step 2, over time in step 7.
 - Every AI feature has run on both providers.
 - A meal-photo proposal stays within 5,000 ms and 15,000 tokens.
-- Seven articles are published, one per step.
+- One article is published per step that ships AI work.
 - A later planning run can cut each step into a plan without inventing product behaviour beyond the per-step detail listed under Outstanding Questions.
 
 ### Scope Boundaries
