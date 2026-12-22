@@ -82,13 +82,13 @@ async function appStates(browser, width, scheme) {
   await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => json(route, 200, {zone: 'Europe/Berlin'}));
   await page.route('**/api/nutrition/days?*', route => json(route, 200, [{date: '2026-12-21', totals: {kcal: 600}, meals: [{id: 'm0', source: 'typed', eatenAt: '2026-12-21T07:30:00Z', items: [{...ITEMS[1], name: 'Porridge'}], totals: {kcal: 600}}]}]));
-  await page.route('**/api/nutrition/targets?*', route => json(route, 200, [{date: '2026-12-21', energyKcal: 2400}]));
+  await page.route('**/api/nutrition/targets?*', route => json(route, 200, [{date: '2026-12-21', kcal: 2400}]));
   await page.route('**/api/nutrition/proposals', route => json(route, 201, PROPOSAL));
   await page.route('**/api/nutrition/meals', route => { const b = route.request().postDataJSON(); return json(route, 201, {id: 'm1', proposalId: 'p1', source: 'photo', eatenAt: b.eatenAt, version: 1, items: b.items, totals: {kcal: 265}}); });
   await page.goto(APP + '/');
   await page.waitForSelector('.s1-app[data-state="home"]');
   await page.locator('.tab-log').filter({visible: true}).click();
-  await page.waitForSelector('.top .title');
+  await page.getByRole('heading', {level: 1, name: 'Log a meal'}).waitFor();
   await page.evaluate(() => document.fonts.ready);
   const sig = {capture: await grab(page, 'capture')};
   const chooser = page.waitForEvent('filechooser');

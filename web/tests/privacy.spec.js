@@ -11,8 +11,8 @@ test.use({serviceWorkers: 'block', timezoneId: 'UTC'});
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const AI_COPIES = 'Copies already sent to the AI providers, Anthropic or OpenAI, are outside TopEnd’s reach.';
 const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: 'UTC', author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
-const CURRENT = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: {plannedActivityKcal: 600, proteinGPerKg: 2, fatGPerKg: 1}, easy: {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 1},
-  rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 1}, week: ['hard', 'easy', 'hard', 'easy', 'rest', 'hard', 'rest'], goalPhase: 'staySteady', phaseShares: {loseFat: -0.2, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
+const CURRENT = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: {plannedActivityKcal: 600, proteinGPerKg: 2, fatGPerKg: 1}, easy: {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 0.9},
+  rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 0.8}, week: ['hard', 'easy', 'hard', 'easy', 'rest', 'hard', 'rest'], goalPhase: 'staySteady', phaseShares: {loseFat: -0.15, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
 const MEAL = {id: 'm1', proposalId: 'p1', source: 'typed', author: 'sub-1', eatenAt: '2026-12-22T08:00:00Z', version: 1, items: [{name: 'Oats', quantity: 100, unit: 'g', kcal: 380, macros: {proteinG: 13, carbs: {totalG: 60}, fat: {totalG: 7}}, micros: []}],
   totals: {kcal: 380, proteinG: 13, carbsG: 60, fatG: 7}, aiError: null, changedAt: null, deleted: false};
 const DAYS = [{date: '2026-12-22', totals: MEAL.totals, meals: [MEAL]}];

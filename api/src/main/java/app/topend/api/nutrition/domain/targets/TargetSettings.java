@@ -23,9 +23,9 @@ public record TargetSettings(String id, LocalDate effectiveFrom, double dailyLiv
 
 	/** The factors before any edit: general values, not personal ones. */
 	public static final TargetSettings DEFAULTS = new TargetSettings(null, null, 1.2, new DayFactors(600, 2.0, 1.0),
-			new DayFactors(300, 1.8, 1.0), new DayFactors(0, 1.6, 1.0),
+			new DayFactors(300, 1.8, 0.9), new DayFactors(0, 1.6, 0.8),
 			List.of(DayType.hard, DayType.easy, DayType.hard, DayType.easy, DayType.rest, DayType.hard, DayType.rest),
-			GoalPhase.staySteady, new PhaseShares(-0.20, 0.10, 0), List.of(), Set.of(), null, null);
+			GoalPhase.staySteady, new PhaseShares(-0.15, 0.10, 0), List.of(), Set.of(), null, null);
 
 	public TargetSettings {
 		if (week == null || week.size() != 7 || week.stream().anyMatch(Objects::isNull)) {

@@ -1,5 +1,5 @@
 import * as pending from './pending.js';
-import {toWall, fromWall, totals} from './log.js';
+import {toWall, fromWall, deviceZone, totals, scaled, toItem, mealName, checkHtml, changePortion, removeFood, addFood, level, figSize, applyVars, esc, n, r4, btn, blk, line} from './log.js';
 
 export const FEW = 3;
 const DAYS = 7;
@@ -15,17 +15,9 @@ function fresh() {
   return {loaded: false, failed: false, sel: DAYS - 1, dates: [], days: {}, targets: {}, avg: null, unsent: [], edit: null, busy: ''};
 }
 
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const n = x => Math.round(+x || 0).toLocaleString('en-US');
-const r2 = x => Math.round((+x || 0) * 100) / 100;
-const r4 = x => +(+x || 0).toFixed(4);
-const btn = (label, act, cls = '', extra = '') => `<button class="te-btn${cls}" type="button" data-act="${act}"${extra}>${label}</button>`;
-const blk = (html, attrs = '') => `<section class="blk"${attrs}>${html}</section>`;
-const line = (k, v, c = '') => `<div${c ? ` class="${c}"` : ''}><dt>${k}</dt><dd>${v}</dd></div>`;
 const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
 
 // ---------- dates and times in the owner's zone (R10) ----------
-const deviceZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
 const tz = () => zone || deviceZone();
 const today = () => toWall(Date.now(), tz()).slice(0, 10);
 const shift = (date, k) => new Date(Date.parse(date + 'T00:00:00Z') + k * 86400000).toISOString().slice(0, 10);
@@ -38,7 +30,6 @@ function madeAt(iso) {
 }
 
 // ---------- the day's numbers ----------
-const mealName = items => (items || []).map(i => i.name).filter(Boolean).join(', ') || 'Meal';
 const mealTotals = m => {
   const t = m.totals, s = totals(m.items || []);
   return t ? {k: +t.kcal || 0, p: +t.proteinG || 0, c: +t.carbsG || 0, f: +t.fatG || 0} : s;
@@ -51,20 +42,9 @@ function dayTotals(date) {
   return t;
 }
 const isFast = date => !!(targetOf(date) && targetOf(date).fast);
-const topOf = date => { const t = targetOf(date), k = t ? +(t.energyKcal ?? t.kcal) : 0; return k > 0 ? k : 0; };
+const topOf = date => { const t = targetOf(date), k = t ? +t.kcal : 0; return k > 0 ? k : 0; };
 
-// ---------- kit: a level rising toward its top end, the figure is the headroom ----------
-const figSize = (s, past) => { const L = String(s).length, i = L <= 3 ? 0 : L === 4 ? 1 : L === 5 ? 2 : 3; return (past ? [64, 64, 56, 48] : [140, 116, 92, 72])[i]; };
-
-function level(id, o) {
-  const h = o.h || 380, lv = r4(o.lv), at = Math.min(1, lv), over = lv > 1;
-  const H = h - (over ? 150 : 52), fs0 = figSize(o.fig), high = !over && (1 - at) * H < Math.round(fs0 * 0.8) + 64;
-  const fs = high ? Math.round(fs0 * 0.66) : fs0, heroH = Math.round(fs * 0.8) + 64;
-  return `<section class="te-level${over ? ' te-level--over' : ''}${high ? ' te-level--high' : ''}" id="${id}" aria-label="${o.label}" data-v="--h:${h}px;--lv:${lv};--pv:0;--hero-h:${heroH}px">
-<p class="te-top"><span>${o.top[0]}</span><span>${o.top[1]}</span></p>
-${over ? `<p class="te-past"><b class="te-fig" data-v="--sfs:${figSize(o.over[0], 1)}px">${o.over[0]}</b><span>${o.over[1]}</span></p>` : `<p class="te-hero"><b class="te-fig" data-v="--fs:${fs}px">${o.fig}</b><span>${o.cap}</span></p>`}
-<div class="te-light">${o.layers.map(l => `<div class="te-layer" data-v="--w:${Math.max(1, Math.round(l.w))}"><div><span><b>${l.name}</b><small>${l.sub}</small></span><i>${l.num}</i></div></div>`).join('')}</div></section>`;
-}
+// ---------- kit parts ----------
 
 function band(o) {
   const lv = r4(o.lv);
@@ -75,7 +55,7 @@ const macro = (label, v, max) => band({name: label, sub: v > max ? `${n(v - max)
 const sourceWord = m => m.source === 'typed' ? 'typed' : 'from a photo';
 function dayLevel(date) {
   const top = topOf(date), k = dayTotals(date).k;
-  return level('n-day', {lv: k / top, top: ['Top end', n(top) + ' kcal'], fig: n(Math.max(0, top - k)), cap: 'kcal of headroom', over: ['+' + n(k - top), 'kcal over the top end'],
+  return level('n-day', {h: 380, lv: k / top, top: ['Top end', n(top) + ' kcal'], fig: n(Math.max(0, top - k)), cap: 'kcal of headroom', over: ['+' + n(k - top), 'kcal over the top end'],
     layers: dayOf(date).meals.map(m => ({w: mealTotals(m).k, name: esc(mealName(m.items)), sub: `${hhmm(m.eatenAt)}, ${sourceWord(m)}`, num: n(mealTotals(m).k)})),
     label: `Energy: ${n(k)} of ${n(top)} kilocalories counted`});
 }
@@ -165,47 +145,20 @@ function dayScreen() {
 }
 
 // ---------- change a meal: the same check as a proposal, with the meal's portions ----------
-const unitWord = u => u === 'ml' ? 'millilitres' : 'grams';
-function scaled(it) {
-  const s = it.src, base = +s.quantity || 0, f = base ? it.q / base : 0, m = s.macros || {};
-  const each = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, typeof v === 'number' ? r2(v * f) : v]));
-  return {...s, quantity: it.q, kcal: r2(s.kcal * f), macros: {...m, proteinG: r2((m.proteinG || 0) * f), fat: each(m.fat), carbs: each(m.carbs)},
-    micros: (s.micros || []).map(x => ({...x, amount: r2(x.amount * f)}))};
-}
 const editItems = () => S.edit.items.map(scaled);
-
-function editRow(it, i) {
-  const s = it.src, name = esc(s.name || 'Food'), unit = s.unit === 'ml' ? 'ml' : 'g';
-  const state = it.q === it.was ? 'As confirmed' : `Changed by you. It was ${n(it.was)} ${unit}`;
-  return `<li class="te-item"><div><strong>${name}</strong><br><span class="te-small te-soft">${s.fdcId ? `USDA FoodData Central ${esc(s.fdcId)}` : 'No USDA match'}</span></div>
-<label class="te-item__qty"><span class="te-sr">Portion of ${name} in ${unitWord(unit)}</span><input class="te-input te-input--num" id="ed-qty-${i}" type="number" inputmode="numeric" min="0" max="5000" step="5" value="${r2(it.q)}" data-in="qty" data-id="${i}"><span class="te-unit">${unit}</span></label>
-<div class="te-item__foot"><span id="ed-st-${i}">${state}</span>${btn('Remove', 'n-ed-remove', ' te-btn--small', ` data-id="${i}" aria-label="Remove ${name}"`)}</div></li>`;
-}
-
-function editTotals() {
-  const t = totals(editItems());
-  return `<p class="te-small te-soft">Totals, added up by TopEnd from USDA values</p><dl class="te-lines">${line('Energy', n(t.k) + ' kcal', 'is-sum')}${line('Protein', n(t.p) + ' g')}${line('Carbohydrate', n(t.c) + ' g')}${line('Fat', n(t.f) + ' g')}</dl>`;
-}
+const checking = () => {
+  const state = S, edit = S.edit;
+  return {ctx, root, state, items: edit.items, render, open: () => S === state && S.edit === edit};
+};
 
 function editScreen() {
   const e = S.edit, any = e.items.length > 0;
-  return head('Change the meal', 'Correct a portion or the time, remove what is wrong. TopEnd does the sums; the earlier version stays saved.')
-    + `<section class="te-sheet nu-edit" aria-label="Meal to change"><ul>${e.items.map(editRow).join('')}</ul>
-<div class="te-field"><label for="ed-time">Meal time</label><input class="te-input" id="ed-time" type="datetime-local" required value="${e.time}" data-in="time"></div>
-<div class="te-totals" id="ed-totals">${editTotals()}</div>
-<div class="te-row">${btn(any ? (S.busy === 'save' ? 'Saving' : 'Save the change') : 'Keep one food, or delete the meal', 'n-ed-save', ' te-btn--primary', any && !S.busy ? '' : ' disabled')}${btn('Cancel', 'n-ed-cancel', '', S.busy ? ' disabled' : '')}</div></section>`;
+  return head('Change the meal', 'Correct a portion or the time, remove what is wrong, add what is missing. TopEnd does the sums; the earlier version stays saved.')
+    + `<section class="te-sheet nu-edit" aria-label="Meal to change">${checkHtml(e.items, e.time, S.busy)}
+<div class="te-row">${btn(any ? (S.busy === 'save' ? 'Saving' : 'Save the change') : 'Add one food, or delete the meal', 'n-ed-save', ' te-btn--primary', any && !S.busy ? '' : ' disabled')}${btn('Cancel', 'n-ed-cancel', '', S.busy ? ' disabled' : '')}</div></section>`;
 }
 
 // ---------- drawing ----------
-function applyVars(el) {
-  for (const node of el.querySelectorAll('[data-v]')) {
-    for (const pair of node.dataset.v.split(';')) {
-      const at = pair.indexOf(':');
-      if (at > 0) node.style.setProperty(pair.slice(0, at).trim(), pair.slice(at + 1).trim());
-    }
-  }
-}
-
 function keyOf(el) {
   if (!el || !root || !root.contains(el)) return '';
   if (el.id) return '#' + CSS.escape(el.id);
@@ -297,7 +250,8 @@ function findMeal(id) {
 function startEdit(id) {
   const m = findMeal(id);
   if (!m) return;
-  S.edit = {id, name: mealName(m.items), items: (m.items || []).map(it => ({src: it, q: +it.quantity || 0, was: +it.quantity || 0})), time: toWall(Date.parse(m.eatenAt), tz()), from: id};
+  S.busy = '';
+  S.edit = {id, name: mealName(m.items), items: (m.items || []).map(it => toItem(it, 'confirmed')), time: toWall(Date.parse(m.eatenAt), tz()), from: id};
   render({focus: true});
   ctx.say('Change the meal');
 }
@@ -310,8 +264,9 @@ function endEdit(say) {
 }
 
 async function saveEdit() {
+  const edit = S.edit;
   const eaten = fromWall(S.edit.time, tz());
-  if (!eaten) { ctx.say('Enter the meal time.'); root.querySelector('#ed-time')?.focus(); return; }
+  if (!eaten) { ctx.say('Enter the meal time.'); root.querySelector('#p-time')?.focus(); return; }
   S.busy = 'save';
   render({keep: '[data-act="n-ed-save"]'});
   let res = null;
@@ -320,7 +275,7 @@ async function saveEdit() {
   } catch (e) {
     if (e instanceof ctx.SignedOut) return;
   }
-  if (!S.edit) return;
+  if (S.edit !== edit) return;
   S.busy = '';
   if (!res || !res.ok) {
     render({keep: '[data-act="n-ed-save"]'});
@@ -384,11 +339,7 @@ const ACTS = {
   'n-reload': () => { S.failed = false; render(); reload(); },
   'n-edit': el => startEdit(el.dataset.id),
   'n-delete': el => confirmDelete(el.dataset.id),
-  'n-ed-remove': el => {
-    const i = +el.dataset.id, [gone] = S.edit.items.splice(i, 1);
-    render({keep: S.edit.items.length ? `[data-act="n-ed-remove"][data-id="${Math.min(i, S.edit.items.length - 1)}"]` : '#ed-time'});
-    ctx.say(`Removed ${gone.src.name || 'the food'}.`);
-  },
+  'lg-remove': el => removeFood(checking(), +el.dataset.id),
   'n-ed-save': saveEdit,
   'n-ed-cancel': () => endEdit('Not changed.'),
   'n-send': el => ctx.resend(el.dataset.id),
@@ -404,14 +355,14 @@ function onInput(e) {
   const el = e.target;
   if (!S.edit) return;
   if (el.dataset.in === 'time') { S.edit.time = el.value; return; }
-  if (el.dataset.in !== 'qty') return;
-  const i = +el.dataset.id, it = S.edit.items[i];
-  if (!it) return;
-  const v = +el.value;
-  it.q = Number.isFinite(v) && v >= 0 ? v : 0;
-  const unit = it.src.unit === 'ml' ? 'ml' : 'g';
-  root.querySelector(`#ed-st-${i}`).textContent = it.q === it.was ? 'As confirmed' : `Changed by you. It was ${n(it.was)} ${unit}`;
-  root.querySelector('#ed-totals').innerHTML = editTotals();
+  if (el.dataset.in === 'qty') changePortion(checking(), el);
+}
+
+function onSubmit(e) {
+  e.preventDefault();
+  if (e.target.id !== 'lg-add' || !S.edit || S.busy) return;
+  const text = root.querySelector('#p-add').value.trim();
+  if (text) addFood(checking(), text);
 }
 
 // ---------- the shell's side ----------
@@ -422,6 +373,7 @@ export async function mount(el, shellCtx, {focus = false, state = 'home'} = {}) 
     root = el;
     el.addEventListener('click', onClick);
     el.addEventListener('input', onInput);
+    el.addEventListener('submit', onSubmit);
   }
   if (focus) S.edit = null;
   render({focus});

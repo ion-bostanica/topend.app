@@ -18,18 +18,18 @@ function fresh(keep = {}) {
   return {stage: 'capture', capture: null, proposal: null, items: [], time: '', meal: null, day: null, error: '', notice: '', unsent: keep.unsent || [], typed: '', busy: ''};
 }
 
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const n = x => Math.round(+x || 0).toLocaleString('en-US');
+export const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+export const n = x => Math.round(+x || 0).toLocaleString('en-US');
 const sec = ms => (ms / 1000).toFixed(1);
 const r2 = x => Math.round((+x || 0) * 100) / 100;
-const r4 = x => +(+x || 0).toFixed(4);
-const btn = (label, act, cls = '', extra = '') => `<button class="te-btn${cls}" type="button" data-act="${act}"${extra}>${label}</button>`;
+export const r4 = x => +(+x || 0).toFixed(4);
+export const btn = (label, act, cls = '', extra = '') => `<button class="te-btn${cls}" type="button" data-act="${act}"${extra}>${label}</button>`;
 const head = (title, sub) => `<header class="top"><h1 class="title" id="lg-h" tabindex="-1">${title}</h1>${sub ? `<p class="te-small te-soft">${sub}</p>` : ''}</header>`;
-const blk = (html, attrs = '') => `<section class="blk"${attrs}>${html}</section>`;
-const line = (k, v, c = '') => `<div${c ? ` class="${c}"` : ''}><dt>${k}</dt><dd>${v}</dd></div>`;
+export const blk = (html, attrs = '') => `<section class="blk"${attrs}>${html}</section>`;
+export const line = (k, v, c = '') => `<div${c ? ` class="${c}"` : ''}><dt>${k}</dt><dd>${v}</dd></div>`;
 
 // ---------- time, in the owner's zone (R10) ----------
-const deviceZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
+export const deviceZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
 
 function wallParts(ms, tz) {
   const f = new Intl.DateTimeFormat('en-CA', {timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
@@ -126,9 +126,10 @@ async function shrink(file) {
 
 // ---------- items: TopEnd does the sums from the AI's values for its portion ----------
 const confStep = c => c < 0.5 ? 1 : c < 0.8 ? 2 : 3;
-const toItem = (src, mine) => ({src, q: +src.quantity || 0, was: mine ? null : +src.quantity || 0});
+export const toItem = (src, how) => ({src, how, q: +src.quantity || 0, was: +src.quantity || 0});
+const isGuess = it => it.how === 'ai' && it.q === it.was;
 
-function scaled(it) {
+export function scaled(it) {
   const s = it.src, base = +s.quantity || 0, f = base ? it.q / base : 0, m = s.macros || {};
   const each = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, typeof v === 'number' ? r2(v * f) : v]));
   return {...s, quantity: it.q, kcal: r2(s.kcal * f), macros: {...m, proteinG: r2((m.proteinG || 0) * f), fat: each(m.fat), carbs: each(m.carbs)},
@@ -148,7 +149,11 @@ export function totals(items) {
 }
 const current = () => S.items.map(scaled);
 const unitWord = u => u === 'ml' ? 'millilitres' : 'grams';
-const itemState = it => it.was == null ? 'Added by you' : it.q === it.was ? `AI guess. ${CONF[confStep(+it.src.confidence || 0)]}` : `Changed by you. The AI guessed ${n(it.was)} ${it.src.unit || 'g'}`;
+function itemState(it) {
+  if (it.how === 'mine') return 'Added by you';
+  if (it.q !== it.was) return `Changed by you. ${it.how === 'ai' ? 'The AI guessed' : 'It was'} ${n(it.was)} ${it.src.unit || 'g'}`;
+  return it.how === 'ai' ? `AI guess. ${CONF[confStep(+it.src.confidence || 0)]}` : 'As confirmed';
+}
 
 // ---------- working and cost (R17) ----------
 function tokensOf(p) {
@@ -173,9 +178,9 @@ function tube(label, lv, fig, cap) {
 const costLink = p => `<button class="te-link" type="button" data-act="lg-cost">Working and cost${isOver(p) ? ': over its top end' : ''}</button>`;
 
 // ---------- the day's energy as a level (kit), when the day's target is known ----------
-const figSize = (s, past) => { const L = String(s).length, i = L <= 3 ? 0 : L === 4 ? 1 : L === 5 ? 2 : 3; return (past ? [64, 64, 56, 48] : [140, 116, 92, 72])[i]; };
+export const figSize = (s, past) => { const L = String(s).length, i = L <= 3 ? 0 : L === 4 ? 1 : L === 5 ? 2 : 3; return (past ? [64, 64, 56, 48] : [140, 116, 92, 72])[i]; };
 
-function level(id, o) {
+export function level(id, o) {
   const h = o.h || 520, lv = r4(o.lv), pv = r4(o.pv), at = Math.min(1, lv + pv), over = lv + pv > 1;
   const H = h - (over ? 150 : 52), fs0 = figSize(o.fig), high = !over && (1 - at) * H < Math.round(fs0 * 0.8) + 64;
   const fs = high ? Math.round(fs0 * 0.66) : fs0, heroH = Math.round(fs * 0.8) + 64;
@@ -189,7 +194,7 @@ ${over ? `<p class="te-past"><b class="te-fig" data-v="--sfs:${figSize(o.over[0]
 ${pv ? `<div class="te-mist"><em>${o.mist}</em></div>` : ''}</section>`;
 }
 
-const mealName = items => items.map(i => i.name).filter(Boolean).join(', ') || 'Meal';
+export const mealName = items => (items || []).map(i => i.name).filter(Boolean).join(', ') || 'Meal';
 const mealKcal = m => m.totals && m.totals.kcal != null ? +m.totals.kcal : totals(m.items || []).k;
 const mealLayers = meals => meals.map(m => ({w: mealKcal(m), name: esc(mealName(m.items || [])), sub: `${m.eatenAt ? hhmm(m.eatenAt) : ''}, ${m.source === 'typed' ? 'typed' : 'from a photo'}`, num: n(mealKcal(m))}));
 
@@ -209,7 +214,7 @@ async function loadDay() {
     ]);
     if (!days.ok || !targets.ok) { S.day = null; return; }
     const [d] = await days.json(), [t] = await targets.json();
-    S.day = t && +t.energyKcal > 0 ? {top: +t.energyKcal, meals: (d && d.meals) || []} : null;
+    S.day = t && +t.kcal > 0 ? {top: +t.kcal, meals: (d && d.meals) || []} : null;
   } catch {
     S.day = null;
   }
@@ -266,14 +271,20 @@ function failedHtml() {
 function itemRow(it, i) {
   const s = it.src, name = esc(s.name || 'Food'), unit = s.unit === 'ml' ? 'ml' : 'g';
   return `<li class="te-item"><div><strong>${name}</strong><br><span class="te-small te-soft">${s.fdcId ? `USDA FoodData Central ${esc(s.fdcId)}` : 'No USDA match'}</span></div>
-<label class="te-item__qty"><span class="te-sr">Portion of ${name} in ${unitWord(unit)}</span><input class="te-input te-input--num${it.was != null && it.q === it.was ? ' is-ai' : ''}" id="qty-${i}" type="number" inputmode="numeric" min="0" max="5000" step="5" value="${r2(it.q)}" data-in="qty" data-id="${i}"><span class="te-unit">${unit}</span></label>
+<label class="te-item__qty"><span class="te-sr">Portion of ${name} in ${unitWord(unit)}</span><input class="te-input te-input--num${isGuess(it) ? ' is-ai' : ''}" id="qty-${i}" type="number" inputmode="numeric" min="0" max="5000" step="5" value="${r2(it.q)}" data-in="qty" data-id="${i}"><span class="te-unit">${unit}</span></label>
 <div class="te-item__foot"><span id="st-${i}">${itemState(it)}</span>${btn('Remove', 'lg-remove', ' te-btn--small', ` data-id="${i}" aria-label="Remove ${name}"`)}</div></li>`;
 }
 
-function totalsHtml() {
-  const t = totals(current());
+function totalsHtml(items) {
+  const t = totals(items.map(scaled));
   return `<p class="te-small te-soft">Totals, added up by TopEnd from USDA values</p><dl class="te-lines">${line('Energy', n(t.k) + ' kcal', 'is-sum')}${line('Protein', n(t.p) + ' g')}${line('Carbohydrate', n(t.c) + ' g')}${line('Fat', n(t.f) + ' g')}</dl>`;
 }
+
+// The check of a meal's foods: a proposal here, a saved meal in Change the meal (nutrition.js).
+export const checkHtml = (items, time, busy) => `<ul>${items.map(itemRow).join('')}</ul>
+<form class="te-field" id="lg-add"><label for="p-add">Add a food the AI missed</label><div class="coach-form"><input class="te-input" id="p-add" type="text" autocomplete="off" maxlength="200" required placeholder="A glass of milk"><button class="te-btn" type="submit"${busy === 'add' ? ' disabled' : ''}>${busy === 'add' ? 'Adding' : 'Add'}</button></div></form>
+<div class="te-field"><label for="p-time">Meal time</label><input class="te-input" id="p-time" type="datetime-local" required value="${time}" data-in="time"></div>
+<div class="te-totals" id="p-totals">${totalsHtml(items)}</div>`;
 
 const proposalLevel = () => S.day ? dayLevel('p-level', {h: 560, foot: 56, pend: totals(current()).k}) : '';
 
@@ -282,10 +293,7 @@ function proposalHtml() {
   return head('Check the proposal', 'The AI named the foods and guessed the grams. Correct a portion, remove what is wrong, add what is missing. TopEnd does the sums.')
     + proposalLevel()
     + `<section class="te-sheet${S.day ? ' te-sheet--dock' : ''}" aria-label="AI proposal"><p class="te-small te-soft">${esc(p.provider || 'The AI')} found ${p.items.length} ${p.items.length === 1 ? 'food' : 'foods'}. Nothing is counted until you add it.</p>
-<ul>${S.items.map(itemRow).join('')}</ul>
-<form class="te-field" id="lg-add"><label for="p-add">Add a food the AI missed</label><div class="coach-form"><input class="te-input" id="p-add" type="text" autocomplete="off" maxlength="200" required placeholder="A glass of milk"><button class="te-btn" type="submit"${S.busy === 'add' ? ' disabled' : ''}>${S.busy === 'add' ? 'Adding' : 'Add'}</button></div></form>
-<div class="te-field"><label for="p-time">Meal time</label><input class="te-input" id="p-time" type="datetime-local" required value="${S.time}" data-in="time"></div>
-<div class="te-totals" id="p-totals">${totalsHtml()}</div>
+${checkHtml(S.items, S.time, S.busy)}
 <div class="te-row">${btn(any ? (S.busy === 'save' ? 'Adding to today' : 'Add to today') : 'Add one food first', 'lg-save', ' te-btn--primary', any && !S.busy ? '' : ' disabled')}${btn('Discard', 'lg-reject', '', S.busy ? ' disabled' : '')}</div>
 ${costLink(p)}</section>`;
 }
@@ -307,7 +315,7 @@ function savedHtml() {
 
 const SCREENS = {capture: captureHtml, wait: waitHtml, failed: failedHtml, proposal: proposalHtml, saved: savedHtml};
 
-function applyVars(el) {
+export function applyVars(el) {
   for (const node of el.querySelectorAll('[data-v]')) {
     for (const pair of node.dataset.v.split(';')) {
       const at = pair.indexOf(':');
@@ -396,7 +404,7 @@ async function send() {
   if (!p.items.length) return fail('empty');
   if (c.pendingId) { await pending.discard(c.pendingId).catch(() => {}); await refreshUnsent(); }
   S.proposal = p;
-  S.items = p.items.map(it => toItem(it, false));
+  S.items = p.items.map(it => toItem(it, 'ai'));
   S.time = toWall(Date.parse(c.takenAt) || Date.now(), tz());
   await loadDay();
   go('proposal', `Check the proposal. ${p.items.length} ${p.items.length === 1 ? 'food' : 'foods'} found.`);
@@ -408,8 +416,13 @@ function fail(kind) {
   go('failed', title + '.');
 }
 
-async function addFood(text) {
-  S.busy = 'add';
+const checking = () => {
+  const state = S;
+  return {ctx, root, state, items: S.items, render, open: () => S === state};
+};
+
+export async function addFood({ctx, root, state, items, render, open}, text) {
+  state.busy = 'add';
   render({keep: '#p-add'});
   let found = null, why = 'Could not add it. Try again.';
   try {
@@ -418,9 +431,10 @@ async function addFood(text) {
   } catch (e) {
     if (e instanceof ctx.SignedOut) return;
   }
-  S.busy = '';
+  if (!open()) return;
+  state.busy = '';
   if (found && found.length) {
-    S.items.push(...found.map(it => toItem(it, true)));
+    items.push(...found.map(it => toItem(it, 'mine')));
     render({keep: '#p-add'});
     ctx.say(`Added ${found.map(i => i.name).join(', ')}.`);
     return;
@@ -429,6 +443,22 @@ async function addFood(text) {
   const box = root.querySelector('#p-add');
   if (box) box.value = text;
   ctx.say(why);
+}
+
+export function removeFood({ctx, items, render}, i) {
+  const [gone] = items.splice(i, 1);
+  render({keep: items.length ? `[data-act="lg-remove"][data-id="${Math.min(i, items.length - 1)}"]` : '#p-add'});
+  ctx.say(`Removed ${gone.src.name || 'the food'}.`);
+}
+
+export function changePortion({root, items}, el) {
+  const i = +el.dataset.id, it = items[i];
+  if (!it) return;
+  const v = +el.value;
+  it.q = Number.isFinite(v) && v >= 0 ? v : 0;
+  el.classList.toggle('is-ai', isGuess(it));
+  root.querySelector(`#st-${i}`).textContent = itemState(it);
+  root.querySelector('#p-totals').innerHTML = totalsHtml(items);
 }
 
 async function save() {
@@ -503,11 +533,7 @@ const ACTS = {
     S.stage = 'capture';
     render({keep: '#lg-text'});
   },
-  'lg-remove': el => {
-    const i = +el.dataset.id, [gone] = S.items.splice(i, 1);
-    render({keep: S.items.length ? `[data-act="lg-remove"][data-id="${Math.min(i, S.items.length - 1)}"]` : '#p-add'});
-    ctx.say(`Removed ${gone.src.name || 'the food'}.`);
-  },
+  'lg-remove': el => removeFood(checking(), +el.dataset.id),
   'lg-save': save,
   'lg-reject': reject,
   'lg-cost': () => { const box = ctx.openSheet('Working and cost', costHtml(S.proposal)); applyVars(box); },
@@ -526,13 +552,7 @@ function onInput(e) {
   const el = e.target;
   if (el.dataset.in === 'time') { S.time = el.value; return; }
   if (el.dataset.in !== 'qty') return;
-  const i = +el.dataset.id, it = S.items[i];
-  if (!it) return;
-  const v = +el.value;
-  it.q = Number.isFinite(v) && v >= 0 ? v : 0;
-  el.classList.toggle('is-ai', it.was != null && it.q === it.was);
-  root.querySelector(`#st-${i}`).textContent = itemState(it);
-  root.querySelector('#p-totals').innerHTML = totalsHtml();
+  changePortion(checking(), el);
   const lvl = root.querySelector('#p-level');
   if (lvl) { lvl.outerHTML = proposalLevel(); applyVars(root.querySelector('#p-level')); }
 }
@@ -548,7 +568,7 @@ function onSubmit(e) {
   }
   if (e.target.id === 'lg-add' && !S.busy) {
     const text = root.querySelector('#p-add').value.trim();
-    if (text) addFood(text);
+    if (text) addFood(checking(), text);
   }
 }
 

@@ -30,12 +30,29 @@ class ExtractionAgentTextTest {
 			{"items":[{"name":"boiled egg","fdcId":null,"quantity":100,"unit":"g","liquid":false,"confidence":0.7}],
 			 "confidence":0.6}""";
 
+	static final String SEARCH_JSON = """
+			{"queries":["boiled egg"]}""";
+
 	private final FdcClient fdcClient = Mockito.mock(FdcClient.class);
 
 	private static void answers(ChatModel model, String modelName) {
 		BDDMockito.given(model.call(BDDMockito.any(Prompt.class)))
 			.willReturn(new ChatResponse(List.of(new Generation(new AssistantMessage(MEAL_JSON))),
 					ChatResponseMetadata.builder().model(modelName).usage(new DefaultUsage(9000, 1200)).build()));
+	}
+
+	private static void searchesThenAnswers(ChatModel model) {
+		AssistantMessage search = AssistantMessage.builder()
+			.toolCalls(List.of(new AssistantMessage.ToolCall("c-1", "function", "searchFoods", SEARCH_JSON)))
+			.build();
+		BDDMockito.given(model.call(BDDMockito.any(Prompt.class)))
+			.willReturn(round(search, new DefaultUsage(8000, 500)))
+			.willReturn(round(new AssistantMessage(MEAL_JSON), new DefaultUsage(9000, 700)));
+	}
+
+	private static ChatResponse round(AssistantMessage message, DefaultUsage usage) {
+		return new ChatResponse(List.of(new Generation(message)),
+				ChatResponseMetadata.builder().model("a-model").usage(usage).build());
 	}
 
 	private static UserMessage userMessage(ChatModel model) {
@@ -80,6 +97,35 @@ class ExtractionAgentTextTest {
 		assertThat(extraction.tokens()).isEqualTo(10200);
 		assertThat(extraction.proposal().items()).hasSize(1);
 		assertThat(userMessage(model).getText()).contains("a bowl of porridge");
+	}
+
+	@Test
+	void anthropicTokensAreSummedOverEveryRoundOfTheToolLoop() {
+		AnthropicChatModel model = Mockito.mock(AnthropicChatModel.class);
+		BDDMockito.given(model.getOptions()).willReturn(AnthropicChatOptions.builder().build());
+		searchesThenAnswers(model);
+
+		VisionExtractionPort.Extraction extraction = new AnthropicExtractionAdapter(model, fdcClient)
+			.extractFromText("two boiled eggs")
+			.block();
+
+		Mockito.verify(model, Mockito.times(2)).call(BDDMockito.any(Prompt.class));
+		assertThat(extraction.tokens()).isEqualTo(8500 + 9700);
+		assertThat(extraction.proposal().items()).hasSize(1);
+	}
+
+	@Test
+	void openAiTokensAreSummedOverEveryRoundOfTheToolLoop() {
+		OpenAiChatModel model = Mockito.mock(OpenAiChatModel.class);
+		BDDMockito.given(model.getOptions()).willReturn(OpenAiChatOptions.builder().build());
+		searchesThenAnswers(model);
+
+		VisionExtractionPort.Extraction extraction = new OpenAiExtractionAdapter(model, fdcClient)
+			.extractFromText("two boiled eggs")
+			.block();
+
+		Mockito.verify(model, Mockito.times(2)).call(BDDMockito.any(Prompt.class));
+		assertThat(extraction.tokens()).isEqualTo(8500 + 9700);
 	}
 
 	@Test

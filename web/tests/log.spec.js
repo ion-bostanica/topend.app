@@ -32,7 +32,7 @@ async function setup(page, {answers = [{status: 201, body: proposal()}], day = t
   await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => json(route, 200, {heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: ZONE}));
   await page.route('**/api/nutrition/days?*', route => json(route, 200, [{date: '2026-12-21', totals: {kcal: 600}, meals: [{id: 'm0', source: 'typed', eatenAt: '2026-12-21T07:30:00Z', items: [{...TOAST, name: 'Porridge'}], totals: {kcal: 600}}]}]));
-  await page.route('**/api/nutrition/targets?*', route => day ? json(route, 200, [{date: '2026-12-21', dayType: 'Easy', fast: false, energyKcal: 2400, proteinG: 144, fatG: 72, carbsG: 290}]) : json(route, 404, {}));
+  await page.route('**/api/nutrition/targets?*', route => day ? json(route, 200, [{date: '2026-12-21', dayType: 'easy', goalPhase: 'staySteady', fast: false, kcal: 2400, proteinG: 144, fatG: 72, carbsG: 290, restingKcal: 1750, activityKcal: 300, activitySource: 'planned', weightKg: 80, weightDate: '2026-12-20', settingsId: null}]) : json(route, 404, {}));
   await page.route('**/api/nutrition/proposals', async route => {
     const req = route.request();
     calls.proposals.push({type: req.headers()['content-type'] || '', body: req.postDataBuffer()});
@@ -85,6 +85,29 @@ const multipartField = (buf, name) => {
 for (const width of [375, 1440]) {
   test.describe(`at ${width}`, () => {
     test.beforeEach(async ({page}) => { await page.setViewportSize({width, height: 900}); });
+
+    test('a saved meal does not come back: leaving by a tab, + opens Log a meal, and Send on Nutrition sends the kept capture (R78)', async ({page}) => {
+      const calls = await setup(page, {answers: [{abort: true}, {status: 201, body: proposal({source: 'typed'})}]});
+      const tab = name => page.getByRole('button', {name, exact: true}).filter({visible: true});
+      const addToast = async () => {
+        await typeMeal(page, 'toast');
+        await page.getByRole('button', {name: 'Add to today'}).click();
+        await expect(page.getByRole('heading', {level: 1, name: 'Added to today'})).toBeFocused();
+      };
+      await openLog(page);
+      await typeMeal(page, 'banana');
+      await expect(page.getByRole('region', {name: 'Not sent yet'})).toContainText('banana');
+      await addToast();
+      await tab('Home').click();
+      await page.locator('.tab-log').filter({visible: true}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeFocused();
+      await addToast();
+      await tab('Nutrition').click();
+      await page.getByRole('button', {name: /^Send banana/}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Check the proposal'})).toBeVisible();
+      expect(calls.proposals).toHaveLength(4);
+      expect(JSON.parse(calls.proposals.at(-1).body.toString())).toEqual({text: 'banana'});
+    });
 
     test('photo: the + opens Log a meal, the wait shows the elapsed time, the check lists items, then Added to today (R23, R25)', async ({page}) => {
       const calls = await setup(page, {answers: [{status: 201, body: proposal(), delay: 1600}]});

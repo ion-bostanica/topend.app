@@ -172,7 +172,7 @@ async function openLog() {
     ctx.say(UNREACHABLE);
     return;
   }
-  if (view === 'log') log.again();
+  log.again();
   view = 'log';
   render({focus: true});
 }

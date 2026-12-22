@@ -51,6 +51,17 @@ class TargetEngineTest {
 	}
 
 	@Test
+	void defaultsAreThePlansValues() {
+		TargetSettings defaults = TargetSettings.DEFAULTS;
+
+		assertThat(defaults.dailyLivingFactor()).isEqualTo(1.2);
+		assertThat(defaults.hard()).isEqualTo(new TargetSettings.DayFactors(600, 2.0, 1.0));
+		assertThat(defaults.easy()).isEqualTo(new TargetSettings.DayFactors(300, 1.8, 0.9));
+		assertThat(defaults.rest()).isEqualTo(new TargetSettings.DayFactors(0, 1.6, 0.8));
+		assertThat(defaults.phaseShares()).isEqualTo(new TargetSettings.PhaseShares(-0.15, 0.10, 0));
+	}
+
+	@Test
 	void ageIsTakenOnTheDate() {
 		Profile turning = new Profile("p-1", 180, MONDAY.plusDays(1).minusYears(31), Profile.Sex.male, 80, MONDAY,
 				"UTC", "owner-sub", NOW);
@@ -73,7 +84,7 @@ class TargetEngineTest {
 		DayTarget target = TargetEngine.target(MONDAY, profile(Profile.Sex.male), losing, weight(80),
 				planned(losing, MONDAY));
 
-		assertThat(target.kcal()).isEqualTo(Math.round(2736 * 0.8));
+		assertThat(target.kcal()).isEqualTo(Math.round(2736 * 0.85));
 		assertThat(target.goalPhase()).isEqualTo(GoalPhase.loseFat);
 		assertThat(target.settingsId()).isEqualTo("s-1");
 	}

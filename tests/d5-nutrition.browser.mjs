@@ -109,7 +109,7 @@ async function appSide(browser, width, scheme) {
   await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => json(route, 200, {zone: 'Europe/Berlin'}));
   await page.route('**/api/nutrition/days?*', route => json(route, 200, WEEK.map(date => ({date, meals: MEALS[date] || []}))));
-  await page.route('**/api/nutrition/targets?*', route => json(route, 200, WEEK.map(date => ({date, fast: false, energyKcal: 2400, proteinG: 145, carbsG: 290, fatG: 80}))));
+  await page.route('**/api/nutrition/targets?*', route => json(route, 200, WEEK.map(date => ({date, fast: false, kcal: 2400, proteinG: 145, carbsG: 290, fatG: 80}))));
   await page.route('**/api/nutrition/ai-error', route => json(route, 200, {photo: {count: 5, meanKcal: -60, meanAbsKcal: 90}, typed: {count: 1, meanKcal: 20, meanAbsKcal: 20}}));
   await page.goto(APP + '/');
   await page.waitForSelector('.s1-app[data-state="home"] #n-day');

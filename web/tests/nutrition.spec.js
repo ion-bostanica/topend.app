@@ -40,7 +40,7 @@ async function setup(page, {meals = [], fast = [], ai = avg([0, 0], [0, 0]), tar
     }));
   });
   await page.route('**/api/nutrition/targets?*', route => targets
-    ? json(route, 200, WEEK.map(date => ({date, dayType: 'Easy', fast: fast.includes(date), energyKcal: 2400, proteinG: 60, fatG: 27, carbsG: 150, weightKg: 80, weightDate: '2026-12-20', activity: {source: 'planned', kcal: 300}, defaults: []})))
+    ? json(route, 200, WEEK.map(date => ({date, dayType: 'easy', goalPhase: 'staySteady', fast: fast.includes(date), kcal: 2400, proteinG: 60, fatG: 27, carbsG: 150, restingKcal: 1750, activityKcal: 300, activitySource: 'planned', weightKg: 80, weightDate: '2026-12-20', settingsId: null})))
     : json(route, 404, {}));
   await page.route('**/api/nutrition/ai-error', route => json(route, 200, ai));
   await page.route('**/api/nutrition/meals/*', route => {
@@ -172,8 +172,8 @@ for (const width of [375, 1440]) {
       await expect(page.getByRole('heading', {level: 1, name: 'Change the meal'})).toBeFocused();
       await expect(page.getByLabel('Meal time')).toHaveValue('2026-12-22T12:00');
       await page.getByLabel('Portion of Rice bowl in grams').fill('350');
-      await expect(page.locator('#ed-totals')).toContainText('700 kcal');
-      await expect(page.locator('#ed-st-0')).toHaveText('Changed by you. It was 400 g');
+      await expect(page.locator('#p-totals')).toContainText('700 kcal');
+      await expect(page.locator('#st-0')).toHaveText('Changed by you. It was 400 g');
       await axe(page);
       await page.getByRole('button', {name: 'Save the change'}).click();
       await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeVisible();
@@ -203,12 +203,28 @@ for (const width of [375, 1440]) {
       await expect(page.locator('#live')).toHaveText('Deleted. It no longer counts.');
     });
 
+    test('Change the meal adds a food the AI missed, as the check of a proposal does (R85)', async ({page}) => {
+      const calls = await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Rice bowl'})]});
+      await open(page);
+      await page.getByRole('button', {name: 'Change Rice bowl'}).click();
+      await expect(page.locator('#st-0')).toHaveText('As confirmed');
+      await page.getByLabel('Add a food the AI missed').fill('porridge');
+      await page.getByRole('button', {name: 'Add', exact: true}).click();
+      await expect(page.locator('#st-1')).toHaveText('Added by you');
+      await expect(page.locator('#p-totals .is-sum dd')).toHaveText('1,150 kcal');
+      await expect(page.getByLabel('Add a food the AI missed')).toBeFocused();
+      await axe(page);
+      await page.getByRole('button', {name: 'Save the change'}).click();
+      await expect(page.locator('#n-day')).toHaveAccessibleName('Energy: 1,150 of 2,400 kilocalories counted');
+      expect(calls.put[0].body.items.map(i => [i.name, i.quantity, i.kcal])).toEqual([['Rice bowl', 100, 800], ['Porridge', 100, 350]]);
+    });
+
     test('Cancel leaves the meal as it was', async ({page}) => {
       const calls = await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Rice bowl'})]});
       await open(page);
       await page.getByRole('button', {name: 'Change Rice bowl'}).click();
       await page.getByRole('button', {name: 'Remove Rice bowl'}).click();
-      await expect(page.getByRole('button', {name: 'Keep one food, or delete the meal'})).toBeDisabled();
+      await expect(page.getByRole('button', {name: 'Add one food, or delete the meal'})).toBeDisabled();
       await page.getByRole('button', {name: 'Cancel'}).click();
       await expect(page.getByRole('button', {name: 'Change Rice bowl'})).toBeFocused();
       expect(calls.put).toHaveLength(0);

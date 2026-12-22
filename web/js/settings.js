@@ -12,7 +12,7 @@ let shellState = 'home';
 let S = fresh();
 
 function fresh() {
-  return {loaded: false, failed: false, noProfile: false, profile: null, current: null, defaults: [], history: [], targets: [], busy: false, fw: {day: 'SUNDAY', time: '20:00', hours: '36'}};
+  return {loaded: false, failed: false, noProfile: false, profile: null, current: null, defaults: [], history: [], targets: [], busy: false, body: {}, fw: {day: 'SUNDAY', time: '20:00', hours: '36'}};
 }
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -51,7 +51,8 @@ function head() {
 
 function bodyHtml() {
   const p = S.profile;
-  return blk(`<h2 class="heading" id="sb-h">Body</h2><div class="set2">${numField('se-weight', 'Body weight', kg(p.weightKg), 'kg', 'step="0.1" min="30" max="300" required')}${dateField('se-wdate', 'Weighed on', p.weightDate, `max="${todayIn(zone())}" required`)}</div>`
+  return blk(`<h2 class="heading" id="sb-h">Body</h2><div class="set2">${numField('se-weight', 'Body weight', S.body.weight ?? kg(p.weightKg), 'kg', 'step="0.1" min="30" max="300" required')}${dateField('se-wdate', 'Weighed on', S.body.date ?? p.weightDate, `max="${todayIn(zone())}" required`)}</div>`
+    + `<p class="te-hint">For a new weigh-in, change both. A weight saved with the same date replaces the one from that date.</p><div class="te-row">${btn('Save the weight', 'se-weigh', ' te-btn--small', S.busy ? ' disabled' : '')}</div>`
     + `<p class="te-hint">Height ${n(p.heightCm)} cm, born ${onDate(p.birthDate)}, ${esc(p.sex)}. Times in ${esc(String(p.zone).replace(/_/g, ' '))}.</p>`, ' aria-labelledby="sb-h"');
 }
 
@@ -85,7 +86,7 @@ function factorsHtml() {
   const c = S.current;
   const day = ([type, label]) => {
     const f = c[type];
-    return `<div class="te-field"><span class="te-legend">${label} days${tag(type)}</span><div class="set3">${numField(`se-${type}-act`, 'Planned activity', n(f.plannedActivityKcal), 'kcal', 'step="50" min="0" max="3000" required')}${numField(`se-${type}-p`, 'Protein', f.proteinGPerKg, 'g/kg', 'step="0.1" min="0" max="5" required')}${numField(`se-${type}-f`, 'Fat', f.fatGPerKg, 'g/kg', 'step="0.1" min="0" max="5" required')}</div></div>`;
+    return `<div class="te-field"><span class="te-legend">${label} days${tag(type)}</span><div class="set3">${numField(`se-${type}-act`, 'Planned activity', Math.round(+f.plannedActivityKcal || 0), 'kcal', 'step="50" min="0" max="3000" required')}${numField(`se-${type}-p`, 'Protein', f.proteinGPerKg, 'g/kg', 'step="0.1" min="0" max="5" required')}${numField(`se-${type}-f`, 'Fat', f.fatGPerKg, 'g/kg', 'step="0.1" min="0" max="5" required')}</div></div>`;
   };
   const share = ([key, label]) => numField(`se-share-${key}`, label, Math.round((c.phaseShares[key] || 0) * 100), '%', 'step="1" min="-50" max="50" required');
   return blk(`<h3 class="heading" id="sx-h">Factors</h3><p class="te-small te-soft">Marked default until you change them.</p>`
@@ -95,7 +96,7 @@ function factorsHtml() {
 }
 
 function targetRow(t) {
-  const kcal = +(t.kcal ?? t.energyKcal) || 0, type = DAY_TYPES.find(([v]) => v === String(t.dayType).toLowerCase());
+  const kcal = +t.kcal || 0, type = DAY_TYPES.find(([v]) => v === String(t.dayType).toLowerCase());
   return `<article class="te-meal"><div class="te-meal__top"><h4>${onDate(t.date, {weekday: 'short', day: 'numeric', month: 'short'})}, ${type ? type[1] : esc(t.dayType)}${t.fast ? ' <span class="te-tag">Fast</span>' : ''}</h4><span class="te-num">${n(kcal)} <small>kcal</small></span></div>`
     + `<p class="te-small">Protein ${n(t.proteinG)} g, carbs ${n(t.carbsG)} g, fat ${n(t.fatG)} g</p>`
     + `<p class="te-small te-soft">From ${kg(t.weightKg)} kg, weighed ${onDate(t.weightDate)}.</p></article>`;
@@ -204,9 +205,10 @@ async function save(change, keep) {
   ctx.say(res && res.ok ? 'Saved. Your targets are updated.' : res && res.status === 400 ? 'Not saved. Check the value.' : 'Not saved. TopEnd can’t reach its server. Try again.');
 }
 
-async function saveWeight(keep) {
+async function saveWeight() {
   if (S.busy) return;
   const weight = root.querySelector('#se-weight'), date = root.querySelector('#se-wdate');
+  for (const el of [weight, date]) if (!el.checkValidity()) { el.focus(); ctx.say(el.validationMessage || 'Check this field.'); return; }
   S.busy = true;
   const p = S.profile;
   let res = null;
@@ -214,13 +216,14 @@ async function saveWeight(keep) {
     res = await put('/api/nutrition/profile', {heightCm: p.heightCm, birthDate: p.birthDate, sex: p.sex, weightKg: +weight.value, weightDate: date.value, zone: p.zone});
     if (res.ok) {
       S.profile = await res.json();
+      S.body = {};
       await readTargets().catch(() => {});
     }
   } catch (e) {
     if (e instanceof ctx.SignedOut) { S.busy = false; return; }
   }
   S.busy = false;
-  render({keep});
+  render({keep: '[data-act="se-weigh"]'});
   ctx.say(res && res.ok ? 'Saved. Your targets are updated.' : res && res.status === 400 ? 'Not saved. Check the value.' : 'Not saved. TopEnd can’t reach its server. Try again.');
 }
 
@@ -363,6 +366,7 @@ async function eraseData(part) {
 const windows = () => (S.current.fastingWindows || []).map(w => ({startDay: w.startDay, startTime: hhmm(w.startTime), hours: +w.hours}));
 
 const ACTS = {
+  'se-weigh': saveWeight,
   'se-more': () => ctx.more(),
   'se-setup': () => location.reload(),
   'se-export': exportData,
@@ -386,7 +390,9 @@ function onClick(e) {
 }
 
 function onDraft(e) {
-  const el = e.target, k = {'fw-day': 'day', 'fw-time': 'time', 'se-fw-hours': 'hours'}[el.dataset.in];
+  const el = e.target, b = {'se-weight': 'weight', 'se-wdate': 'date'}[el.dataset.in];
+  if (b) { S.body[b] = el.value; return; }
+  const k = {'fw-day': 'day', 'fw-time': 'time', 'se-fw-hours': 'hours'}[el.dataset.in];
   if (!k) return;
   S.fw[k] = el.value;
   const out = root.querySelector('#se-fw-covers');
@@ -395,10 +401,9 @@ function onDraft(e) {
 
 function onChange(e) {
   const el = e.target, id = el.dataset.in || '';
-  if (!S.loaded || !id || id.startsWith('fw-') || id.startsWith('se-fw-')) return;
+  if (!S.loaded || !id || id === 'se-weight' || id === 'se-wdate' || id.startsWith('fw-') || id.startsWith('se-fw-')) return;
   const keep = '#' + CSS.escape(el.id);
   if (el.type !== 'radio' && !el.checkValidity()) { ctx.say(el.validationMessage || 'Check this field.'); return; }
-  if (id === 'se-weight' || id === 'se-wdate') { saveWeight(keep); return; }
   if (id === 'se-phase') { save({goalPhase: el.value}, keep); return; }
   const day = /^se-day-(\d)$/.exec(id);
   if (day) { const week = [...S.current.week]; week[+day[1]] = el.value; save({week}, keep); return; }
@@ -424,6 +429,7 @@ export async function mount(el, shellCtx, {focus = false, state = 'home'} = {}) 
     el.addEventListener('change', onDraft);
     el.addEventListener('change', onChange);
   }
+  if (focus) S.body = {};
   render({focus});
   if (state === 'home' && (focus || !S.loaded || S.failed)) {
     const drawn = await load();

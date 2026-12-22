@@ -18,8 +18,8 @@ async function setup(page) {
   await page.clock.setFixedTime(NOW);
   const calls = {settings: [], profile: [], targets: []};
   let profile = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: ZONE, author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
-  let current = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: {plannedActivityKcal: 600, proteinGPerKg: 2, fatGPerKg: 1}, easy: {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 1},
-    rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 1}, week: WEEK, goalPhase: 'staySteady', phaseShares: {loseFat: -0.2, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
+  let current = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: {plannedActivityKcal: 600, proteinGPerKg: 2, fatGPerKg: 1}, easy: {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 0.9},
+    rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 0.8}, week: WEEK, goalPhase: 'staySteady', phaseShares: {loseFat: -0.15, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
   const history = [current];
   await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => {
@@ -136,6 +136,20 @@ test('a factor edited loses "default"; the others keep it (R80)', async ({page})
   await expect(targets(page).first()).toContainText('Protein 176 g');
 });
 
+test('a planned activity of 1,000 kcal or more stays in its number field after the save (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  const activity = page.locator('#se-hard-act');
+  await expect(activity).toHaveValue('600');
+  await activity.fill('1200');
+  await activity.press('Enter');
+  await activity.blur();
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  expect(calls.settings).toEqual([{hard: {plannedActivityKcal: 1200, proteinGPerKg: 2, fatGPerKg: 1}}]);
+  await expect(page.locator('#se-hard-act')).toHaveAttribute('value', '1200');
+  await expect(page.locator('#se-hard-act')).toHaveValue('1200');
+});
+
 test('fasting window Sunday 20:00 for 36 h lists "covers Monday", is saved, and can be removed (R80)', async ({page}) => {
   const calls = await setup(page);
   await openSettings(page);
@@ -158,16 +172,20 @@ test('fasting window Sunday 20:00 for 36 h lists "covers Monday", is saved, and 
   expect(calls.settings.at(-1)).toEqual({fastingWindows: []});
 });
 
-test('body weight: a new weight and its date are saved to the profile and every target shows them (R80)', async ({page}) => {
+test('body weight: a new weight and its date are saved once, together, so the old weigh-in stays (R80)', async ({page}) => {
   const calls = await setup(page);
   await openSettings(page);
-  await page.getByLabel('Weighed on').fill('2026-12-23');
-  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
   await page.getByLabel('Body weight').fill('78.4');
   await page.getByLabel('Body weight').press('Tab');
-  await expect.poll(() => calls.profile.length).toBe(2);
-  expect(calls.profile.at(-1)).toEqual({heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 78.4, weightDate: '2026-12-23', zone: ZONE});
+  await page.getByRole('radiogroup', {name: /^Goal phase/}).getByRole('radio', {name: 'Get stronger'}).check();
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  await expect(page.getByLabel('Body weight')).toHaveValue('78.4');
+  await page.getByLabel('Weighed on').fill('2026-12-23');
+  expect(calls.profile).toEqual([]);
+  await page.getByRole('button', {name: 'Save the weight'}).click();
   await expect(targets(page).first()).toContainText('From 78.4 kg, weighed 23 Dec 2026.');
+  await expect(page.getByRole('button', {name: 'Save the weight'})).toBeFocused();
+  expect(calls.profile).toEqual([{heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 78.4, weightDate: '2026-12-23', zone: ZONE}]);
 });
 
 test('a save that cannot reach the server says so and keeps the value it had', async ({page}) => {
