@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy API (self-hosted runner)
+    name: Deploy app and API (self-hosted runner)
     # A manual run from another branch must not reach production.
     if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, oci]
@@ -31,30 +31,57 @@ jobs:
     timeout-minutes: 25
     env:
       TOPEND_PORT: ${{ vars.TOPEND_PORT || '8091' }}
+      GIT_SHA: ${{ github.sha }}
+      SPRING_AI_DEFAULT: ${{ vars.SPRING_AI_DEFAULT }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      FDC_API_KEY: ${{ secrets.FDC_API_KEY }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      TOPEND_OWNER_SUB: ${{ secrets.TOPEND_OWNER_SUB }}
+      MONGO_ROOT_USERNAME: ${{ vars.MONGO_ROOT_USERNAME || 'admin' }}
+      MONGO_ROOT_PASSWORD: ${{ secrets.MONGO_ROOT_PASSWORD }}
+      TOPEND_DB_PASSWORD: ${{ secrets.TOPEND_DB_PASSWORD }}
 
     steps:
+      # Before anything touches the VM: a missing secret leaves the running container in place.
+      - name: Check required secrets
+        run: |
+          missing=0
+          for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET TOPEND_OWNER_SUB MONGO_ROOT_PASSWORD TOPEND_DB_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Production secret $name is empty"
+              missing=1
+            fi
+          done
+          exit $missing
+
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
       - name: Write .env.prod
-        env:
-          SPRING_AI_DEFAULT: ${{ vars.SPRING_AI_DEFAULT }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          FDC_API_KEY: ${{ secrets.FDC_API_KEY }}
         run: |
           umask 077
           cat > .env.prod <<EOF
+          GIT_SHA=$GIT_SHA
           TOPEND_PORT=$TOPEND_PORT
           SPRING_AI_DEFAULT=$SPRING_AI_DEFAULT
           ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY
           OPENAI_API_KEY=$OPENAI_API_KEY
           FDC_API_KEY=$FDC_API_KEY
+          GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID
+          GOOGLE_CLIENT_SECRET=$GOOGLE_CLIENT_SECRET
+          TOPEND_OWNER_SUB=$TOPEND_OWNER_SUB
+          MONGO_ROOT_USERNAME=$MONGO_ROOT_USERNAME
+          MONGO_ROOT_PASSWORD=$MONGO_ROOT_PASSWORD
+          TOPEND_DB_PASSWORD=$TOPEND_DB_PASSWORD
           EOF
+          chmod 600 .env.prod
 
       # Build while the old container still serves: a broken build fails here and leaves
       # production running. The unit's `up --build` then reuses the cached layers.
+      # GIT_SHA reaches the image as a build argument through .env.prod.
       - name: Build image
         timeout-minutes: 15
         run: docker compose -f docker-compose.prod.yml --env-file .env.prod build

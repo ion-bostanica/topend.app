@@ -1,6 +1,6 @@
 # ADR 0003: In-memory persistence until the data model settles
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-0007](0007-mongodb-persistence.md)
 **Date:** 2026-08-19
 **Deciders:** unknown
 **Supersedes:** none

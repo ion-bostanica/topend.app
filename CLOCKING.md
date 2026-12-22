@@ -29,12 +29,12 @@ Full reference: docs/CLOCKING.md in the claude-workflow repo.
 | `local_tests_lane` | none |
 | `app_driver` | none — no feature map or app driver yet |
 | `ci_spill` | none |
-| `ci_runner` | `oci` |
+| `ci_runner` | `ubuntu-latest` — pull-request checks run on GitHub-hosted runners (`.github/workflows/ci.yml`); the repository is public, so a fork's pull request never runs on the Oracle machine. Only the deploy workflow (push to `main`) runs on `[self-hosted, oci]` |
 | `code_graph` | `on` |
 | `domain_model` | `docs/dbml/nutrition.dbml docs/architecture/workspace.dsl · debt ion-bostanica/topend.app tech-debt` |
 | `design_system` | none — no kit yet; one is designed in the design-kit step |
-| `design_kit` | none — set when this app's UI kit artifact is published |
-| `functional_spec` | `docs/specs/topend.md` |
+| `design_kit` | https://claude.ai/artifact/Apixc5Z8FoqKHwtR32iRkp — the owner's prototype "TopEnd — app prototype", chosen as the kit on 2026-12-13 |
+| `functional_spec` | `docs/specs/topend.md` (product vision: `docs/FUNCTIONAL_SPEC.md`) |
 | `store_apple` | none |
 | `store_play` | none |
 | `store_listing` | none |

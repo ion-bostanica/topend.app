@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md', '.claude/**', '.cursor/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    if: >-
+      (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Merge pull request '))
+      && github.event.action != 'converted_to_draft'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          run=true
+          if [ "$EVENT" = push ]; then
+            prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq length)
+            [ "$prs" -gt 0 ] && run=false
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '26'
+          cache: maven
+      - if: steps.gate.outputs.run == 'true'
+        working-directory: api
+        run: ./mvnw -B verify
+
+  web:
+    if: >-
+      (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Merge pull request '))
+      && github.event.action != 'converted_to_draft'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          run=true
+          if [ "$EVENT" = push ]; then
+            prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq length)
+            [ "$prs" -gt 0 ] && run=false
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - if: steps.gate.outputs.run == 'true'
+        working-directory: web
+        run: npm ci
+      - if: steps.gate.outputs.run == 'true'
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - if: steps.gate.outputs.run == 'true'
+        working-directory: web
+        run: npx playwright test
+
+  ci-result:
+    if: always()
+    needs: [api, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for r in $RESULTS; do
+            case $r in success|skipped) ;; *) echo "a needed job ended $r"; exit 1 ;; esac
+          done

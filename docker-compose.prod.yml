@@ -1,26 +1,65 @@
 # Production stack, run on the VM by topend.service (see deployment/README.md):
 #   docker compose -f docker-compose.prod.yml --env-file .env.prod up --build
 #
-# One service, published on loopback only. A Cloudflare Tunnel on the host is the sole path in
-# from the internet; no port is opened on the host firewall or the cloud security list.
+# The api is published on loopback only; a Cloudflare Tunnel on the host is the sole path in.
+# MongoDB publishes no port: only the services on this compose network reach it.
 
 name: topend
 
 services:
+  mongo:
+    image: docker.io/library/mongo:8
+    container_name: topend-mongo
+    restart: unless-stopped
+    environment:
+      # Read only on the first start of an empty data folder (deployment/README.md).
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?}
+      TOPEND_DB_PASSWORD: ${TOPEND_DB_PASSWORD:?}
+    volumes:
+      - /srv/topend/mongo:/data/db:Z
+      - ./deployment/mongo-init.js:/docker-entrypoint-initdb.d/topend-init.js:ro,z
+
+  backup:
+    image: docker.io/library/mongo:8
+    profiles: [backup]
+    depends_on: [mongo]
+    environment:
+      TOPEND_DB_PASSWORD: ${TOPEND_DB_PASSWORD:?}
+    volumes:
+      - /srv/topend/backups:/backups:Z
+    entrypoint:
+      - /bin/sh
+      - -euc
+      - |
+        umask 077
+        printf 'password: "%s"\n' "$$TOPEND_DB_PASSWORD" > /tmp/dump.yaml
+        file=/backups/topend-$$(date -u +%Y%m%dT%H%M%SZ).archive.gz
+        mongodump --host mongo --username topend --authenticationDatabase topend --db topend \
+          --config /tmp/dump.yaml --gzip --archive="$$file.part"
+        mv "$$file.part" "$$file"
+        ls -1t /backups/topend-*.archive.gz | tail -n +8 | xargs -r rm -f
+        echo "backup written: $$file"
+
   api:
     build:
-      context: ./api
+      context: .
+      dockerfile: api/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
     container_name: topend-api
     restart: unless-stopped
+    depends_on: [mongo]
     ports:
       - "127.0.0.1:${TOPEND_PORT:-8091}:8080"
     environment:
+      SPRING_MONGODB_URI: mongodb://topend:${TOPEND_DB_PASSWORD:?}@mongo:27017/topend?authSource=topend
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?}
+      TOPEND_OWNER_SUB: ${TOPEND_OWNER_SUB:?}
       SPRING_AI_DEFAULT: ${SPRING_AI_DEFAULT:-anthropic}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       FDC_API_KEY: ${FDC_API_KEY:-}
-      # Behind the tunnel: trust X-Forwarded-* so generated URLs (Swagger "servers") are https://<host>.
-      SERVER_FORWARD_HEADERS_STRATEGY: framework
-      # No MongoDB in production yet (persistence is in-memory, ADR 0003). Without this the Mongo
-      # health indicator waits 30 s for localhost:27017 and /actuator/health answers DOWN.
-      MANAGEMENT_HEALTH_MONGODB_ENABLED: "false"
+      SPRINGDOC_SWAGGER_UI_ENABLED: "false"
+      SPRINGDOC_API_DOCS_ENABLED: "false"
