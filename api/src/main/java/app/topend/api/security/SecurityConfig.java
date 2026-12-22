@@ -38,7 +38,7 @@ public class SecurityConfig {
 			+ "form-action 'self' https://accounts.google.com; frame-ancestors 'none'";
 
 	static final String[] OPEN_PATHS = { "/", "/index.html", "/css/**", "/js/**", "/fonts/**", "/icons/**", "/sw.js",
-			"/manifest.webmanifest", "/oauth2/**", "/login/**", "/actuator/health" };
+			"/manifest.webmanifest", "/privacy", "/privacy.html", "/oauth2/**", "/login/**", "/actuator/health" };
 
 	@Bean
 	OwnerOidcUserService ownerOidcUserService(@Value("${topend.owner-sub:}") String ownerSub) {

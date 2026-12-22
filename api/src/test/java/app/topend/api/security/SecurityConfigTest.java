@@ -56,7 +56,7 @@ import static org.springframework.security.test.web.reactive.server.SecurityMock
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockOidcLogin;
 
 @WebFluxTest(controllers = { MeController.class, NutritionController.class })
-@Import({ SecurityConfig.class, ApiPathPrefix.class, SecurityConfigTest.Fakes.class })
+@Import({ SecurityConfig.class, PrivacyPage.class, ApiPathPrefix.class, SecurityConfigTest.Fakes.class })
 @ImportAutoConfiguration(WebSessionIdResolverAutoConfiguration.class)
 @ExtendWith(OutputCaptureExtension.class)
 class SecurityConfigTest {
@@ -103,6 +103,21 @@ class SecurityConfigTest {
 	void unsignedHealthAndShellAreOpen() {
 		this.client.get().uri("/actuator/health").exchange().expectStatus().isOk();
 		this.client.get().uri("/").exchange().expectStatus().isOk();
+	}
+
+	@Test
+	void privacyPageAnswersWithoutASession() {
+		String page = this.client.get()
+			.uri("/privacy")
+			.exchange()
+			.expectStatus()
+			.isOk()
+			.expectHeader()
+			.contentTypeCompatibleWith(MediaType.TEXT_HTML)
+			.expectBody(String.class)
+			.returnResult()
+			.getResponseBody();
+		assertThat(page).contains("single-owner").contains("openid, email and profile").contains("backed up daily");
 	}
 
 	@Test
