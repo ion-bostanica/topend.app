@@ -32,6 +32,7 @@ import app.topend.api.nutrition.domain.targets.GoalPhase;
 import app.topend.api.nutrition.domain.targets.Profile;
 import app.topend.api.nutrition.domain.targets.TargetSettings;
 import com.mongodb.client.result.DeleteResult;
+import com.mongodb.client.result.UpdateResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,6 +43,7 @@ import org.mockito.Mockito;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
+import org.springframework.data.mongodb.core.ReplaceOptions;
 import org.springframework.data.mongodb.core.query.Query;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -94,6 +96,15 @@ class NutritionDataServiceTest {
 			.willAnswer(call -> put(call.getArgument(0), call.getArgument(1), false));
 		BDDMockito.given(template.save(ArgumentMatchers.<Object>any(), ArgumentMatchers.anyString()))
 			.willAnswer(call -> put(call.getArgument(0), call.getArgument(1), true));
+		BDDMockito
+			.given(template.findById(ArgumentMatchers.any(), ArgumentMatchers.<Class<Object>>any(),
+					ArgumentMatchers.anyString()))
+			.willAnswer(call -> all(call.getArgument(2)).filter(kept -> id(kept).equals(call.getArgument(0))).next());
+		BDDMockito
+			.given(template.replace(ArgumentMatchers.any(Query.class), ArgumentMatchers.<Object>any(),
+					ArgumentMatchers.any(ReplaceOptions.class), ArgumentMatchers.anyString()))
+			.willAnswer(call -> put(call.getArgument(1), call.getArgument(3), true)
+				.map(kept -> UpdateResult.acknowledged(1, 1L, null)));
 		BDDMockito.given(template.findAll(ArgumentMatchers.<Class<Object>>any(), ArgumentMatchers.anyString()))
 			.willAnswer(call -> all(call.getArgument(1)));
 		BDDMockito

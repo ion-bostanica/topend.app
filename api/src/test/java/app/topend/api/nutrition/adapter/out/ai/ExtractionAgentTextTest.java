@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ExtractionAgentTextTest {
 
 	static final String MEAL_JSON = """
-			{"items":[{"name":"boiled egg","fdcId":null,"quantity":100,"unit":"g","liquid":false,"confidence":0.7}],
+			{"items":[{"name":"boiled egg","fdcId":null,"quantity":100,"unit":"g","confidence":0.7}],
 			 "confidence":0.6}""";
 
 	static final String SEARCH_JSON = """

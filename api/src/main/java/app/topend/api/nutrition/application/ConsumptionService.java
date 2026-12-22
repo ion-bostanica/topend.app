@@ -27,7 +27,8 @@ import reactor.core.publisher.Mono;
 
 /**
  * Proposals are stored apart from meals; a meal exists only once the owner confirms (R13,
- * R14). The service times every AI call and fails it past {@link #CEILING} (R17, R70).
+ * R14). The meal takes its proposal's id, so one proposal can only ever give one meal, and a
+ * proposal is marked confirmed only after its meal is stored. The service times every AI call and fails it past {@link #CEILING} (R17, R70).
  */
 @Service
 public class ConsumptionService implements ConsumptionUseCase {
@@ -79,7 +80,9 @@ public class ConsumptionService implements ConsumptionUseCase {
 	@Override
 	public Mono<Void> reject(String proposalId) {
 		return unconfirmed(proposalId)
-			.flatMap(proposal -> this.proposals.save(proposal.withStatus(MealProposal.Status.rejected)))
+			.flatMap(proposal -> this.meals.findById(proposal.id())
+				.flatMap(meal -> alreadyConfirmed(proposal))
+				.switchIfEmpty(Mono.defer(() -> this.proposals.save(proposal.withStatus(MealProposal.Status.rejected)))))
 			.then();
 	}
 
@@ -93,12 +96,21 @@ public class ConsumptionService implements ConsumptionUseCase {
 			String author) {
 		return unconfirmed(proposalId).flatMap(proposal -> {
 			Instant now = this.clock.instant();
-			Meal meal = Meal.confirm(UUID.randomUUID().toString(), proposal, eatenAt != null ? eatenAt : now, items,
+			Meal meal = Meal.confirm(proposal.id(), proposal, eatenAt != null ? eatenAt : now, items,
 					author, now);
 			return this.meals.save(meal)
-				.flatMap(saved -> this.proposals.save(proposal.withStatus(MealProposal.Status.confirmed))
-					.thenReturn(saved));
+				.flatMap(saved -> markConfirmed(proposal).thenReturn(saved))
+				.switchIfEmpty(Mono.defer(() -> alreadyConfirmed(proposal).then(Mono.empty())));
 		});
+	}
+
+	private Mono<MealProposal> markConfirmed(MealProposal proposal) {
+		return this.proposals.save(proposal.withStatus(MealProposal.Status.confirmed));
+	}
+
+	private Mono<MealProposal> alreadyConfirmed(MealProposal proposal) {
+		return markConfirmed(proposal)
+			.then(Mono.error(() -> new Conflict("proposal " + proposal.id() + " is already a meal")));
 	}
 
 	@Override
@@ -106,13 +118,18 @@ public class ConsumptionService implements ConsumptionUseCase {
 		return live(mealId).flatMap(meal -> this.proposals.findById(meal.proposalId())
 			.map(MealProposal::totals)
 			.defaultIfEmpty(Meal.Totals.ZERO)
-			.flatMap(proposed -> this.meals.save(meal.correct(eatenAt != null ? eatenAt : meal.eatenAt(), items,
-					proposed, author, this.clock.instant()))));
+			.flatMap(proposed -> next(meal.correct(eatenAt != null ? eatenAt : meal.eatenAt(), items, proposed,
+					author, this.clock.instant()))));
 	}
 
 	@Override
 	public Mono<Void> delete(String mealId, String author) {
-		return live(mealId).flatMap(meal -> this.meals.save(meal.delete(author, this.clock.instant()))).then();
+		return live(mealId).flatMap(meal -> next(meal.delete(author, this.clock.instant()))).then();
+	}
+
+	private Mono<Meal> next(Meal version) {
+		return this.meals.save(version)
+			.switchIfEmpty(Mono.error(() -> new Conflict("meal " + version.id() + " was changed meanwhile")));
 	}
 
 	@Override

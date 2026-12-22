@@ -379,7 +379,7 @@ async function eraseData(part) {
     running.erase = false;
   }
   S = fresh();
-  ctx.erased();
+  ctx.erased(part);
   if (await load() !== false) render({keep: '[data-act="se-erase"]'});
 }
 

@@ -1,5 +1,6 @@
 package app.topend.api.nutrition;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -11,9 +12,12 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.http.HttpMethod.GET;
 
@@ -47,6 +51,21 @@ class FdcClientTest {
 		assertThat(apple.foodNutrients()).extracting(FdcClient.FoodNutrient::nutrientName)
 			.contains("Energy", "Iron, Fe");
 		assertThat(apple.foodNutrients().getFirst().value()).isEqualTo(59.0);
+	}
+
+	@Test
+	void theKeyIsInNoExceptionMessage() {
+		server.expect(requestTo(org.hamcrest.Matchers.containsString("query=kimchi"))).andRespond(withServerError());
+		server.expect(requestTo(org.hamcrest.Matchers.containsString("query=apple")))
+			.andRespond(withException(new IOException("connection reset")));
+
+		for (String query : List.of("kimchi", "apple")) {
+			assertThatThrownBy(() -> client.search(query)).satisfies(thrown -> {
+				for (Throwable at = thrown; at != null; at = at.getCause()) {
+					assertThat(String.valueOf(at)).doesNotContain("test-api-key");
+				}
+			});
+		}
 	}
 
 }

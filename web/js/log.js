@@ -5,6 +5,8 @@ export const TOP_TOKENS = 15000;
 export const LIMIT_MS = 60000;
 const LONG_EDGE = 1280;
 const CONF = ['', 'A guess: check the portion', 'Fairly sure', 'Sure of this'];
+const SETTLED = {title: 'Already settled.', text: 'This meal was already added or discarded. Nothing more was counted.'};
+const GONE = {title: 'This proposal is gone.', text: 'It is no longer stored, so it can’t be added. Nothing was counted. Log the meal again.'};
 const NO_CONNECTION = 'No connection. Your meal is kept on this device until you send or discard it.';
 
 let ctx = null;
@@ -15,7 +17,7 @@ let ticker = 0;
 let S = fresh();
 
 function fresh(keep = {}) {
-  return {stage: 'capture', capture: null, proposal: null, items: [], time: '', meal: null, day: null, error: '', notice: '', unsent: keep.unsent || [], typed: '', busy: ''};
+  return {stage: 'capture', capture: null, proposal: null, items: [], time: '', meal: null, day: null, dayDate: '', sentOn: new Set(), error: '', notice: null, unsent: keep.unsent || [], typed: '', adding: '', busy: ''};
 }
 
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -53,6 +55,13 @@ export function fromWall(wall, tz) {
 const tz = () => zone || deviceZone();
 const hhmm = iso => toWall(Date.parse(iso), tz()).slice(11);
 const today = () => toWall(Date.now(), tz()).slice(0, 10);
+const dateOf = iso => toWall(Date.parse(iso), tz()).slice(0, 10);
+const mealDate = () => (S.time || '').slice(0, 10) || today();
+function dayWord(date) {
+  if (date === today()) return 'today';
+  const year = date.slice(0, 4) === today().slice(0, 4) ? {} : {year: 'numeric'};
+  return new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short', ...year, timeZone: 'UTC'}).replace(',', '');
+}
 function madeAt(iso) {
   const wall = toWall(Date.parse(iso), tz());
   if (wall.slice(0, 10) === today()) return wall.slice(11);
@@ -127,6 +136,18 @@ async function shrink(file) {
 // ---------- items: TopEnd does the sums from the AI's values for its portion ----------
 const confStep = c => c < 0.5 ? 1 : c < 0.8 ? 2 : 3;
 export const toItem = (src, how) => ({src, how, q: +src.quantity || 0, was: +src.quantity || 0});
+// A portion has to be above 0; a food stored at 0 has no values left to scale.
+export function portionProblem(it) {
+  if (!(+it.src.quantity > 0)) return `No values at 0 ${it.src.unit || 'g'}. Remove it and add it again.`;
+  return it.q > 0 ? '' : 'Enter a portion above 0, or remove it.';
+}
+export function badPortion({ctx, root, items}) {
+  const i = items.findIndex(portionProblem);
+  if (i < 0) return false;
+  ctx.say(`Not saved. ${items[i].src.name || 'Food'}: ${portionProblem(items[i])}`);
+  root.querySelector(`#qty-${i}`)?.focus();
+  return true;
+}
 const isGuess = it => it.how === 'ai' && it.q === it.was;
 
 export function scaled(it) {
@@ -150,6 +171,8 @@ export function totals(items) {
 const current = () => S.items.map(scaled);
 const unitWord = u => u === 'ml' ? 'millilitres' : 'grams';
 function itemState(it) {
+  const problem = portionProblem(it);
+  if (problem) return problem;
   if (it.how === 'mine') return 'Added by you';
   if (it.q !== it.was) return `Changed by you. ${it.how === 'ai' ? 'The AI guessed' : 'It was'} ${n(it.was)} ${it.src.unit || 'g'}`;
   return it.how === 'ai' ? `AI guess. ${CONF[confStep(+it.src.confidence || 0)]}` : 'As confirmed';
@@ -180,12 +203,29 @@ const costLink = p => `<button class="te-link" type="button" data-act="lg-cost">
 // ---------- the day's energy as a level (kit), when the day's target is known ----------
 export const figSize = (s, past) => { const L = String(s).length, i = L <= 3 ? 0 : L === 4 ? 1 : L === 5 ? 2 : 3; return (past ? [64, 64, 56, 48] : [140, 116, 92, 72])[i]; };
 
+const TOP_LINE = 52, ROOM = 508, FIGURE_GAP = 24, FIGURE_REST = 54, LABEL = 36, LAYER = 44;
+
+// Only as tall as its content: the gap above the figure is fixed, what is counted keeps its share of the
+// rest, and the layers, the label of what is proposed and the part under the sheet keep the room they need.
+function fitted(o, fs, full) {
+  const at = o.lv + (o.pv || 0), foot = o.foot || 0, layers = (o.layers || []).length;
+  const head = Math.min(FIGURE_GAP + FIGURE_REST + Math.round(fs * 0.8), (1 - at) * ROOM), all = head / (1 - at);
+  const rows = o.lv > 0 ? Math.min(o.lv * full, 24 + foot + layers * LAYER + (layers - 1) * 8) : 0;
+  let light = Math.max(o.lv * all, rows);
+  const mist = o.pv ? Math.max(o.pv * all, LABEL, foot + LABEL - light) : 0;
+  light = Math.min(light, full - head - mist);
+  const H = Math.round(head + light + mist);
+  return {h: TOP_LINE + H, lv: r4(light / H), pv: r4(mist / H)};
+}
+
 export function level(id, o) {
-  const h = o.h || 520, lv = r4(o.lv), pv = r4(o.pv), at = Math.min(1, lv + pv), over = lv + pv > 1;
-  const H = h - (over ? 150 : 52), fs0 = figSize(o.fig), high = !over && (1 - at) * H < Math.round(fs0 * 0.8) + 64;
+  let h = o.h || 520, lv = r4(o.lv), pv = r4(o.pv);
+  const at = Math.min(1, lv + pv), over = lv + pv > 1;
+  const H = h - (over ? 150 : 52), fs0 = figSize(o.fig), high = !over && (1 - at) * (o.fit ? ROOM : H) < Math.round(fs0 * 0.8) + 64;
   const fs = high ? Math.round(fs0 * 0.66) : fs0, heroH = Math.round(fs * 0.8) + 64;
   const gh = Math.round(Math.min(pv, Math.max(0, 1 - lv)) * H);
   const under = high && pv && gh < heroH && Math.min(1, lv) * H >= heroH + 30, thru = high && pv && gh < heroH && !under;
+  if (o.fit && !over && !high) ({h, lv, pv} = fitted(o, fs, H));
   const vars = `--h:${h}px;--lv:${lv};--pv:${pv};--hero-h:${high && pv && !under ? Math.max(0, heroH - gh) : heroH}px${under ? ';--hl:min(var(--lv),1)' : ''}${o.foot ? `;--foot:${o.foot}px` : ''}`;
   return `<section class="te-level${over ? ' te-level--over' : ''}${high ? ' te-level--high' : ''}${thru ? ' te-level--thru' : ''}" id="${id}" aria-label="${o.label}" data-v="${vars}">
 <p class="te-top"><span>${o.top[0]}</span><span>${o.top[1]}</span></p>
@@ -200,24 +240,31 @@ const mealLayers = meals => meals.map(m => ({w: mealKcal(m), name: esc(mealName(
 
 function dayLevel(id, o = {}) {
   const d = S.day, top = d.top, k = d.meals.reduce((a, m) => a + mealKcal(m), 0), pend = o.pend || 0, sum = k + pend, sfx = pend ? ' if you add it' : '';
-  return level(id, {h: o.h, foot: o.foot, lv: k / top, pv: pend / top, top: ['Top end', n(top) + ' kcal'], fig: n(Math.max(0, top - sum)), cap: 'kcal of headroom' + sfx,
+  return level(id, {h: o.h, foot: o.foot, fit: true, lv: k / top, pv: pend / top, top: ['Top end', n(top) + ' kcal'], fig: n(Math.max(0, top - sum)), cap: 'kcal of headroom' + sfx,
     over: ['+' + n(sum - top), 'kcal over the top end' + sfx], layers: mealLayers(d.meals), mist: 'Proposed, not counted yet',
     label: `Energy: ${n(k)} of ${n(top)} kilocalories counted${pend ? `, ${n(pend)} more proposed and not counted yet` : ''}`});
 }
 
-async function loadDay() {
-  const day = today(), q = `from=${day}&to=${day}`;
+async function readDay(date) {
+  const q = `from=${date}&to=${date}`;
   try {
     const [days, targets] = await Promise.all([
       ctx.api(`/api/nutrition/days?${q}&zone=${encodeURIComponent(tz())}`),
-      ctx.api(`/api/nutrition/targets?${q}`),
+      ctx.api(`/api/nutrition/targets?${q}`).catch(e => { if (e instanceof ctx.SignedOut) throw e; return null; }),
     ]);
-    if (!days.ok || !targets.ok) { S.day = null; return; }
-    const [d] = await days.json(), [t] = await targets.json();
-    S.day = t && +t.kcal > 0 ? {top: +t.kcal, meals: (d && d.meals) || []} : null;
+    if (!days.ok) return null;
+    const [d] = await days.json(), [t] = targets && targets.ok ? await targets.json().catch(() => []) : [];
+    return {top: t && +t.kcal > 0 ? +t.kcal : 0, meals: (d && d.meals) || []};
   } catch {
-    S.day = null;
+    return null;
   }
+}
+
+async function loadDay(date) {
+  const state = S;
+  state.dayDate = date;
+  const d = await readDay(date);
+  if (S === state && state.dayDate === date) state.day = d && d.top ? d : null;
 }
 
 async function loadZone() {
@@ -240,7 +287,7 @@ function unsentHtml() {
 }
 
 function captureHtml() {
-  const note = S.notice ? `<section class="s1-note" aria-labelledby="lg-note"><h2 id="lg-note">No connection.</h2><p class="te-small">${S.notice}</p></section>` : '';
+  const note = S.notice ? `<section class="s1-note" aria-labelledby="lg-note"><h2 id="lg-note">${S.notice.title}</h2><p class="te-small">${S.notice.text}</p></section>` : '';
   return head('Log a meal', 'Take a photo of your plate. The AI names the foods, you check the portions, TopEnd does the sums.') + note
     + '<div class="viewfinder" aria-hidden="true"><div class="plate"><i class="f1"></i><i class="f2"></i><i class="f3"></i></div></div>'
     + blk(`<input type="file" id="lg-photo" accept="image/*" hidden>${btn('Take or choose a photo', 'lg-shoot', ' te-btn--primary te-btn--block')}<p class="te-small te-soft">The photo goes to your AI provider to name the foods. Top ends for each meal: ${n(TOP_TOKENS)} tokens and ${sec(TOP_MS)} s.</p>`)
@@ -281,11 +328,12 @@ function totalsHtml(items) {
 }
 
 // The check of a meal's foods: a proposal here, a saved meal in Change the meal (nutrition.js).
-export const checkHtml = (items, time, busy) => `<ul>${items.map(itemRow).join('')}</ul>
-<form class="te-field" id="lg-add"><label for="p-add">Add a food the AI missed</label><div class="coach-form"><input class="te-input" id="p-add" type="text" autocomplete="off" maxlength="200" required placeholder="A glass of milk"><button class="te-btn" type="submit"${busy === 'add' ? ' disabled' : ''}>${busy === 'add' ? 'Adding' : 'Add'}</button></div></form>
+export const checkHtml = (items, time, busy, adding = '') => `<ul>${items.map(itemRow).join('')}</ul>
+<form class="te-field" id="lg-add"><label for="p-add">Add a food the AI missed</label><div class="coach-form"><input class="te-input" id="p-add" type="text" autocomplete="off" maxlength="200" required placeholder="A glass of milk" value="${esc(adding)}"><button class="te-btn" type="submit"${busy === 'add' ? ' disabled' : ''}>${busy === 'add' ? 'Adding' : 'Add'}</button></div></form>
 <div class="te-field"><label for="p-time">Meal time</label><input class="te-input" id="p-time" type="datetime-local" required value="${time}" data-in="time"></div>
 <div class="te-totals" id="p-totals">${totalsHtml(items)}</div>`;
 
+const saveLabel = () => !S.items.length ? 'Add one food first' : `${S.busy === 'save' ? 'Adding to' : 'Add to'} ${dayWord(mealDate())}`;
 const proposalLevel = () => S.day ? dayLevel('p-level', {h: 560, foot: 56, pend: totals(current()).k}) : '';
 
 function proposalHtml() {
@@ -293,8 +341,8 @@ function proposalHtml() {
   return head('Check the proposal', 'The AI named the foods and guessed the grams. Correct a portion, remove what is wrong, add what is missing. TopEnd does the sums.')
     + proposalLevel()
     + `<section class="te-sheet${S.day ? ' te-sheet--dock' : ''}" aria-label="AI proposal"><p class="te-small te-soft">${esc(p.provider || 'The AI')} found ${p.items.length} ${p.items.length === 1 ? 'food' : 'foods'}. Nothing is counted until you add it.</p>
-${checkHtml(S.items, S.time, S.busy)}
-<div class="te-row">${btn(any ? (S.busy === 'save' ? 'Adding to today' : 'Add to today') : 'Add one food first', 'lg-save', ' te-btn--primary', any && !S.busy ? '' : ' disabled')}${btn('Discard', 'lg-reject', '', S.busy ? ' disabled' : '')}</div>
+${checkHtml(S.items, S.time, S.busy, S.adding)}
+<div class="te-row">${btn(saveLabel(), 'lg-save', ' te-btn--primary', any && !S.busy ? '' : ' disabled')}${btn('Discard', 'lg-reject', '', S.busy ? ' disabled' : '')}</div>
 ${costLink(p)}</section>`;
 }
 
@@ -307,8 +355,8 @@ ${p ? costLink(p) : ''}</article>`;
 }
 
 function savedHtml() {
-  const m = S.meal;
-  return head('Added to today', `${n(totals(m.items || []).k)} kcal now counts toward today.`)
+  const m = S.meal, day = dayWord(dateOf(m.eatenAt));
+  return head(`Added to ${day}`, `${n(totals(m.items || []).k)} kcal now counts toward ${day}.`)
     + (S.day ? dayLevel('s-day', {h: 420}) : '')
     + blk(mealRow(m) + `<div class="te-row">${btn('Done', 'lg-done', ' te-btn--primary')}${btn('Log another', 'lg-again')}</div>`);
 }
@@ -359,20 +407,25 @@ async function refreshUnsent() {
   S.unsent = await pending.list();
 }
 
-async function keepUnsent() {
+async function keepCapture() {
+  const c = S.capture;
   try {
-    const rec = await pending.keep(S.capture);
-    S.capture.pendingId = rec.id;
+    const rec = await pending.keep(c);
+    c.pendingId = rec.id;
   } catch { /* storage off: the capture stays on screen only */ }
   await refreshUnsent();
-  S.notice = NO_CONNECTION;
+}
+
+async function keepUnsent() {
+  await keepCapture();
+  S.notice = {title: 'No connection.', text: NO_CONNECTION};
   S.typed = '';
   go('capture', NO_CONNECTION);
 }
 
 async function send() {
   const c = S.capture;
-  S.notice = '';
+  S.notice = null;
   if (!navigator.onLine) return keepUnsent();
   S.started = Date.now();
   clearInterval(ticker);
@@ -407,11 +460,12 @@ async function send() {
   S.proposal = p;
   S.items = p.items.map(it => toItem(it, 'ai'));
   S.time = toWall(Date.parse(c.takenAt) || Date.now(), tz());
-  await loadDay();
+  await loadDay(mealDate());
   go('proposal', `Check the proposal. ${p.items.length} ${p.items.length === 1 ? 'food' : 'foods'} found.`);
 }
 
-function fail(kind) {
+async function fail(kind) {
+  await keepCapture();
   S.error = kind;
   const [title] = FAIL[kind];
   go('failed', title + '.');
@@ -424,6 +478,7 @@ const checking = () => {
 
 export async function addFood({ctx, root, state, items, render, open}, text) {
   state.busy = 'add';
+  state.adding = text;
   render({keep: '#p-add'});
   let found = null, why = 'Could not add it. Try again.';
   try {
@@ -436,13 +491,12 @@ export async function addFood({ctx, root, state, items, render, open}, text) {
   state.busy = '';
   if (found && found.length) {
     items.push(...found.map(it => toItem(it, 'mine')));
+    state.adding = '';
     render({keep: '#p-add'});
     ctx.say(`Added ${found.map(i => i.name).join(', ')}.`);
     return;
   }
   render({keep: '#p-add'});
-  const box = root.querySelector('#p-add');
-  if (box) box.value = text;
   ctx.say(why);
 }
 
@@ -456,16 +510,49 @@ export function changePortion({root, items}, el) {
   const i = +el.dataset.id, it = items[i];
   if (!it) return;
   const v = +el.value;
-  it.q = Number.isFinite(v) && v >= 0 ? v : 0;
+  it.q = Number.isFinite(v) && v > 0 ? v : 0;
+  el.setAttribute('aria-invalid', String(!!portionProblem(it)));
   el.classList.toggle('is-ai', isGuess(it));
   root.querySelector(`#st-${i}`).textContent = itemState(it);
   root.querySelector('#p-totals').innerHTML = totalsHtml(items);
 }
 
+const leave = notice => {
+  S = fresh({unsent: S.unsent});
+  S.notice = notice;
+  go('capture', `${notice.title} ${notice.text}`);
+};
+
+// 409: the proposal is a meal already, or discarded. The day says which.
+async function settled(state) {
+  for (const date of new Set([...state.sentOn, mealDate()])) {
+    const d = await readDay(date);
+    if (S !== state) return;
+    const meal = d && d.meals.find(m => m.proposalId === state.proposal.id);
+    if (!meal) continue;
+    state.busy = '';
+    state.meal = meal;
+    state.day = d.top ? d : null;
+    const day = dayWord(dateOf(meal.eatenAt));
+    go('saved', `This meal was already added to ${day}. It counts once.`);
+    return;
+  }
+  leave(SETTLED);
+}
+
+// True when the answer ended the proposal: settled earlier, or erased.
+async function ended(res, state) {
+  if (res && res.status === 409) { await settled(state); return true; }
+  if (res && res.status === 404) { leave(GONE); return true; }
+  return false;
+}
+
 async function save() {
-  const eaten = fromWall(S.time, tz());
+  const state = S, eaten = fromWall(S.time, tz());
   if (!eaten) { ctx.say('Enter the meal time.'); root.querySelector('#p-time')?.focus(); return; }
+  if (badPortion(checking())) return;
   S.busy = 'save';
+  S.sentOn.add(mealDate());
   render({keep: '[data-act="lg-save"]'});
   let res = null;
   try {
@@ -473,6 +560,8 @@ async function save() {
   } catch (e) {
     if (e instanceof ctx.SignedOut) return;
   }
+  ctx.wrote();
+  if (S !== state || await ended(res, state)) return;
   S.busy = '';
   if (!res || !res.ok) {
     render({keep: '[data-act="lg-save"]'});
@@ -481,11 +570,13 @@ async function save() {
   }
   const meal = await res.json().catch(() => ({}));
   S.meal = {eatenAt: eaten.toISOString(), source: S.proposal.source, items: current(), ...meal};
-  await loadDay();
-  go('saved', 'Added to today.');
+  const date = dateOf(S.meal.eatenAt);
+  await loadDay(date);
+  if (S === state) go('saved', `Added to ${dayWord(date)}.`);
 }
 
 async function reject() {
+  const state = S;
   S.busy = 'reject';
   render();
   let res = null;
@@ -494,6 +585,7 @@ async function reject() {
   } catch (e) {
     if (e instanceof ctx.SignedOut) return;
   }
+  if (S !== state || await ended(res, state)) return;
   S.busy = '';
   if (!res || !res.ok) { render({keep: '[data-act="lg-reject"]'}); ctx.say('Not discarded. TopEnd can’t reach its server. Try again.'); return; }
   S = fresh({unsent: S.unsent});
@@ -519,7 +611,7 @@ async function sendUnsent(id) {
 async function dropUnsent(id) {
   await pending.discard(id).catch(() => {});
   await refreshUnsent();
-  if (!S.unsent.length) S.notice = '';
+  if (!S.unsent.length) S.notice = null;
   render({focus: !S.unsent.length});
   if (S.unsent.length) root.querySelector('[data-act="lg-send"]')?.focus();
   ctx.say('Discarded.');
@@ -529,8 +621,10 @@ async function dropUnsent(id) {
 const ACTS = {
   'lg-shoot': () => root.querySelector('#lg-photo').click(),
   'lg-retry': () => send(),
-  'lg-type': () => {
-    S.typed = S.capture && S.capture.kind === 'typed' ? S.capture.text : '';
+  'lg-type': async () => {
+    const c = S.capture, words = c.kind === 'typed';
+    S.typed = words ? c.text : '';
+    if (words && c.pendingId) { await pending.discard(c.pendingId).catch(() => {}); await refreshUnsent(); }
     go('capture', '', '#lg-text');
   },
   'lg-remove': el => removeFood(checking(), +el.dataset.id),
@@ -550,11 +644,30 @@ function onClick(e) {
 
 function onInput(e) {
   const el = e.target;
-  if (el.dataset.in === 'time') { S.time = el.value; return; }
+  if (el.id === 'p-add') { S.adding = el.value; return; }
+  if (el.dataset.in === 'time') { S.time = el.value; followDay(); return; }
   if (el.dataset.in !== 'qty') return;
   changePortion(checking(), el);
-  const lvl = root.querySelector('#p-level');
-  if (lvl) { lvl.outerHTML = proposalLevel(); applyVars(root.querySelector('#p-level')); }
+  drawDay();
+}
+
+// In place, so the field being typed in keeps its focus.
+function drawDay() {
+  const sheet = root.querySelector('.te-sheet'), button = root.querySelector('[data-act="lg-save"]');
+  if (S.stage !== 'proposal' || !sheet) return;
+  root.querySelector('#p-level')?.remove();
+  sheet.insertAdjacentHTML('beforebegin', proposalLevel());
+  sheet.classList.toggle('te-sheet--dock', !!S.day);
+  applyVars(root);
+  button.textContent = saveLabel();
+}
+
+async function followDay() {
+  const date = mealDate();
+  drawDay();
+  if (date === S.dayDate) return;
+  await loadDay(date);
+  if (root && root.isConnected) drawDay();
 }
 
 function onSubmit(e) {
@@ -594,6 +707,14 @@ export async function mount(el, shellCtx, {focus = false} = {}) {
   if (root === el && S.stage === 'capture' && (S.unsent.length !== had || !hadZone)) render();
 }
 
+// A failed capture is under "Not sent yet" by now; with storage off it stays on the failed screen.
 export function again() {
-  if (S.stage === 'saved' || S.stage === 'failed') S = fresh({unsent: S.unsent});
+  if (S.stage === 'saved' || (S.stage === 'failed' && S.capture.pendingId)) S = fresh({unsent: S.unsent});
+}
+
+// After an erase that covers meals: the open proposal is gone from the store. What waits on the device stays.
+export function forget() {
+  if (!S.proposal) return;
+  S = fresh({unsent: S.unsent});
+  if (root && root.isConnected) go('capture');
 }

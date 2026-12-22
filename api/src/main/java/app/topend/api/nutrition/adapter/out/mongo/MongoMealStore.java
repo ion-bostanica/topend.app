@@ -9,8 +9,10 @@ import app.topend.api.nutrition.application.port.out.MealStore;
 import app.topend.api.nutrition.domain.Meal;
 import app.topend.api.nutrition.domain.MealVersion;
 import com.mongodb.client.result.DeleteResult;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
+import org.springframework.data.mongodb.core.ReplaceOptions;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Component;
@@ -19,7 +21,9 @@ import reactor.core.publisher.Mono;
 
 /**
  * {@code meals} holds each meal's latest version; {@code meal_versions} is append-only and
- * keeps every version, deleted ones included (R85).
+ * keeps every version, deleted ones included (R85). A single MongoDB node has no transactions, so
+ * {@code meals} is written first and decides which version counts; the history only ever gets
+ * versions that were stored there, and the next write puts back one a failure left out.
  */
 @Component
 public class MongoMealStore implements MealStore, NutritionDataService.Records {
@@ -36,7 +40,28 @@ public class MongoMealStore implements MealStore, NutritionDataService.Records {
 
 	@Override
 	public Mono<Meal> save(Meal meal) {
-		return this.mongo.insert(meal.snapshot(), VERSIONS).then(this.mongo.save(meal, MEALS));
+		Mono<Meal> stored = meal.version() == 1 ? create(meal) : replace(meal);
+		return stored.flatMap(latest -> remember(latest).thenReturn(latest));
+	}
+
+	private Mono<Meal> create(Meal meal) {
+		return this.mongo.insert(meal, MEALS)
+			.onErrorResume(DuplicateKeyException.class,
+					taken -> findById(meal.id()).flatMap(this::remember).then(Mono.empty()));
+	}
+
+	private Mono<Meal> replace(Meal meal) {
+		int before = meal.version() - 1;
+		Query unchanged = Query.query(Criteria.where("_id").is(meal.id()).and("version").is(before));
+		return findById(meal.id()).filter(current -> current.version() == before)
+			.flatMap(current -> remember(current)
+				.then(Mono.defer(() -> this.mongo.replace(unchanged, meal, ReplaceOptions.none(), MEALS))))
+			.filter(result -> result.getMatchedCount() == 1)
+			.map(result -> meal);
+	}
+
+	private Mono<MealVersion> remember(Meal meal) {
+		return this.mongo.save(meal.snapshot(), VERSIONS);
 	}
 
 	@Override

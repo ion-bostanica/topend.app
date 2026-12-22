@@ -26,18 +26,22 @@ const avg = (photo, typed) => ({photo: {count: photo[0], meanKcal: photo[1], mea
 async function setup(page, {meals = [], fast = [], ai = avg([0, 0], [0, 0]), targets = true} = {}) {
   await page.clock.setFixedTime(NOW);
   const store = new Map(meals.map(m => [m.id, m]));
-  const calls = {put: [], del: [], proposals: 0};
+  const calls = {put: [], del: [], proposals: 0, days: 0, holdDays: null, daysStatus: 200};
   const dateOf = m => new Date(Date.parse(m.eatenAt) + 3600000).toISOString().slice(0, 10);
   await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => json(route, 200, {heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: ZONE}));
-  await page.route('**/api/nutrition/days?*', route => {
+  await page.route('**/api/nutrition/days?*', async route => {
+    calls.days++;
     const url = new URL(route.request().url());
     expect(url.searchParams.get('zone')).toBe(ZONE);
     const dates = WEEK.filter(d => d >= url.searchParams.get('from') && d <= url.searchParams.get('to'));
-    return json(route, 200, dates.map(date => {
+    const body = dates.map(date => {
       const list = [...store.values()].filter(m => !m.deleted && dateOf(m) === date);
       return {date, totals: list.reduce((t, m) => ({kcal: t.kcal + m.totals.kcal}), {kcal: 0}), meals: list};
-    }));
+    });
+    const {daysStatus} = calls;
+    await calls.holdDays;
+    return json(route, daysStatus, body);
   });
   await page.route('**/api/nutrition/targets?*', route => targets
     ? json(route, 200, WEEK.map(date => ({date, dayType: 'easy', goalPhase: 'staySteady', fast: fast.includes(date), kcal: 2400, proteinG: 60, fatG: 27, carbsG: 150, restingKcal: 1750, activityKcal: 300, activitySource: 'planned', weightKg: 80, weightDate: '2026-12-20', settingsId: null})))
@@ -296,3 +300,83 @@ for (const width of [375, 1440]) {
     });
   });
 }
+
+const held = () => { let release; const until = new Promise(ok => { release = ok; }); return {until, release}; };
+const change = (page, name) => page.getByRole('button', {name: `Change ${name}`}).click();
+const goTo = (page, name) => page.getByRole('button', {name, exact: true}).filter({visible: true}).click();
+
+for (const write of ['Delete', 'Change']) {
+  test(`${write}: a week read before it and answered after it is never drawn`, async ({page}) => {
+    const calls = await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Rice bowl'}), meal('b', TODAY, '07:00', 400, {name: 'Eggs'})]});
+    await open(page);
+    const wait = held(), before = calls.days;
+    calls.holdDays = wait.until;
+    await goTo(page, 'Home');
+    await goTo(page, 'Nutrition');
+    await expect.poll(() => calls.days).toBe(before + 1);
+    calls.holdDays = null;
+    if (write === 'Delete') {
+      await page.getByRole('button', {name: 'Delete Eggs'}).click();
+      await page.getByRole('dialog').getByRole('button', {name: 'Delete', exact: true}).click();
+      await expect.poll(() => calls.del).toEqual(['b']);
+    } else {
+      await change(page, 'Eggs');
+      await page.getByLabel('Portion of Eggs in grams').fill('50');
+      await page.getByRole('button', {name: 'Save the change'}).click();
+      await expect.poll(() => calls.put.length).toBe(1);
+    }
+    wait.release();
+    await expect(page.locator('#live')).toHaveText(write === 'Delete' ? 'Deleted. It no longer counts.' : 'Changed. The earlier version is kept.');
+    await expect(page.locator('#n-day')).toHaveAccessibleName(`Energy: ${write === 'Delete' ? '800' : '1,000'} of 2,400 kilocalories counted`);
+  });
+}
+
+test('a deleted meal leaves the screen also when the week cannot be read again', async ({page}) => {
+  const calls = await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Rice bowl'}), meal('b', TODAY, '07:00', 400, {name: 'Eggs'})]});
+  await open(page);
+  calls.daysStatus = 503;
+  await page.getByRole('button', {name: 'Delete Eggs'}).click();
+  await page.getByRole('dialog').getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect(page.locator('#live')).toHaveText('Deleted. It no longer counts.');
+  await expect(page.locator('#n-day')).toHaveAccessibleName('Energy: 800 of 2,400 kilocalories counted');
+});
+
+test('a food stored at 0 g never becomes a portion with 0 kcal; a portion of 0 is not saved', async ({page}) => {
+  const calls = await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {items: [item('Rice', 800), item('Oil', 0, 0)]})]});
+  await open(page);
+  await change(page, 'Rice, Oil');
+  const save = page.getByRole('button', {name: 'Save the change'});
+  await expect(page.locator('#st-1')).toHaveText('No values at 0 g. Remove it and add it again.');
+  await page.getByLabel('Portion of Oil in grams').fill('100');
+  await expect(page.locator('#st-1')).toHaveText('No values at 0 g. Remove it and add it again.');
+  await save.click();
+  await expect(page.locator('#live')).toHaveText('Not saved. Oil: No values at 0 g. Remove it and add it again.');
+  await page.getByRole('button', {name: 'Remove Oil'}).click();
+  await page.getByLabel('Portion of Rice in grams').fill('');
+  await save.click();
+  await expect(page.getByLabel('Portion of Rice in grams')).toBeFocused();
+  expect(calls.put).toHaveLength(0);
+  await page.getByLabel('Portion of Rice in grams').fill('50');
+  await save.click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeVisible();
+  expect(calls.put[0].body.items.map(i => [i.name, i.quantity, i.kcal])).toEqual([['Rice', 50, 400]]);
+});
+
+test('a reconnect keeps an open change; going to Nutrition again leaves it', async ({page, context}) => {
+  await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Rice bowl'})]});
+  await open(page);
+  await change(page, 'Rice bowl');
+  await page.getByLabel('Portion of Rice bowl in grams').fill('350');
+  await page.getByLabel('Meal time').fill('2026-12-22T13:15');
+  await page.getByLabel('Add a food the AI missed').fill('an ap');
+  await context.setOffline(true);
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'offline');
+  await context.setOffline(false);
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'home');
+  await expect(page.getByRole('heading', {level: 1, name: 'Change the meal'})).toBeVisible();
+  await expect(page.getByLabel('Portion of Rice bowl in grams')).toHaveValue('350');
+  await expect(page.getByLabel('Meal time')).toHaveValue('2026-12-22T13:15');
+  await expect(page.getByLabel('Add a food the AI missed')).toHaveValue('an ap');
+  await goTo(page, 'Nutrition');
+  await expect(page.locator('.te-week')).toBeVisible();
+});

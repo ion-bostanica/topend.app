@@ -1,5 +1,5 @@
 import * as pending from './pending.js';
-import {toWall, fromWall, deviceZone, totals, scaled, toItem, mealName, checkHtml, changePortion, removeFood, addFood, level, figSize, applyVars, esc, n, r4, btn, blk, line} from './log.js';
+import {toWall, fromWall, deviceZone, totals, scaled, toItem, mealName, checkHtml, badPortion, changePortion, removeFood, addFood, level, figSize, applyVars, esc, n, r4, btn, blk, line} from './log.js';
 
 export const FEW = 3;
 const DAYS = 7;
@@ -12,7 +12,7 @@ let zoneAsked = false;
 let S = fresh();
 
 function fresh() {
-  return {loaded: false, failed: false, sel: DAYS - 1, dates: [], days: {}, targets: {}, avg: null, unsent: [], edit: null, busy: ''};
+  return {loaded: false, failed: false, sel: DAYS - 1, dates: [], days: {}, targets: {}, avg: null, unsent: [], edit: null, adding: '', busy: ''};
 }
 
 const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
@@ -154,7 +154,7 @@ const checking = () => {
 function editScreen() {
   const e = S.edit, any = e.items.length > 0;
   return head('Change the meal', 'Correct a portion or the time, remove what is wrong, add what is missing. TopEnd does the sums; the earlier version stays saved.')
-    + `<section class="te-sheet nu-edit" aria-label="Meal to change">${checkHtml(e.items, e.time, S.busy)}
+    + `<section class="te-sheet nu-edit" aria-label="Meal to change">${checkHtml(e.items, e.time, S.busy, S.adding)}
 <div class="te-row">${btn(any ? (S.busy === 'save' ? 'Saving' : 'Save the change') : 'Add one food, or delete the meal', 'n-ed-save', ' te-btn--primary', any && !S.busy ? '' : ' disabled')}${btn('Cancel', 'n-ed-cancel', '', S.busy ? ' disabled' : '')}</div></section>`;
 }
 
@@ -192,6 +192,9 @@ async function loadZone() {
 }
 
 let inflight = null;
+let writes = 0;
+// A meal was added, changed or deleted: a week still being read may predate it and is read again.
+export const wrote = () => { writes++; };
 function load() {
   if (!inflight) inflight = fetchWeek().finally(() => { inflight = null; });
   return inflight;
@@ -199,7 +202,7 @@ function load() {
 
 // A week dropped while it was being read (forget) is read again: the answer may predate the erase.
 async function fetchWeek() {
-  const week = S;
+  const week = S, at = writes, stale = () => S !== week || writes !== at;
   try {
     await loadZone();
     const end = today(), from = shift(end, -(DAYS - 1)), q = `from=${from}&to=${end}`;
@@ -212,7 +215,7 @@ async function fetchWeek() {
     const dayList = await days.json();
     const targetList = targets && targets.ok ? await targets.json().catch(() => []) : [];
     const averages = avg && avg.ok ? await avg.json().catch(() => null) : null;
-    if (S !== week) return fetchWeek();
+    if (stale()) return fetchWeek();
     const wasDate = S.loaded ? S.dates[S.sel] : '';
     S.dates = Array.from({length: DAYS}, (_, i) => shift(from, i));
     S.days = Object.fromEntries((Array.isArray(dayList) ? dayList : []).map(d => [d.date, {date: d.date, meals: (d.meals || []).filter(m => !m.deleted)}]));
@@ -224,7 +227,7 @@ async function fetchWeek() {
     S.failed = false;
   } catch (e) {
     if (e instanceof ctx.SignedOut) return false;
-    if (S !== week) return fetchWeek();
+    if (stale()) return fetchWeek();
     S.failed = !S.loaded;
   }
   return true;
@@ -247,10 +250,19 @@ function findMeal(id) {
   return null;
 }
 
+// The write's own answer, so the screen is right also when reading the week again fails.
+function putMeal(id, meal) {
+  for (const d of Object.values(S.days)) d.meals = d.meals.filter(m => m.id !== id);
+  if (!meal || !meal.eatenAt) return;
+  const date = toWall(Date.parse(meal.eatenAt), tz()).slice(0, 10);
+  if (S.dates.includes(date)) S.days[date] = {date, meals: [...dayOf(date).meals, meal]};
+}
+
 function startEdit(id) {
   const m = findMeal(id);
   if (!m) return;
   S.busy = '';
+  S.adding = '';
   S.edit = {id, name: mealName(m.items), items: (m.items || []).map(it => toItem(it, 'confirmed')), time: toWall(Date.parse(m.eatenAt), tz()), from: id};
   render({focus: true});
   root.closest('.s1-main').scrollTop = 0;
@@ -268,6 +280,7 @@ async function saveEdit() {
   const edit = S.edit;
   const eaten = fromWall(S.edit.time, tz());
   if (!eaten) { ctx.say('Enter the meal time.'); root.querySelector('#p-time')?.focus(); return; }
+  if (badPortion(checking())) return;
   S.busy = 'save';
   render({keep: '[data-act="n-ed-save"]'});
   let res = null;
@@ -276,14 +289,16 @@ async function saveEdit() {
   } catch (e) {
     if (e instanceof ctx.SignedOut) return;
   }
-  if (S.edit !== edit) return;
+  wrote();
+  if (S.edit !== edit) { if (S.loaded) reload(); return; }
   S.busy = '';
   if (!res || !res.ok) {
     render({keep: '[data-act="n-ed-save"]'});
     ctx.say('Not changed. TopEnd can’t reach its server. Try again.');
     return;
   }
-  const id = S.edit.id;
+  const id = S.edit.id, meal = await res.json().catch(() => null);
+  if (meal) putMeal(id, meal);
   S.edit = null;
   await load();
   render({keep: `[data-act="n-edit"][data-id="${CSS.escape(id)}"]`});
@@ -305,12 +320,14 @@ async function deleteMeal(id) {
   } catch (e) {
     if (e instanceof ctx.SignedOut) return;
   }
+  wrote();
   if (!res || !res.ok) {
     render();
     root.querySelector(`[data-act="n-delete"][data-id="${CSS.escape(id)}"]`)?.focus();
     ctx.say('Not deleted. TopEnd can’t reach its server. Try again.');
     return;
   }
+  putMeal(id, null);
   await load();
   render({focus: true});
   ctx.say('Deleted. It no longer counts.');
@@ -355,6 +372,7 @@ function onClick(e) {
 function onInput(e) {
   const el = e.target;
   if (!S.edit) return;
+  if (el.id === 'p-add') { S.adding = el.value; return; }
   if (el.dataset.in === 'time') { S.edit.time = el.value; return; }
   if (el.dataset.in === 'qty') changePortion(checking(), el);
 }
@@ -367,7 +385,7 @@ function onSubmit(e) {
 }
 
 // ---------- the shell's side ----------
-export async function mount(el, shellCtx, {focus = false, state = 'home'} = {}) {
+export async function mount(el, shellCtx, {focus = false, state = 'home', opened = false} = {}) {
   ctx = shellCtx;
   shellState = state;
   if (root !== el) {
@@ -376,7 +394,7 @@ export async function mount(el, shellCtx, {focus = false, state = 'home'} = {}) 
     el.addEventListener('input', onInput);
     el.addEventListener('submit', onSubmit);
   }
-  if (focus) S.edit = null;
+  if (opened) S.edit = null;
   render({focus});
   const had = S.unsent.length;
   await refreshUnsent().catch(() => {});

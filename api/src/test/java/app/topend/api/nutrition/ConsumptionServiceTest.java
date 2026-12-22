@@ -29,6 +29,7 @@ import org.mockito.BDDMockito;
 import org.mockito.Mockito;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -152,6 +153,61 @@ class ConsumptionServiceTest {
 	}
 
 	@Test
+	void twoConfirmsAtTheSameMomentStoreOneMeal() {
+		aiAnswers(620);
+		String id = service.proposeFromText("pasta", OWNER).block().id();
+		proposals.holdReadsUntil(2);
+
+		List<Object> answers = Flux
+			.merge(service.confirm(id, NOW, List.of(item("pasta", 600, 20)), OWNER).cast(Object.class).onErrorResume(Mono::just),
+					service.confirm(id, NOW, List.of(item("pasta", 700, 20)), OWNER)
+						.cast(Object.class)
+						.onErrorResume(Mono::just))
+			.collectList()
+			.block(Duration.ofSeconds(5));
+
+		assertThat(meals.latest).hasSize(1);
+		assertThat(meals.history).hasSize(1);
+		assertThat(answers).hasSize(2).hasAtLeastOneElementOfType(Meal.class);
+		assertThat(answers).hasAtLeastOneElementOfType(ConsumptionUseCase.Conflict.class);
+		assertThat(proposals.store.get(id).status()).isEqualTo(MealProposal.Status.confirmed);
+	}
+
+	@Test
+	void aMealThatCouldNotBeStoredLeavesTheProposalToConfirmAgain() {
+		aiAnswers(620);
+		String id = service.proposeFromText("pasta", OWNER).block().id();
+		meals.failNextSave = true;
+
+		assertThatThrownBy(() -> service.confirm(id, NOW, List.of(item("pasta", 600, 20)), OWNER).block())
+			.hasMessage("store down");
+		assertThat(proposals.store.get(id).status()).isEqualTo(MealProposal.Status.unconfirmed);
+
+		assertThat(service.confirm(id, NOW, List.of(item("pasta", 600, 20)), OWNER).block()).isNotNull();
+		assertThat(meals.latest).hasSize(1);
+	}
+
+	@Test
+	void aProposalWhoseMealIsStoredIsSettledAlsoWhenMarkingItFailed() {
+		aiAnswers(620);
+		String confirmed = service.proposeFromText("pasta", OWNER).block().id();
+		String discarded = service.proposeFromText("rice", OWNER).block().id();
+		for (String id : List.of(confirmed, discarded)) {
+			proposals.failNextSave = true;
+			assertThatThrownBy(() -> service.confirm(id, NOW, List.of(item("pasta", 600, 20)), OWNER).block())
+				.hasMessage("store down");
+		}
+
+		assertThatThrownBy(() -> service.confirm(confirmed, NOW, List.of(item("pasta", 600, 20)), OWNER).block())
+			.isInstanceOf(ConsumptionUseCase.Conflict.class);
+		assertThatThrownBy(() -> service.reject(discarded).block()).isInstanceOf(ConsumptionUseCase.Conflict.class);
+
+		assertThat(meals.latest).hasSize(2);
+		assertThat(proposals.store.values()).extracting(MealProposal::status)
+			.containsOnly(MealProposal.Status.confirmed);
+	}
+
+	@Test
 	void rejectKeepsTheProposalAsRejected() {
 		aiAnswers(300);
 		MealProposal proposal = service.proposeFromText("soup", OWNER).block();
@@ -233,15 +289,37 @@ class ConsumptionServiceTest {
 
 		final Map<String, MealProposal> store = new LinkedHashMap<>();
 
+		boolean failNextSave;
+
+		private int awaited;
+
+		private Sinks.Empty<Void> held;
+
+		void holdReadsUntil(int readers) {
+			awaited = readers;
+			held = Sinks.empty();
+		}
+
 		@Override
 		public Mono<MealProposal> save(MealProposal proposal) {
+			if (failNextSave) {
+				failNextSave = false;
+				return Mono.error(new IllegalStateException("store down"));
+			}
 			store.put(proposal.id(), proposal);
 			return Mono.just(proposal);
 		}
 
 		@Override
 		public Mono<MealProposal> findById(String id) {
-			return Mono.justOrEmpty(store.get(id));
+			MealProposal read = store.get(id);
+			if (held == null) {
+				return Mono.justOrEmpty(read);
+			}
+			if (--awaited == 0) {
+				held.tryEmitEmpty();
+			}
+			return held.asMono().then(Mono.justOrEmpty(read));
 		}
 
 	}
@@ -252,8 +330,18 @@ class ConsumptionServiceTest {
 
 		final List<MealVersion> history = new ArrayList<>();
 
+		boolean failNextSave;
+
 		@Override
 		public Mono<Meal> save(Meal meal) {
+			if (failNextSave) {
+				failNextSave = false;
+				return Mono.error(new IllegalStateException("store down"));
+			}
+			Meal stored = latest.get(meal.id());
+			if (meal.version() != (stored == null ? 1 : stored.version() + 1)) {
+				return Mono.empty();
+			}
 			history.add(meal.snapshot());
 			latest.put(meal.id(), meal);
 			return Mono.just(meal);

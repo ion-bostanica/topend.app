@@ -234,6 +234,23 @@ test('a week read before the erase and answered after it is not shown', async ({
   await expect(oats(page)).toHaveCount(0);
 });
 
+for (const [part, go, title] of [['Meals', 'Erase meals', 'Your meals are erased'], ['Targets', 'Erase targets', 'Your targets are erased']]) {
+  test(`"${title}": an open proposal ${part === 'Meals' ? 'goes with the meals' : 'stays'}`, async ({page}) => {
+    await openPrivacy(page);
+    await page.route('**/api/nutrition/proposals', route => json(route, 201, {id: 'p1', source: 'typed', provider: 'Claude', durationMs: 3000, tokens: 8000, items: MEAL.items, status: 'unconfirmed', createdAt: MEAL.eatenAt}));
+    const plus = page.locator('.tab-log').filter({visible: true});
+    await plus.click();
+    await page.getByLabel('What you ate').fill('oats');
+    await page.getByRole('button', {name: 'Send typed meal'}).click();
+    await expect(page.getByRole('heading', {level: 1, name: 'Check the proposal'})).toBeVisible();
+    await openSettings(page);
+    await erase(page, part, go);
+    await toast(page, title).getByRole('button', {name: 'Close'}).click();
+    await plus.click();
+    await expect(page.getByRole('heading', {level: 1, name: part === 'Meals' ? 'Log a meal' : 'Check the proposal'})).toBeVisible();
+  });
+}
+
 test('the job toast has the kit’s frost and rim (D8)', async ({page}) => {
   const state = await openPrivacy(page);
   state.exportStatus = 500;
