@@ -44,6 +44,21 @@ class StaticShellTest {
 	}
 
 	@Test
+	void privacyPageIsServedWithoutASession() {
+		String page = this.client.get()
+			.uri("/privacy")
+			.exchange()
+			.expectStatus()
+			.isOk()
+			.expectHeader()
+			.contentTypeCompatibleWith(MediaType.TEXT_HTML)
+			.expectBody(String.class)
+			.returnResult()
+			.getResponseBody();
+		assertThat(page).contains("single-owner").contains("backed up daily");
+	}
+
+	@Test
 	void serviceWorkerAndManifestAreServedWithTheBuildCommit() {
 		String worker = this.client.get()
 			.uri("/sw.js")

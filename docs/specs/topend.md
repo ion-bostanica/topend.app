@@ -197,3 +197,11 @@ A main on-track view, per-area drill-downs, a goal roadmap view and a correlatio
 - FR-DSH-3. Goal roadmap view with required against actual rate.
 - FR-DSH-4. Overlay any metrics on one time axis with event annotations.
 - FR-DSH-5. Show confidence bands and tell measured, confirmed and estimated data apart.
+
+## SPEC-17 Privacy page
+
+A static page at `/privacy`, open without sign-in, that Google's consent screen links to (#18).
+
+- Says TopEnd is a single-owner service; Google sign-in (openid, email, profile) is used only to check the owner's account id.
+- Says no data is sold or shared with third parties, and data stays on the owner's server with daily backups.
+- Points to the support email on the consent screen for contact.
