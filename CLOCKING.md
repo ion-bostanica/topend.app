@@ -38,7 +38,7 @@ Full reference: docs/CLOCKING.md in the claude-workflow repo.
 | `store_apple` | none |
 | `store_play` | none |
 | `store_listing` | none |
-| `deploy_prod` | none — no deploy workflow yet; it lands with the go-live PR. Health check: `/actuator/health` on the API answers UP |
+| `deploy_prod` | automatic: `deploy.yml`; evidence = a green `deploy.yml` run on `main` whose Health check step prints `/actuator/health reports UP` (runbook: `deployment/README.md`) |
 | `prod_url` | none — set by the go-live PR |
 | `prod_test_login` | none |
 | `secrets_vault` | none — a personal project outside the platform: secrets live in GitHub environment secrets and the host env file |
