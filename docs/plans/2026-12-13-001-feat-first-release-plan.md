@@ -233,7 +233,7 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 **Design and building in public**
 
 - R62. The owner shall approve a walkable design of each screen before it is built.
-- R63. The app shall have a modern dark look of its own, not a generic dashboard look.
+- R63. The app shall have a modern look of its own, not a generic dashboard look, in a dark and a light palette that follow the device's setting, both meeting WCAG 2.2 AA (owner, 2026-12-13).
 - R64. Each of the seven steps shall ship with one article tied to a tag in the repository.
 
 ### Acceptance Examples

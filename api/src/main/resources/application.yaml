@@ -6,6 +6,14 @@ spring:
       max-in-memory-size: 10MB       # meal photos; WebFlux default 256KB is too small
       max-disk-usage-per-part: 0     # no disk spill: parts over 10MB are rejected (413), not buffered unbounded
       max-parts: 2
+  security:
+    oauth2:
+      client:
+        registration:
+          google:                  # Spring's built-in Google provider: starts without reaching Google
+            client-id: ${GOOGLE_CLIENT_ID:}
+            client-secret: ${GOOGLE_CLIENT_SECRET:}
+            scope: openid,email
   ai:
     default: anthropic          # anthropic | openai
     anthropic:
@@ -19,6 +27,20 @@ spring:
         model: gpt-5-mini
         timeout: 10m           # a busy plate = a long tool-calling turn
         max-completion-tokens: 16384
+
+server:
+  forward-headers-strategy: native   # behind the Cloudflare Tunnel: Google's redirect URI must be https
+  reactive:
+    session:
+      timeout: 10m                 # a sign-in still at Google; the owner's session gets 30 days on success (KTD1)
+      cookie:
+        max-age: 30d
+        http-only: true
+        secure: true
+        same-site: lax
+
+topend:
+  owner-sub: ${TOPEND_OWNER_SUB:}  # the owner's Google `sub`; the service refuses to start without it
 
 fdc:
   api-key: ${FDC_API_KEY:}       # https://fdc.nal.usda.gov/api-key-signup
