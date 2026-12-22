@@ -10,5 +10,7 @@ GEMINI.md
 skills-lock.json
 graphify-out/
 
-# written on the VM by the deploy workflow
-.env.prod
+# env files hold secrets: written on the VM by the deploy workflow, or local; never committed
+.env
+.env.*
+!.env.example

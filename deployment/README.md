@@ -1,9 +1,12 @@
 # Deployment runbook — Oracle Cloud VM
 
 One image serves the web app (`web/`, packed into the jar's `static` folder) and the API
-(`api/`, under `/api`) from one address. It deploys from `main` to one Oracle Cloud VM (Oracle
-Linux ARM64, rootless podman + podman-compose behind the `docker` CLI shim), beside a MongoDB
-8 container. The VM is reachable from the internet **only** through a Cloudflare Tunnel: no
+(`api/`, under `/api`) from one address. It deploys from `main` to one Oracle Cloud VM, the shared
+"Multi Site" app host (AlmaLinux 10 ARM64, `VM.Standard.A1.Flex`, rootless podman 5 +
+podman-compose behind the `docker` CLI shim, SELinux off), beside a MongoDB 8 container. The
+same host runs invoice-help, imobilus, rate-gate and the other personal apps, each with its own
+runner account and its own entry in the shared tunnel. The `GitHub Runner` VM is CI only and
+never hosts an app. The VM is reachable from the internet **only** through a Cloudflare Tunnel: no
 port is opened on the host firewall or the OCI security list, and the origin IP stays out of
 this public repo.
 
@@ -59,7 +62,8 @@ Until the runner is registered, a push to `main` leaves the deploy job queued.
 ### 1. VM, as root
 
 Podman, podman-compose and podman-docker are already on this VM (installed for
-invoice-help). Check that port 8091 is free: `ss -ltn | grep 8091` prints nothing.
+invoice-help), and so is `cloudflared` (`/usr/local/bin/cloudflared`, not on root's `sudo`
+PATH). Check that port 8091 is free: `ss -ltn | grep 8091` prints nothing.
 
 ```bash
 # A dedicated runner user with no sudo rights
@@ -90,12 +94,14 @@ sudo -iu topend-runner
 mkdir actions-runner && cd actions-runner
 # ... the download + checksum + tar commands from the page above ...
 ./config.sh --unattended --url https://github.com/ion-bostanica/topend.app \
-  --token <REGISTRATION_TOKEN> --name oci-topend.app --labels oci
+  --token <REGISTRATION_TOKEN> --name multisite-topend.app --labels oci,topend
 exit
 ```
 
 `self-hosted`, `Linux` and `ARM64` are added automatically, so the runner's labels are
-`self-hosted, Linux, ARM64, oci`.
+`self-hosted, Linux, ARM64, oci, topend`. It must be the only runner registered for this
+repository: `deploy.yml` asks for `[self-hosted, oci]`, and any other runner with those labels
+(the CI box's, for one) would take the deploy.
 
 Install it as a service that runs as `topend-runner`, with the override that lets it find
 rootless podman and the user's systemd:
@@ -226,10 +232,17 @@ cloudflared tunnel route dns <tunnel-name> <SITE_HOST>   # the zone must be in t
 systemctl restart cloudflared                            # a few seconds' blip for every hostname on the tunnel
 ```
 
+`cloudflared tunnel route dns` writes the record in the zone of the VM's `cert.pem`, and the
+Multi Site cert belongs to `invoicehelper.app`: there it creates `topend.app.invoicehelper.app`
+instead. Create the record in the `topend.app` zone instead (DNS → Records): `CNAME topend.app
+→ <tunnel-id>.cfargotunnel.com`, proxied. The tunnel is `apps-panel`; its id is the name of the
+credentials file in `/root/.cloudflared/`.
+
 Add a rate-limiting rule (Security → WAF → Rate limiting rules) on the hostname for
-requests whose path starts with `/oauth2/authorization/` or `/login/oauth2/`, for example
-20 requests per minute per IP, action Block for 10 minutes. Each such request makes the
-service hold a short-lived sign-in session, so this caps how many a stranger can create.
+requests whose path starts with `/oauth2/authorization/` or `/login/oauth2/`, action Block.
+Each such request makes the service hold a short-lived sign-in session, so this caps how many
+a stranger can create. The zone is on the Free plan, which allows only a 10-second period and
+a 10-second block: the rule is 5 requests per 10 seconds per IP (a sign-in takes 2).
 
 ### 4. First deploy
 
@@ -302,6 +315,8 @@ Access back first and investigate second.
   `runs-on: self-hosted`.
 - The runner is a dedicated user without sudo, and podman is rootless; the container runs as
   `nobody`.
+- Encryption at rest: the Multi Site boot volume reads "Oracle managed key" (checked
+  2026-12-22), with in-transit encryption enabled on its attachment.
 - `.env.prod` is written with mode 600 on each deploy and is gitignored; the image's build
   context (`.dockerignore`) never includes it. The backup container writes its password to a
   mode-600 file inside itself, never on its command line.
