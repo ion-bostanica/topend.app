@@ -28,10 +28,11 @@ async function mockMe(page, answers) {
   });
 }
 
+const PROFILE = {heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: 'Europe/Berlin'};
 const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
 
 test.beforeEach(async ({page}) => {
-  await page.route('**/api/nutrition/profile', route => json(route, 404, {}));
+  await page.route('**/api/nutrition/profile', route => json(route, 200, PROFILE));
   await page.route('**/api/nutrition/days?*', route => json(route, 200, []));
   await page.route('**/api/nutrition/targets?*', route => json(route, 200, []));
   await page.route('**/api/nutrition/ai-error', route => json(route, 200, {photo: {count: 0, meanKcal: 0, meanAbsKcal: 0}, typed: {count: 0, meanKcal: 0, meanAbsKcal: 0}}));
@@ -252,7 +253,7 @@ test('account: when /logout cannot be reached, the shell stays and says so', asy
 });
 
 for (const width of [375, 1440]) {
-  test(`menu at ${width}: only Home and Nutrition show, a fresh open lands on Nutrition with focus on its heading (R77)`, async ({page}) => {
+  test(`menu at ${width}: only Home, Nutrition and More show, a fresh open lands on Nutrition with focus on its heading (R77)`, async ({page}) => {
     await page.setViewportSize({width, height: 900});
     await openApp(page);
     await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeFocused();
@@ -260,7 +261,7 @@ for (const width of [375, 1440]) {
     const nav = page.getByRole('navigation', {name: 'Main'}).filter({visible: true});
     await expect(nav).toHaveCount(1);
     const items = nav.locator('button[data-act="part"]');
-    await expect(items).toHaveText(['Home', 'Nutrition']);
+    await expect(items).toHaveText(['Home', 'Nutrition', 'More']);
     await expect(items.nth(1)).toHaveAttribute('aria-current', 'page');
     await expect(items.nth(0)).not.toHaveAttribute('aria-current', 'page');
     await expect(nav.locator('.tab-log')).toBeVisible();
@@ -270,15 +271,22 @@ for (const width of [375, 1440]) {
     } else {
       await expect(nav).toHaveClass(/s1-tabs/);
       await expect(page.locator('.s1-bar .s1-who')).toBeVisible();
-      const [home, plus, nutrition] = await Promise.all([items.nth(0).boundingBox(), nav.locator('.tab-log').boundingBox(), items.nth(1).boundingBox()]);
-      expect(home.x).toBeLessThan(plus.x);
-      expect(plus.x).toBeLessThan(nutrition.x);
+      const [home, nutrition, plus, more] = await Promise.all([items.nth(0).boundingBox(), items.nth(1).boundingBox(), nav.locator('.tab-log').boundingBox(), items.nth(2).boundingBox()]);
+      expect(home.x).toBeLessThan(nutrition.x);
+      expect(nutrition.x).toBeLessThan(plus.x);
+      expect(plus.x).toBeLessThan(more.x);
     }
     await items.nth(0).click();
     await expect(page.getByRole('heading', {level: 1, name: greetingNow()})).toBeFocused();
     await expect(items.nth(0)).toHaveAttribute('aria-current', 'page');
     await items.nth(1).click();
     await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeFocused();
+    await items.nth(2).click();
+    await expect(page.getByRole('heading', {level: 1, name: 'More'})).toBeFocused();
+    await expect(page.locator('#live')).toHaveText('More');
+    await page.getByRole('navigation', {name: 'More screens'}).getByRole('button', {name: /^Settings/}).click();
+    await expect(page.getByRole('heading', {level: 1, name: 'Settings'})).toBeFocused();
+    await expect(items.nth(2)).toHaveAttribute('aria-current', 'page');
     for (const later of ['Today', 'Meals', 'Body & care', 'Sleep & training', 'Goals & habits', 'Plans', 'Dashboards']) {
       await expect(page.getByRole('button', {name: later, exact: true})).toHaveCount(0);
     }
@@ -286,9 +294,40 @@ for (const width of [375, 1440]) {
   });
 }
 
+test('no profile yet (404): onboarding comes before the first screen, with no menu (R84)', async ({page}) => {
+  await page.unroute('**/api/nutrition/profile');
+  await page.route('**/api/nutrition/profile', route => json(route, 404, {}));
+  await mockMe(page, {status: 200});
+  await page.goto('/');
+  await expect(shell(page)).toHaveAttribute('data-state', 'home');
+  await expect(page.locator('.s1-app--ob')).toBeVisible();
+  await expect(page.getByRole('navigation', {name: 'Main'})).toHaveCount(0);
+  await expect(page.locator('#s1-h')).toBeFocused();
+});
+
+test('a profile read that fails does not hold the shell back', async ({page}) => {
+  await page.unroute('**/api/nutrition/profile');
+  await page.route('**/api/nutrition/profile', route => route.abort('connectionrefused'));
+  await openApp(page);
+  await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeVisible();
+  await expect(page.locator('.s1-app--ob')).toHaveCount(0);
+});
+
+test('going offline during onboarding keeps the form and shows the no-connection notice', async ({page, context}) => {
+  await page.unroute('**/api/nutrition/profile');
+  await page.route('**/api/nutrition/profile', route => json(route, 404, {}));
+  await mockMe(page, {status: 200});
+  await page.goto('/');
+  await expect(page.locator('.s1-app--ob')).toBeVisible();
+  await context.setOffline(true);
+  await expect(page.locator('.s1-off')).toHaveText(OFFLINE);
+  await expect(page.locator('.s1-app--ob')).toBeVisible();
+});
+
 async function openState(page, state) {
   if (state === 'home') { await openApp(page); await expect(page.locator('#nu-part [aria-busy="true"]')).toHaveCount(0); return; }
   if (state === 'part-home') { await openHome(page); return; }
+  if (state === 'more') { await openApp(page); await page.getByRole('navigation', {name: 'Main'}).filter({visible: true}).getByRole('button', {name: 'More'}).click(); await expect(page.locator('#s1-h')).toHaveText('More'); return; }
   if (state === 'offline') { await openApp(page); await page.context().setOffline(true); await expect(shell(page)).toHaveAttribute('data-state', 'offline'); return; }
   await page.addInitScript(() => localStorage.setItem('topend.signedIn', '1'));
   if (state === 'unreachable') { await mockMe(page, {abort: true}); await page.goto('/'); }
@@ -298,7 +337,7 @@ async function openState(page, state) {
   await expect(shell(page)).toHaveAttribute('data-state', state);
 }
 
-const STATES = ['home', 'part-home', 'loading', 'offline', 'unreachable', 'install', 'account'];
+const STATES = ['home', 'part-home', 'more', 'loading', 'offline', 'unreachable', 'install', 'account'];
 
 for (const width of [375, 1440]) {
   for (const state of STATES) {

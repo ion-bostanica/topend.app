@@ -9,6 +9,8 @@ const SHELL = [
   '/js/log.js',
   '/js/nutrition.js',
   '/js/pending.js',
+  '/js/onboarding.js',
+  '/js/settings.js',
   '/fonts/Geist-Variable.woff2',
   '/manifest.webmanifest',
   '/icons/icon-192.png',

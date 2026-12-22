@@ -1,8 +1,11 @@
 import {wordmark, dayRing} from './signin.js';
 import * as nutrition from './nutrition.js';
+import * as onboarding from './onboarding.js';
+import * as settings from './settings.js';
 
 export const STEPS = ['Foundation', 'Meals and targets', 'Medication, supplements and care', 'Sleep and training', 'Goals, habits and dependencies', 'Training and day plans', 'Dashboards'];
-export const PARTS = [['home', 'Home'], ['nutrition', 'Nutrition']];
+export const PARTS = [['home', 'Home'], ['nutrition', 'Nutrition'], ['more', 'More']];
+const UNDER = {settings: 'more'};
 export const OPENS_ON = 'nutrition';
 export const OFFLINE = 'No connection. Nothing is sent until you’re back online.';
 export const UNREACHABLE = 'TopEnd can’t reach its server.';
@@ -40,6 +43,7 @@ let log = null;
 let logMounted = null;
 let arrived = false;
 let wired = false;
+let profile = 'unknown';
 
 function installKind() {
   if (state !== 'home' || store.get(DISMISSED) === '1' || standalone()) return null;
@@ -63,6 +67,8 @@ function mainHtml(draw) {
     return '<section class="blk"><div class="te-stack" aria-busy="true"><span class="te-sr">Loading</span><div class="s1-skel s1-skel--hello"></div><div class="s1-skel s1-skel--line"></div><div class="s1-skel s1-skel--ring"></div><div class="s1-skel s1-skel--band"></div><div class="s1-skel s1-skel--band"></div></div></section>';
   }
   if (view === 'nutrition') return noteHtml() + '<div class="nu-part" id="nu-part"></div>';
+  if (view === 'settings') return '<div class="nu-part" id="se-part"></div>';
+  if (view === 'more') return moreHtml();
   const bands = STEPS.map((t, i) => `<div class="te-band${draw ? ' te-rise' : ''}" data-lv="${i === 0 ? 1 : i === 1 ? 0.12 : 0}"><span><b>${t}</b><small>${i === 0 ? 'Live' : i === 1 ? 'Next' : 'Ahead'}</small></span><span><small>Step ${i + 1}</small></span></div>`).join('');
   return noteHtml()
     + `<section class="blk"><header class="s1-hello"><h1 class="display" id="s1-h" tabindex="-1">${greeting()}</h1><p>TopEnd is set up. Meals and targets come next.</p></header></section>`
@@ -70,13 +76,18 @@ function mainHtml(draw) {
     + `<section class="te-stack" aria-labelledby="st-h"><div class="blk"><h2 class="heading" id="st-h">The first release</h2></div><div class="te-bands">${bands}</div></section>`;
 }
 
+function moreHtml() {
+  return `<header class="top"><h1 class="title" id="s1-h" tabindex="-1">More</h1><p class="te-small te-soft">Everything else, each at its level.</p></header><nav class="te-bands" aria-label="More screens"><button class="te-band" type="button" data-act="part" data-id="settings"><span><b>Settings</b><small>Targets, body weight, fasting windows</small></span><span></span></button></nav>`;
+}
+
 function frameHtml(draw) {
   const email = ctx.email;
   const init = email ? esc(email[0].toUpperCase()) : '';
   const name = email ? `Account, signed in as ${esc(email)}` : 'Account';
-  const nav = PARTS.map(([id, label]) => `<li><button type="button" data-act="part" data-id="${id}"${view === id ? ' aria-current="page"' : ''}><span>${label}</span></button></li>`).join('');
+  const at = UNDER[view] || view;
+  const nav = PARTS.map(([id, label]) => `<li><button type="button" data-act="part" data-id="${id}"${at === id ? ' aria-current="page"' : ''}><span>${label}</span></button></li>`).join('');
   const plus = `<button class="tab-log" type="button" data-act="log-open" aria-label="Log a meal"${view === 'log' ? ' aria-current="page"' : ''}>+</button>`;
-  const tab = ([id, label]) => `<button type="button" data-act="part" data-id="${id}"${view === id ? ' aria-current="page"' : ''}>${label}</button>`;
+  const tab = ([id, label]) => `<button type="button" data-act="part" data-id="${id}"${at === id ? ' aria-current="page"' : ''}>${label}</button>`;
   const tabs = PARTS.map(tab);
   tabs.splice(Math.ceil(tabs.length / 2), 0, plus);
   return `${state === 'offline' ? `<p class="s1-off"><span>${OFFLINE}</span></p>` : ''}`
@@ -86,9 +97,26 @@ function frameHtml(draw) {
     + `<nav class="te-nav s1-tabs" aria-label="Main">${tabs.join('')}</nav>`;
 }
 
+const SAY = {nutrition: 'Nutrition', more: 'More', settings: 'Settings', onboarding: 'Set up TopEnd'};
 const ANNOUNCE = {offline: OFFLINE, unreachable: UNREACHABLE, loading: 'Loading'};
 
+function renderOnboarding({focus}) {
+  const app = document.createElement('div');
+  app.className = 's1 s1-app s1-app--ob';
+  app.dataset.state = state;
+  app.innerHTML = `${state === 'offline' ? `<p class="s1-off"><span>${OFFLINE}</span></p>` : ''}<div class="ob-wrap" id="ob-part"></div>`;
+  root.replaceChildren(app);
+  onboarding.mount(app.querySelector('#ob-part'), {api: ctx.api, SignedOut: ctx.SignedOut, say: ctx.say, done: onboarded}, {focus});
+}
+
+function onboarded() {
+  profile = 'known';
+  view = OPENS_ON;
+  show('home');
+}
+
 function render({focus = false} = {}) {
+  if (view === 'onboarding') { renderOnboarding({focus}); return; }
   const was = document.activeElement;
   const key = was && was.dataset && was.dataset.act ? `[data-act="${was.dataset.act}"]` : '';
   const draw = view === 'home' && !arrived;
@@ -108,6 +136,8 @@ function render({focus = false} = {}) {
   if (view === 'log' && log) logMounted = log.mount(app.querySelector('.s1-main'), logCtx(), {focus});
   const part = app.querySelector('#nu-part');
   if (part) nutrition.mount(part, nutritionCtx(), {focus, state});
+  const set = app.querySelector('#se-part');
+  if (set) settings.mount(set, {api: ctx.api, SignedOut: ctx.SignedOut, say: ctx.say, more: () => go('more')}, {focus, state});
   const heading = app.querySelector('#s1-h, #lg-h') || app.querySelector('.s1-main');
   const same = key ? [...app.querySelectorAll(key)].find(b => b.getClientRects().length) : null;
   if (focus) { if (view !== 'log') heading.focus({preventScroll: true}); }
@@ -117,7 +147,7 @@ function render({focus = false} = {}) {
 function show(next, {focus = true} = {}) {
   state = next;
   render({focus});
-  if (view !== 'log' || ANNOUNCE[state]) ctx.say(ANNOUNCE[state] || (view === 'nutrition' ? 'Nutrition' : greeting()));
+  if (view !== 'log' || ANNOUNCE[state]) ctx.say(ANNOUNCE[state] || SAY[view] || greeting());
 }
 
 function logCtx() {
@@ -152,7 +182,28 @@ async function ask() {
   const answer = await ctx.askMe();
   if (answer.state === 'signedout') return;
   if (answer.me) remember(answer.me);
+  if (answer.state === 'home' && !(await gate())) return;
   show(answer.state);
+}
+
+// R84: no profile yet, so onboarding comes before the first screen. Any other answer leaves the shell as it is.
+async function gate() {
+  if (profile === 'known') return true;
+  let res = null;
+  try {
+    res = await ctx.api('/api/nutrition/profile');
+  } catch (e) {
+    if (e instanceof ctx.SignedOut) return false;
+  }
+  if (res && res.ok) profile = 'known';
+  if (res && res.status === 404) view = 'onboarding';
+  else if (view === 'onboarding') view = OPENS_ON;
+  return true;
+}
+
+function go(next) {
+  view = PARTS.some(([id]) => id === next) || UNDER[next] ? next : OPENS_ON;
+  show(state === 'loading' ? 'home' : state);
 }
 
 function remember(me) {
@@ -209,7 +260,7 @@ async function onInstall() {
 
 const ACTIONS = {
   acct: openAccount,
-  part: b => { view = PARTS.some(([id]) => id === b.dataset.id) ? b.dataset.id : OPENS_ON; show(state === 'loading' ? 'home' : state); },
+  part: b => go(b.dataset.id),
   'log-open': openLog,
   retry: ask,
   install: onInstall,
@@ -238,16 +289,21 @@ function wire() {
   addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet().hidden) closeAccount(); });
   addEventListener('online', () => { if (live() && (state === 'offline' || state === 'unreachable')) ask(); });
   addEventListener('offline', () => { if (live() && state !== 'offline') show('offline', {focus: false}); });
-  ctx.install.listeners.add(() => { if (live() && state === 'home') render(); });
+  ctx.install.listeners.add(() => { if (live() && state === 'home' && view !== 'onboarding') render(); });
 }
 
-export function renderShell(el, options) {
+export async function renderShell(el, options) {
   root = el;
   ctx = {...options, email: ''};
   arrived = false;
   view = OPENS_ON;
+  profile = 'unknown';
   nutrition.reset();
+  onboarding.reset();
+  settings.reset();
   if (options.me) remember(options.me); else ctx.email = store.get(EMAIL) || '';
   wire();
-  show(options.state || 'home');
+  const first = options.state || 'home';
+  if (first === 'home' && !(await gate())) return;
+  show(first);
 }

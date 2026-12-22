@@ -277,3 +277,34 @@ html, body { height: 100%; }
 @container app (min-width: 900px) {
   .s1-tabs { display: none; }
 }
+
+/* D8: Settings and onboarding. Kit pieces: segmented choices, the legend, two and three fields a row, the history table, the onboarding light. */
+.te-legend { font-size: 13px; line-height: 16px; font-weight: 600; }
+.te-legend .te-tag, .te-field > label .te-tag, .heading .te-tag { height: 22px; margin-left: var(--space-1); vertical-align: 1px; }
+.te-seg { display: flex; padding: 4px; border-radius: var(--radius-pill); background: var(--field, var(--well)); }
+.te-seg label { flex: 1; position: relative; }
+.te-seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.te-seg span { display: grid; place-items: center; min-height: 44px; padding: 0 10px; border-radius: var(--radius-pill); font-size: 14px; font-weight: 600; text-align: center; }
+.te-seg input:checked + span { background: var(--ink); color: var(--ground); }
+.te-seg input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 3px; }
+.te-row--nowrap { flex-wrap: nowrap; }
+select.te-input { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%); background-position: right 22px center, right 16px center; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 40px; }
+input.te-input[type="date"], input.te-input[type="time"] { min-width: 0; }
+.set2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.set3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); }
+.history { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
+.history th { text-align: left; font-size: 13px; font-weight: 600; color: var(--ink-soft); padding: 0 var(--space-2) var(--space-2) 0; }
+.history td { vertical-align: top; padding: var(--space-2) var(--space-2) var(--space-2) 0; }
+.history td:last-child { font-weight: 600; }
+.te-meal__top h4 { font-size: 17px; line-height: 22px; font-weight: 600; }
+.se-fw { display: grid; gap: var(--space-3); padding-top: var(--space-3); }
+button.te-band { width: auto; border: 0; font: inherit; text-align: left; cursor: pointer; }
+.s1-app--ob { display: block; overflow-y: auto; }
+.ob-wrap { position: relative; isolation: isolate; min-height: 100%; display: grid; align-content: start; }
+.ob-wrap > * { min-width: 0; }
+.ob { --ink-soft: var(--ink); display: grid; gap: var(--space-5); align-content: start; max-width: 640px; padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--gutter) calc(var(--space-6) + env(safe-area-inset-bottom)); transition: --lv var(--dur-rise) var(--ease-settle); }
+.ob::before { content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: calc(var(--lv) * 100%); background: linear-gradient(to top, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); box-shadow: var(--glow-field); }
+.ob-mark { width: 250px; outline-offset: 6px; }
+.ob-mark svg { display: block; width: 100%; }
+.ob-step { font-size: 13px; line-height: 16px; font-weight: 600; }
+.ob .title { outline-offset: 6px; }

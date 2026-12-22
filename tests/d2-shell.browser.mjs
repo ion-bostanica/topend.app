@@ -33,16 +33,22 @@ function signature() {
   if (!app) return null;
   const props = window.__props;
   const seen = el => el.getClientRects().length > 0;
+  const ownText = el => {
+    if (!el.classList.contains('s1-side')) return el.textContent;
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('.s1-nav, .tab-log').forEach(n => n.remove());
+    return copy.textContent;
+  };
   const one = el => {
     const cs = getComputedStyle(el);
     return {
       tag: el.tagName.toLowerCase(),
       cls: [...el.classList].filter(c => /^(te-|s1-|blk|display|heading)/.test(c) && !['te-rise'].includes(c)).sort().join(' '),
-      text: el.textContent.replace(/\s+/g, ' ').replace(/now \d\d:\d\d/, 'now').trim(),
+      text: ownText(el).replace(/\s+/g, ' ').replace(/now \d\d:\d\d/, 'now').trim(),
       style: Object.fromEntries(props.map(p => [p, cs.getPropertyValue(p)])),
     };
   };
-  const pick = '.s1-off, .s1-bar, .s1-side, .s1-nav button, .s1-who, .s1-note, .s1-note h2, .s1-note p, .s1-main button, .s1-hello h1, .s1-hello p, .s1-ringbox > p, #st-h, .te-band, .te-band b, .te-band small';
+  const pick = '.s1-off, .s1-bar, .s1-side, .s1-nav button[aria-current], .s1-who, .s1-note, .s1-note h2, .s1-note p, .s1-main button, .s1-hello h1, .s1-hello p, .s1-ringbox > p, #st-h, .te-band, .te-band b, .te-band small';
   const main = app.querySelector(".s1-main");
   const rows = [...app.querySelectorAll(pick)].filter(seen).map(one);
   const sheet = document.querySelector('.te-sheet');
@@ -82,8 +88,15 @@ async function appState(browser, width, scheme, state) {
   const page = await context.newPage();
   await page.addInitScript(email => { localStorage.setItem('topend.signedIn', '1'); localStorage.setItem('topend.email', email); }, OWNER);
   await page.route('**/api/me', route => (state === 'unreachable' ? route.abort('connectionrefused') : route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({email: OWNER})})));
+  const json = (route, body) => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+  await page.route('**/api/nutrition/profile', route => json(route, {zone: 'Europe/Berlin'}));
+  await page.route('**/api/nutrition/days?*', route => json(route, []));
+  await page.route('**/api/nutrition/targets?*', route => json(route, []));
+  await page.route('**/api/nutrition/ai-error', route => json(route, {photo: {count: 0, meanKcal: 0, meanAbsKcal: 0}, typed: {count: 0, meanKcal: 0, meanAbsKcal: 0}}));
   await page.goto(APP + '/');
-  await page.waitForSelector('.s1-app');
+  await page.waitForSelector('.s1-app:not(.s1-app--ob)');
+  await page.locator('[data-act="part"][data-id="home"]').filter({visible: true}).first().click();
+  await page.waitForSelector('.s1-main #s1-h.display');
   if (state === 'offline') { await context.setOffline(true); await page.waitForSelector('.s1-off'); }
   if (state === 'install') {
     await page.evaluate(() => { const e = new Event('beforeinstallprompt', {cancelable: true}); e.prompt = async () => {}; e.userChoice = Promise.resolve({outcome: 'dismissed'}); dispatchEvent(e); });

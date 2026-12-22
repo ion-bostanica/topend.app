@@ -145,7 +145,7 @@ async function showShell(state, me) {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   try {
     const shell = await import('./shell.js');
-    shell.renderShell(root, {state, me, say, signOut, askMe, install, api, SignedOut, TimedOut});
+    await shell.renderShell(root, {state, me, say, signOut, askMe, install, api, SignedOut, TimedOut});
   } catch {
     const h = document.createElement('h1');
     h.className = 's1-mark';
