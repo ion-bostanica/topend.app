@@ -346,10 +346,11 @@ function tick() {
   band.style.setProperty('--lv', String(r4(Math.min(1, s / 60))));
 }
 
-function go(stage, say) {
+function go(stage, say, keep = '') {
   S.stage = stage;
   if (stage !== 'wait') { clearInterval(ticker); ticker = 0; }
-  render({focus: true});
+  render({focus: true, keep});
+  root.scrollTop = 0;
   if (say) ctx.say(say);
 }
 
@@ -530,8 +531,7 @@ const ACTS = {
   'lg-retry': () => send(),
   'lg-type': () => {
     S.typed = S.capture && S.capture.kind === 'typed' ? S.capture.text : '';
-    S.stage = 'capture';
-    render({keep: '#lg-text'});
+    go('capture', '', '#lg-text');
   },
   'lg-remove': el => removeFood(checking(), +el.dataset.id),
   'lg-save': save,

@@ -10,7 +10,7 @@ const OFFLINE = 'No connection. Nothing is sent until you’re back online.';
 const UNREACHABLE = 'TopEnd can’t reach its server.';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 const STEPS = [
-  ['Foundation', 'Live'], ['Meals and targets', 'Next'], ['Medication, supplements and care', 'Ahead'], ['Sleep and training', 'Ahead'],
+  ['Foundation', 'Live'], ['Meals and targets', 'Live'], ['Medication, supplements and care', 'Next'], ['Sleep and training', 'Ahead'],
   ['Goals, habits and dependencies', 'Ahead'], ['Training and day plans', 'Ahead'], ['Dashboards', 'Ahead'],
 ];
 
@@ -62,7 +62,7 @@ test('opening screen: greeting, the sentence, the day ring and caption, the rele
   await openHome(page);
   const s = shell(page);
   await expect(s.getByRole('heading', {level: 1, name: greetingNow()})).toBeVisible();
-  await expect(s.getByText('TopEnd is set up. Meals and targets come next.')).toBeVisible();
+  await expect(s.getByText('Meals and targets are live. Medication, supplements and care come next.')).toBeVisible();
   await expect(s.locator('.s1-ringbox .s1-ring')).toBeVisible();
   await expect(s.getByText('Your day on one ring. Meals, care, sleep and training land on it, step by step.')).toBeVisible();
   await expect(s.getByRole('heading', {level: 2, name: 'The first release'})).toBeVisible();
@@ -73,9 +73,39 @@ test('opening screen: greeting, the sentence, the day ring and caption, the rele
     await expect(bands.nth(i).locator('span:first-child small')).toHaveText(sub);
     await expect(bands.nth(i).locator('span:last-child small')).toHaveText(`Step ${i + 1}`);
   }
-  expect(await bands.nth(0).evaluate(el => el.style.getPropertyValue('--lv'))).toBe('1');
-  expect(await bands.nth(1).evaluate(el => el.style.getPropertyValue('--lv'))).toBe('0.12');
-  expect(await bands.nth(2).evaluate(el => el.style.getPropertyValue('--lv'))).toBe('0');
+  expect(await bands.evaluateAll(els => els.map(el => el.style.getPropertyValue('--lv')))).toEqual(['1', '1', '0.12', '0', '0', '0', '0']);
+});
+
+const outline = locator => locator.evaluate(el => getComputedStyle(el).outlineStyle);
+
+test('a heading focused from code shows no outline; a control reached by Tab does', async ({page}) => {
+  await openState(page, 'home');
+  const heading = page.locator('#s1-h');
+  await expect(heading).toBeFocused();
+  expect(await heading.evaluate(el => el.matches(':focus-visible'))).toBe(true);
+  expect(await outline(heading)).toBe('none');
+  await page.keyboard.press('Tab');
+  const control = page.locator('button:focus');
+  await expect(control).toHaveCount(1);
+  expect(await outline(control)).toBe('solid');
+});
+
+test('Home, Nutrition, More and Settings each start at the top when the view changes', async ({page}) => {
+  await page.setViewportSize({width: 375, height: 400});
+  await openHome(page);
+  const main = page.locator('.s1-main');
+  const tab = name => page.getByRole('navigation', {name: 'Main'}).filter({visible: true}).getByRole('button', {name, exact: true});
+  const pad = () => main.evaluate(el => { el.insertAdjacentHTML('beforeend', '<div style="height:2000px"></div>'); el.scrollTop = 300; return el.scrollTop; });
+  const steps = [
+    ['Nutrition', () => tab('Nutrition').click()], ['More', () => tab('More').click()],
+    ['Settings', () => page.getByRole('button', {name: /^Settings/}).click()], [greetingNow(), () => tab('Home').click()],
+  ];
+  for (const [name, open] of steps) {
+    expect(await pad()).toBe(300);
+    await open();
+    await expect(page.getByRole('heading', {level: 1, name})).toBeFocused();
+    expect(await main.evaluate(el => el.scrollTop)).toBe(0);
+  }
 });
 
 test('loading: the skeleton never shows before /api/me answers 200, then the opening screen', async ({page}) => {

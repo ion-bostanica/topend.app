@@ -4,6 +4,7 @@ import * as onboarding from './onboarding.js';
 import * as settings from './settings.js';
 
 export const STEPS = ['Foundation', 'Meals and targets', 'Medication, supplements and care', 'Sleep and training', 'Goals, habits and dependencies', 'Training and day plans', 'Dashboards'];
+const LIVE_STEPS = 2;
 export const PARTS = [['home', 'Home'], ['nutrition', 'Nutrition'], ['more', 'More']];
 const UNDER = {settings: 'more'};
 export const OPENS_ON = 'nutrition';
@@ -69,9 +70,10 @@ function mainHtml(draw) {
   if (view === 'nutrition') return noteHtml() + '<div class="nu-part" id="nu-part"></div>';
   if (view === 'settings') return '<div class="nu-part" id="se-part"></div>';
   if (view === 'more') return moreHtml();
-  const bands = STEPS.map((t, i) => `<div class="te-band${draw ? ' te-rise' : ''}" data-lv="${i === 0 ? 1 : i === 1 ? 0.12 : 0}"><span><b>${t}</b><small>${i === 0 ? 'Live' : i === 1 ? 'Next' : 'Ahead'}</small></span><span><small>Step ${i + 1}</small></span></div>`).join('');
+  const at = i => i < LIVE_STEPS ? ['Live', 1] : i === LIVE_STEPS ? ['Next', 0.12] : ['Ahead', 0];
+  const bands = STEPS.map((t, i) => `<div class="te-band${draw ? ' te-rise' : ''}" data-lv="${at(i)[1]}"><span><b>${t}</b><small>${at(i)[0]}</small></span><span><small>Step ${i + 1}</small></span></div>`).join('');
   return noteHtml()
-    + `<section class="blk"><header class="s1-hello"><h1 class="display" id="s1-h" tabindex="-1">${greeting()}</h1><p>TopEnd is set up. Meals and targets come next.</p></header></section>`
+    + `<section class="blk"><header class="s1-hello"><h1 class="display" id="s1-h" tabindex="-1">${greeting()}</h1><p>Meals and targets are live. Medication, supplements and care come next.</p></header></section>`
     + `<div class="blk s1-ringbox">${dayRing('rgHome', draw)}<p class="te-small te-soft">Your day on one ring. Meals, care, sleep and training land on it, step by step.</p></div>`
     + `<section class="te-stack" aria-labelledby="st-h"><div class="blk"><h2 class="heading" id="st-h">The first release</h2></div><div class="te-bands">${bands}</div></section>`;
 }

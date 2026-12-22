@@ -83,6 +83,34 @@ const multipartField = (buf, name) => {
 };
 
 for (const width of [375, 1440]) {
+  test(`each stage starts at the top at ${width}: after Add to today from a scrolled proposal the heading is clear of the bar`, async ({page}) => {
+    await page.setViewportSize({width, height: 800});
+    const items = [EGGS, TOAST, MILK, {...TOAST, name: 'Butter, salted'}];
+    await setup(page, {answers: [{status: 201, body: proposal({source: 'typed', items})}]});
+    const main = page.locator('.s1-main');
+    const atTop = async name => {
+      const heading = page.getByRole('heading', {level: 1, name});
+      await expect(heading).toBeFocused();
+      expect(await main.evaluate(el => el.scrollTop)).toBe(0);
+      const ends = await page.locator('.s1-bar').evaluate(el => el.getBoundingClientRect().bottom);
+      expect((await heading.boundingBox()).y).toBeGreaterThanOrEqual(ends);
+    };
+    const toEnd = async () => expect(await main.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop; })).toBeGreaterThan(0);
+    await openLog(page);
+    await typeMeal(page, 'eggs, toast, milk and butter');
+    await expect(page.locator('.te-item')).toHaveCount(4);
+    await atTop('Check the proposal');
+    await toEnd();
+    await page.getByRole('button', {name: 'Remove Butter, salted'}).click();
+    await expect(page.locator('.te-item')).toHaveCount(3);
+    expect(await main.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    await toEnd();
+    await page.getByRole('button', {name: 'Add to today'}).click();
+    await atTop('Added to today');
+    await page.getByRole('button', {name: 'Log another'}).click();
+    await atTop('Log a meal');
+  });
+
   test.describe(`at ${width}`, () => {
     test.beforeEach(async ({page}) => { await page.setViewportSize({width, height: 900}); });
 

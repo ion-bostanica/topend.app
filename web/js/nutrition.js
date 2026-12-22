@@ -253,6 +253,7 @@ function startEdit(id) {
   S.busy = '';
   S.edit = {id, name: mealName(m.items), items: (m.items || []).map(it => toItem(it, 'confirmed')), time: toWall(Date.parse(m.eatenAt), tz()), from: id};
   render({focus: true});
+  root.closest('.s1-main').scrollTop = 0;
   ctx.say('Change the meal');
 }
 

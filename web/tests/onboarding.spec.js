@@ -113,6 +113,25 @@ test('Back keeps what was typed', async ({page}) => {
   await expect(page.getByRole('radio', {name: 'Male', exact: true})).toBeChecked();
 });
 
+test('each step starts at the top, forward and back', async ({page}) => {
+  await page.setViewportSize({width: 375, height: 300});
+  await setup(page);
+  await toBody(page);
+  const toEnd = async () => expect(await ob(page).evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop; })).toBeGreaterThan(0);
+  const top = () => ob(page).evaluate(el => el.scrollTop);
+  await fillBody(page);
+  await toEnd();
+  await next(page).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Your time zone'})).toBeFocused();
+  expect(await top()).toBe(0);
+  await ob(page).getByRole('button', {name: 'Back'}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Your body'})).toBeFocused();
+  await toEnd();
+  await ob(page).getByRole('button', {name: 'Back'}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'What are you working toward?'})).toBeFocused();
+  expect(await top()).toBe(0);
+});
+
 test('a save that cannot reach the server stays on the last step and says so', async ({page}) => {
   await setup(page, {failPut: true});
   await toBody(page);

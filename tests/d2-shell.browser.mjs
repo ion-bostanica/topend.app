@@ -45,6 +45,7 @@ function signature() {
       tag: el.tagName.toLowerCase(),
       cls: [...el.classList].filter(c => /^(te-|s1-|blk|display|heading)/.test(c) && !['te-rise'].includes(c)).sort().join(' '),
       text: ownText(el).replace(/\s+/g, ' ').replace(/now \d\d:\d\d/, 'now').trim(),
+      ...(el.classList.contains('te-band') ? {lv: el.style.getPropertyValue('--lv').trim()} : {}),
       style: Object.fromEntries(props.map(p => [p, cs.getPropertyValue(p)])),
     };
   };
@@ -110,6 +111,29 @@ async function appState(browser, width, scheme, state) {
   return sig;
 }
 
+const SENTENCE = ['TopEnd is set up. Meals and targets come next.', 'Meals and targets are live. Medication, supplements and care come next.'];
+const STEP_CHANGES = [
+  {step: 'Meals and targets', end: 'Step 2', label: ['Next', 'Live'], lv: ['0.12', '1']},
+  {step: 'Medication, supplements and care', end: 'Step 3', label: ['Ahead', 'Next'], lv: ['0', '0.12']},
+];
+
+function withLiveSteps(kit, where) {
+  if (!kit) return kit;
+  const rows = kit.rows.map(r => ({...r}));
+  const change = (row, field, [from, to], what) => {
+    if (!row || row[field] !== from) throw new Error(`${where}: the kit no longer has ${what} "${from}"`);
+    row[field] = to;
+  };
+  change(rows.find(r => r.tag === 'p' && r.text === SENTENCE[0]), 'text', SENTENCE, 'the sentence');
+  for (const {step, end, label, lv} of STEP_CHANGES) {
+    const at = rows.findIndex(r => r.lv !== undefined && r.text.startsWith(step));
+    change(rows[at], 'text', label.map(l => step + l + end), 'the band');
+    change(rows[at], 'lv', lv, 'the level');
+    change(rows[at + 2], 'text', label, 'the label');
+  }
+  return {...kit, rows};
+}
+
 const PX = /^-?\d+(\.\d+)?px$/;
 function sameValue(k, a) {
   if (k === a) return true;
@@ -126,7 +150,7 @@ function diff(kit, app, where) {
   kit.rows.forEach((k, i) => {
     const a = app.rows[i];
     if (!a) return;
-    for (const f of ['tag', 'cls', 'text']) if (k[f] !== a[f]) out.push(`${where} #${i}: ${f} kit="${k[f]}" app="${a[f]}"`);
+    for (const f of ['tag', 'cls', 'text', 'lv']) if (k[f] !== a[f]) out.push(`${where} #${i}: ${f} kit="${k[f]}" app="${a[f]}"`);
     for (const p of Object.keys(k.style)) if (!sameValue(k.style[p], a.style[p])) out.push(`${where} #${i} ${k.tag}.${k.cls}: ${p} kit=${k.style[p]} app=${a.style[p]}`);
   });
   return out;
@@ -138,7 +162,7 @@ try {
   await waitForServer();
   for (const width of WIDTHS) for (const scheme of SCHEMES) for (const state of STATES) {
     const where = `${state} @${width} ${scheme}`;
-    const [kit, app] = [await kitState(browser, width, scheme, state), await appState(browser, width, scheme, state)];
+    const [kit, app] = [withLiveSteps(await kitState(browser, width, scheme, state), where), await appState(browser, width, scheme, state)];
     const d = diff(kit, app, where);
     console.log(`${d.length ? 'FAIL' : 'ok  '} ${where}`);
     failures = failures.concat(d);

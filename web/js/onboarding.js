@@ -58,7 +58,9 @@ function render({focus = true} = {}) {
   const form = root.firstElementChild;
   form.style.setProperty('--lv', String(+lv.toFixed(4)));
   form.addEventListener('submit', onSubmit);
-  if (focus) root.querySelector('#s1-h').focus({preventScroll: true});
+  if (!focus) return;
+  root.querySelector('#s1-h').focus({preventScroll: true});
+  root.closest('.s1-app').scrollTop = 0;
 }
 
 const FIELDS = {'ob-height': 'heightCm', 'ob-weight': 'weightKg', 'ob-wdate': 'weightDate', 'ob-birth': 'birthDate', 'ob-zone': 'zone', 'ob-goal': 'goal', 'ob-sex': 'sex'};

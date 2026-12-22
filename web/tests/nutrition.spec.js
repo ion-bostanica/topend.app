@@ -203,6 +203,18 @@ for (const width of [375, 1440]) {
       await expect(page.locator('#live')).toHaveText('Deleted. It no longer counts.');
     });
 
+    test('Change the meal starts at the top, also when opened from a scrolled day', async ({page}) => {
+      await page.setViewportSize({width, height: 500});
+      await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Rice bowl'})]});
+      await open(page);
+      const main = page.locator('.s1-main');
+      await page.getByRole('button', {name: 'Change Rice bowl'}).scrollIntoViewIfNeeded();
+      expect(await main.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      await page.getByRole('button', {name: 'Change Rice bowl'}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Change the meal'})).toBeFocused();
+      expect(await main.evaluate(el => el.scrollTop)).toBe(0);
+    });
+
     test('Change the meal adds a food the AI missed, as the check of a proposal does (R85)', async ({page}) => {
       const calls = await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Rice bowl'})]});
       await open(page);

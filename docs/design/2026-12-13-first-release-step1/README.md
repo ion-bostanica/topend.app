@@ -26,3 +26,4 @@ Each folder holds the approved page (version 1797190790-3ed6, approved 2026-12-1
 | D5 | Nutrition: per-meal AI error line, photo and typed running-average band, fast-day state, meal edit and delete with "changed on", unsent captures list, built from kit parts | owner, 2026-12-22 (decision 31) | pending |
 | D8 | Settings: a Targets section (day type per weekday, goal phase, fasting windows, factors marked default, resulting targets with weight and date, history), built from kit parts | owner, 2026-12-22 (decision 31) | pending |
 | D2, D8 | First-login onboarding asks height, birth date, sex, body weight and time zone, built from kit parts | owner, 2026-12-22 (decisions 25, 31) | pending |
+| D2 | Home names the steps that are live now: Foundation and Meals and targets "Live", Medication, supplements and care "Next", with the sentence "Meals and targets are live. Medication, supplements and care come next." | pending, owner accepts on production | pending |
