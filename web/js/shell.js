@@ -1,7 +1,9 @@
 import {wordmark, dayRing} from './signin.js';
+import * as nutrition from './nutrition.js';
 
 export const STEPS = ['Foundation', 'Meals and targets', 'Medication, supplements and care', 'Sleep and training', 'Goals, habits and dependencies', 'Training and day plans', 'Dashboards'];
-export const PARTS = [['home', 'Home']];
+export const PARTS = [['home', 'Home'], ['nutrition', 'Nutrition']];
+export const OPENS_ON = 'nutrition';
 export const OFFLINE = 'No connection. Nothing is sent until you’re back online.';
 export const UNREACHABLE = 'TopEnd can’t reach its server.';
 const EMAIL = 'topend.email';
@@ -33,8 +35,9 @@ export function iosSafari(ua = navigator.userAgent) {
 let ctx = null;
 let root = null;
 let state = 'home';
-let view = 'home';
+let view = OPENS_ON;
 let log = null;
+let logMounted = null;
 let arrived = false;
 let wired = false;
 
@@ -59,6 +62,7 @@ function mainHtml(draw) {
   if (state === 'loading') {
     return '<section class="blk"><div class="te-stack" aria-busy="true"><span class="te-sr">Loading</span><div class="s1-skel s1-skel--hello"></div><div class="s1-skel s1-skel--line"></div><div class="s1-skel s1-skel--ring"></div><div class="s1-skel s1-skel--band"></div><div class="s1-skel s1-skel--band"></div></div></section>';
   }
+  if (view === 'nutrition') return noteHtml() + '<div class="nu-part" id="nu-part"></div>';
   const bands = STEPS.map((t, i) => `<div class="te-band${draw ? ' te-rise' : ''}" data-lv="${i === 0 ? 1 : i === 1 ? 0.12 : 0}"><span><b>${t}</b><small>${i === 0 ? 'Live' : i === 1 ? 'Next' : 'Ahead'}</small></span><span><small>Step ${i + 1}</small></span></div>`).join('');
   return noteHtml()
     + `<section class="blk"><header class="s1-hello"><h1 class="display" id="s1-h" tabindex="-1">${greeting()}</h1><p>TopEnd is set up. Meals and targets come next.</p></header></section>`
@@ -72,11 +76,14 @@ function frameHtml(draw) {
   const name = email ? `Account, signed in as ${esc(email)}` : 'Account';
   const nav = PARTS.map(([id, label]) => `<li><button type="button" data-act="part" data-id="${id}"${view === id ? ' aria-current="page"' : ''}><span>${label}</span></button></li>`).join('');
   const plus = `<button class="tab-log" type="button" data-act="log-open" aria-label="Log a meal"${view === 'log' ? ' aria-current="page"' : ''}>+</button>`;
+  const tab = ([id, label]) => `<button type="button" data-act="part" data-id="${id}"${view === id ? ' aria-current="page"' : ''}>${label}</button>`;
+  const tabs = PARTS.map(tab);
+  tabs.splice(Math.ceil(tabs.length / 2), 0, plus);
   return `${state === 'offline' ? `<p class="s1-off"><span>${OFFLINE}</span></p>` : ''}`
     + `<header class="s1-bar">${wordmark('gwBar')}<button class="s1-who" type="button" data-act="acct" aria-haspopup="dialog" aria-label="${name}">${init}</button></header>`
     + `<nav class="s1-side" aria-label="Main">${wordmark('gwSide')}<ul class="s1-nav">${nav}</ul>${plus}<button class="s1-who" type="button" data-act="acct" aria-haspopup="dialog"><i aria-hidden="true">${init}</i><span>${email ? `<span class="te-sr">Account, signed in as </span>${wbr(email)}` : 'Account'}</span></button></nav>`
     + `<div class="s1-main" tabindex="0">${mainHtml(draw)}</div>`
-    + `<div class="s1-plus">${plus}</div>`;
+    + `<nav class="te-nav s1-tabs" aria-label="Main">${tabs.join('')}</nav>`;
 }
 
 const ANNOUNCE = {offline: OFFLINE, unreachable: UNREACHABLE, loading: 'Loading'};
@@ -84,8 +91,8 @@ const ANNOUNCE = {offline: OFFLINE, unreachable: UNREACHABLE, loading: 'Loading'
 function render({focus = false} = {}) {
   const was = document.activeElement;
   const key = was && was.dataset && was.dataset.act ? `[data-act="${was.dataset.act}"]` : '';
-  const draw = !arrived;
-  arrived = true;
+  const draw = view === 'home' && !arrived;
+  if (view === 'home') arrived = true;
   const app = document.createElement('div');
   app.className = 's1 s1-app';
   app.dataset.state = state;
@@ -98,7 +105,9 @@ function render({focus = false} = {}) {
   }
   app.addEventListener('click', onClick);
   root.replaceChildren(app);
-  if (view === 'log' && log) log.mount(app.querySelector('.s1-main'), logCtx(), {focus});
+  if (view === 'log' && log) logMounted = log.mount(app.querySelector('.s1-main'), logCtx(), {focus});
+  const part = app.querySelector('#nu-part');
+  if (part) nutrition.mount(part, nutritionCtx(), {focus, state});
   const heading = app.querySelector('#s1-h, #lg-h') || app.querySelector('.s1-main');
   const same = key ? [...app.querySelectorAll(key)].find(b => b.getClientRects().length) : null;
   if (focus) { if (view !== 'log') heading.focus({preventScroll: true}); }
@@ -108,11 +117,22 @@ function render({focus = false} = {}) {
 function show(next, {focus = true} = {}) {
   state = next;
   render({focus});
-  if (view !== 'log' || ANNOUNCE[state]) ctx.say(ANNOUNCE[state] || greeting());
+  if (view !== 'log' || ANNOUNCE[state]) ctx.say(ANNOUNCE[state] || (view === 'nutrition' ? 'Nutrition' : greeting()));
 }
 
 function logCtx() {
-  return {api: ctx.api, SignedOut: ctx.SignedOut, TimedOut: ctx.TimedOut, say: ctx.say, openSheet, home: () => { view = 'home'; show(state === 'loading' ? 'home' : state); }};
+  return {api: ctx.api, SignedOut: ctx.SignedOut, TimedOut: ctx.TimedOut, say: ctx.say, openSheet, home: () => { view = OPENS_ON; show(state === 'loading' ? 'home' : state); }};
+}
+
+function nutritionCtx() {
+  return {api: ctx.api, SignedOut: ctx.SignedOut, TimedOut: ctx.TimedOut, say: ctx.say, openSheet, closeSheet: closeAccount, resend};
+}
+
+async function resend(id) {
+  await openLog();
+  if (view !== 'log') return;
+  await logMounted;
+  root.querySelector(`.s1-main [data-act="lg-send"][data-id="${CSS.escape(id)}"]`)?.click();
 }
 
 async function openLog() {
@@ -189,7 +209,7 @@ async function onInstall() {
 
 const ACTIONS = {
   acct: openAccount,
-  part: () => { view = 'home'; show(state === 'loading' ? 'home' : state); },
+  part: b => { view = PARTS.some(([id]) => id === b.dataset.id) ? b.dataset.id : OPENS_ON; show(state === 'loading' ? 'home' : state); },
   'log-open': openLog,
   retry: ask,
   install: onInstall,
@@ -225,7 +245,8 @@ export function renderShell(el, options) {
   root = el;
   ctx = {...options, email: ''};
   arrived = false;
-  view = 'home';
+  view = OPENS_ON;
+  nutrition.reset();
   if (options.me) remember(options.me); else ctx.email = store.get(EMAIL) || '';
   wire();
   show(options.state || 'home');

@@ -1,0 +1,270 @@
+import {test, expect} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+test.use({serviceWorkers: 'block'});
+
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const ZONE = 'Europe/Berlin';
+const NOW = new Date('2026-12-22T09:30:00Z');
+const TODAY = '2026-12-22';
+const WEEK = ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', TODAY];
+
+const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
+const item = (name, kcal, quantity = 100) => ({name, fdcId: 170000, quantity, unit: 'g', liquid: false, kcal,
+  macros: {proteinG: kcal / 40, carbs: {totalG: kcal / 16}, fat: {totalG: kcal / 90}}, micros: [], confidence: 0.8});
+const sums = items => items.reduce((t, i) => ({kcal: t.kcal + i.kcal, proteinG: t.proteinG + i.macros.proteinG, carbsG: t.carbsG + i.macros.carbs.totalG, fatG: t.fatG + i.macros.fat.totalG}), {kcal: 0, proteinG: 0, carbsG: 0, fatG: 0});
+
+function meal(id, date, utc, kcal, o = {}) {
+  const items = o.items || [item(o.name || `Meal ${id}`, kcal)];
+  return {id, proposalId: `p-${id}`, source: o.source || 'photo', author: 'sub-1', eatenAt: `${date}T${utc}:00Z`, version: 1, items, totals: sums(items),
+    aiError: {kcal: o.err ?? 0, proteinG: 0, carbsG: 0, fatG: 0}, changedAt: o.changedAt || null, deleted: false, proposed: o.proposed ?? kcal};
+}
+
+const avg = (photo, typed) => ({photo: {count: photo[0], meanKcal: photo[1], meanAbsKcal: Math.abs(photo[1])}, typed: {count: typed[0], meanKcal: typed[1], meanAbsKcal: Math.abs(typed[1])}});
+
+// A fake service: meals by id, targets per date (fast dates have no energy shortfall), PUT and DELETE change the store.
+async function setup(page, {meals = [], fast = [], ai = avg([0, 0], [0, 0]), targets = true} = {}) {
+  await page.clock.setFixedTime(NOW);
+  const store = new Map(meals.map(m => [m.id, m]));
+  const calls = {put: [], del: [], proposals: 0};
+  const dateOf = m => new Date(Date.parse(m.eatenAt) + 3600000).toISOString().slice(0, 10);
+  await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
+  await page.route('**/api/nutrition/profile', route => json(route, 200, {heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: ZONE}));
+  await page.route('**/api/nutrition/days?*', route => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get('zone')).toBe(ZONE);
+    const dates = WEEK.filter(d => d >= url.searchParams.get('from') && d <= url.searchParams.get('to'));
+    return json(route, 200, dates.map(date => {
+      const list = [...store.values()].filter(m => !m.deleted && dateOf(m) === date);
+      return {date, totals: list.reduce((t, m) => ({kcal: t.kcal + m.totals.kcal}), {kcal: 0}), meals: list};
+    }));
+  });
+  await page.route('**/api/nutrition/targets?*', route => targets
+    ? json(route, 200, WEEK.map(date => ({date, dayType: 'Easy', fast: fast.includes(date), energyKcal: 2400, proteinG: 60, fatG: 27, carbsG: 150, weightKg: 80, weightDate: '2026-12-20', activity: {source: 'planned', kcal: 300}, defaults: []})))
+    : json(route, 404, {}));
+  await page.route('**/api/nutrition/ai-error', route => json(route, 200, ai));
+  await page.route('**/api/nutrition/meals/*', route => {
+    const req = route.request(), id = decodeURIComponent(new URL(req.url()).pathname.split('/').pop()), m = store.get(id);
+    if (req.method() === 'DELETE') { calls.del.push(id); store.set(id, {...m, deleted: true}); return route.fulfill({status: 204}); }
+    const body = req.postDataJSON();
+    calls.put.push({id, body});
+    const totals = sums(body.items);
+    const next = {...m, eatenAt: body.eatenAt, items: body.items, totals, version: m.version + 1, changedAt: NOW.toISOString(), aiError: {kcal: m.proposed - totals.kcal, proteinG: 0, carbsG: 0, fatG: 0}};
+    store.set(id, next);
+    return json(route, 200, next);
+  });
+  await page.route('**/api/nutrition/proposals', route => {
+    calls.proposals++;
+    return json(route, 201, {id: 'p9', source: 'typed', provider: 'Claude', model: 'claude-sonnet', durationMs: 3000, tokens: 8000, items: [item('Porridge', 350)], totals: {kcal: 350}, confidence: 0.8, photo: null, status: 'unconfirmed', createdAt: NOW.toISOString()});
+  });
+  return calls;
+}
+
+async function open(page) {
+  await page.goto('/');
+  await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeFocused();
+  await expect(page.locator('.te-week')).toBeVisible();
+}
+
+async function axe(page) {
+  for (const colorScheme of ['dark', 'light']) {
+    await page.emulateMedia({colorScheme, reducedMotion: 'reduce'});
+    const result = await new AxeBuilder({page}).withTags(WCAG).analyze();
+    expect(result.violations.map(v => `${colorScheme} ${v.id}: ${v.nodes.map(x => x.target.join(' ')).join(', ')}`)).toEqual([]);
+  }
+}
+
+const day = (page, label) => page.getByRole('group', {name: 'Energy per day, last 7 days'}).getByRole('button', {name: new RegExp('^' + label)});
+
+for (const width of [375, 1440]) {
+  test.describe(`at ${width}`, () => {
+    test.use({viewport: {width, height: 900}});
+
+    test('a day under, at and over its target; the week shows seven bars against the top end (R27, R10)', async ({page}) => {
+      await setup(page, {meals: [
+        meal('a', TODAY, '07:00', 1200, {name: 'Oats with yogurt'}), meal('b', TODAY, '11:30', 600, {name: 'Chicken salad'}),
+        meal('c', '2026-12-21', '12:00', 2400, {name: 'Big lunch'}),
+        meal('d', '2026-12-20', '18:00', 2700, {name: 'Feast'}),
+      ]});
+      await open(page);
+      const bars = page.getByRole('group', {name: 'Energy per day, last 7 days'}).getByRole('button');
+      await expect(bars).toHaveCount(7);
+      await expect(bars.nth(6)).toHaveAttribute('aria-pressed', 'true');
+      await expect(bars.nth(6)).toHaveAccessibleName('Tue 22 Dec: 1,800 of 2,400 kcal');
+      await expect(bars.nth(0)).toHaveAccessibleName('Wed 16 Dec: 0 of 2,400 kcal');
+      expect(await bars.nth(6).evaluate(el => el.style.getPropertyValue('--lv'))).toBe('0.75');
+      await expect(page.locator('#s1-h + .nu-sub')).toContainText('Today, Tue 22 Dec');
+
+      const level = page.locator('#n-day');
+      await expect(level).toHaveAccessibleName('Energy: 1,800 of 2,400 kilocalories counted');
+      await expect(level.locator('.te-hero')).toContainText('600');
+      await expect(level.locator('.te-hero')).toContainText('kcal of headroom');
+      await expect(level.locator('.te-layer')).toHaveCount(2);
+      await expect(level.locator('.te-layer').first()).toContainText('08:00, from a photo');
+      await expect(page.locator('.te-bands .te-band').filter({hasText: 'Protein'})).toContainText('45');
+      await expect(page.locator('.te-bands .te-band').filter({hasText: 'Protein'})).toContainText('of 60 g');
+      const meals = page.getByRole('region', {name: 'Meals', exact: true});
+      await expect(meals.locator('.te-meal h3')).toHaveText(['Oats with yogurt', 'Chicken salad']);
+      await expect(meals.locator('.te-meal').first()).toContainText('08:00, from a photo, checked by you.');
+      await axe(page);
+
+      await day(page, 'Mon 21 Dec').click();
+      await expect(day(page, 'Mon 21 Dec')).toHaveAttribute('aria-pressed', 'true');
+      await expect(day(page, 'Mon 21 Dec')).toBeFocused();
+      await expect(page.locator('#s1-h + .nu-sub')).toHaveText('Mon 21 Dec');
+      await expect(level.locator('.te-hero')).toContainText('0');
+      await expect(level).not.toHaveClass(/te-level--over/);
+
+      await day(page, 'Sun 20 Dec').click();
+      await expect(level).toHaveClass(/te-level--over/);
+      await expect(level.locator('.te-past')).toContainText('+300');
+      await expect(level.locator('.te-past')).toContainText('kcal over the top end');
+      await axe(page);
+    });
+
+    test('a fast day with no meals shows "Fast", not a shortfall; a fast day with meals says so (R28, AE4)', async ({page}) => {
+      await setup(page, {fast: ['2026-12-21', TODAY], meals: [meal('a', TODAY, '18:00', 500, {name: 'Broth'})]});
+      await open(page);
+      await day(page, 'Mon 21 Dec').click();
+      await expect(day(page, 'Mon 21 Dec')).toHaveAccessibleName('Mon 21 Dec: fast');
+      const fast = page.locator('#n-fast');
+      await expect(fast.getByRole('heading', {level: 2, name: 'Fast'})).toBeVisible();
+      await expect(fast).toContainText('An empty log is not a shortfall.');
+      await expect(page.locator('.nu-sub .te-tag')).toHaveText('Fast');
+      await expect(page.locator('#n-day')).toHaveCount(0);
+      await expect(page.getByText('kcal of headroom')).toHaveCount(0);
+      await expect(page.getByText('No meals yet')).toHaveCount(0);
+      await axe(page);
+      await day(page, 'Tue 22 Dec').click();
+      await expect(page.locator('.nu-sub .te-tag')).toHaveText('Fast day, meals logged');
+      await expect(page.locator('#n-day')).toBeVisible();
+      await expect(page.getByRole('region', {name: 'Meals', exact: true}).locator('.te-meal h3')).toHaveText('Broth');
+      await axe(page);
+    });
+
+    test('each meal shows the AI error; the averages show photo and typed with their counts and no figure under three meals (R81, AE2)', async ({page}) => {
+      await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Pasta', err: -180, proposed: 620}), meal('b', TODAY, '07:00', 300, {name: 'Toast', source: 'typed', err: 40})],
+        ai: avg([4, -95], [2, 30])});
+      await open(page);
+      const meals = page.getByRole('region', {name: 'Meals', exact: true}).locator('.te-meal');
+      await expect(meals.filter({hasText: 'Pasta'})).toContainText('AI proposal: 180 kcal under.');
+      await expect(meals.filter({hasText: 'Toast'})).toContainText('AI proposal: 40 kcal over.');
+      await expect(meals.filter({hasText: 'Toast'})).toContainText('typed by you, checked by you');
+      const band = page.getByRole('region', {name: 'How far the AI was off'});
+      const photo = band.locator('.te-band').filter({hasText: 'Photo meals'});
+      const typed = band.locator('.te-band').filter({hasText: 'Typed meals'});
+      await expect(photo).toContainText('photo · 4 meals');
+      await expect(photo.locator('i')).toHaveText('95');
+      await expect(photo).toContainText('kcal off a meal, mostly under');
+      await expect(typed).toContainText('typed · 2 meals');
+      await expect(typed.locator('i')).toHaveCount(0);
+      await expect(typed).toContainText('Too few meals for an average');
+      await expect(typed).not.toContainText(/\d+ kcal/);
+      await axe(page);
+    });
+
+    test('changing a meal saves a new version, the totals follow and it shows "changed on"; deleting takes it out of the totals (R85, AE14)', async ({page}) => {
+      const calls = await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Rice bowl', items: [item('Rice bowl', 800, 400)]}), meal('b', TODAY, '07:00', 400, {name: 'Eggs'})]});
+      await open(page);
+      const level = page.locator('#n-day');
+      await expect(level).toHaveAccessibleName('Energy: 1,200 of 2,400 kilocalories counted');
+      await page.getByRole('button', {name: 'Change Rice bowl'}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Change the meal'})).toBeFocused();
+      await expect(page.getByLabel('Meal time')).toHaveValue('2026-12-22T12:00');
+      await page.getByLabel('Portion of Rice bowl in grams').fill('350');
+      await expect(page.locator('#ed-totals')).toContainText('700 kcal');
+      await expect(page.locator('#ed-st-0')).toHaveText('Changed by you. It was 400 g');
+      await axe(page);
+      await page.getByRole('button', {name: 'Save the change'}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeVisible();
+      expect(calls.put).toHaveLength(1);
+      expect(calls.put[0].id).toBe('a');
+      expect(calls.put[0].body.eatenAt).toBe('2026-12-22T11:00:00.000Z');
+      expect(calls.put[0].body.items.map(i => [i.name, i.quantity, i.kcal])).toEqual([['Rice bowl', 350, 700]]);
+      await expect(level).toHaveAccessibleName('Energy: 1,100 of 2,400 kilocalories counted');
+      const rice = page.getByRole('region', {name: 'Meals', exact: true}).locator('.te-meal').filter({hasText: 'Rice bowl'});
+      await expect(rice).toContainText('700');
+      await expect(rice).toContainText('Changed on 22 Dec 2026.');
+      await expect(page.locator('#live')).toHaveText('Changed. The earlier version is kept.');
+
+      await page.getByRole('button', {name: 'Delete Eggs'}).click();
+      const dialog = page.getByRole('dialog', {name: 'Delete this meal?'});
+      await expect(dialog).toContainText('stays saved, with its earlier versions');
+      await axe(page);
+      await dialog.getByRole('button', {name: 'Keep'}).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect(calls.del).toHaveLength(0);
+      await page.getByRole('button', {name: 'Delete Eggs'}).click();
+      await page.getByRole('dialog').getByRole('button', {name: 'Delete', exact: true}).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByRole('region', {name: 'Meals', exact: true}).locator('.te-meal')).toHaveCount(1);
+      await expect(level).toHaveAccessibleName('Energy: 700 of 2,400 kilocalories counted');
+      expect(calls.del).toEqual(['b']);
+      await expect(page.locator('#live')).toHaveText('Deleted. It no longer counts.');
+    });
+
+    test('Cancel leaves the meal as it was', async ({page}) => {
+      const calls = await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Rice bowl'})]});
+      await open(page);
+      await page.getByRole('button', {name: 'Change Rice bowl'}).click();
+      await page.getByRole('button', {name: 'Remove Rice bowl'}).click();
+      await expect(page.getByRole('button', {name: 'Keep one food, or delete the meal'})).toBeDisabled();
+      await page.getByRole('button', {name: 'Cancel'}).click();
+      await expect(page.getByRole('button', {name: 'Change Rice bowl'})).toBeFocused();
+      expect(calls.put).toHaveLength(0);
+    });
+
+    test('captures not sent yet are listed on Nutrition with Send and Discard (R78)', async ({page}) => {
+      const calls = await setup(page);
+      await page.goto('/');
+      await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeVisible();
+      await page.evaluate(() => new Promise((ok, no) => {
+        const req = indexedDB.open('topend', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('unsent', {keyPath: 'id'});
+        req.onsuccess = () => {
+          const tx = req.result.transaction('unsent', 'readwrite');
+          tx.objectStore('unsent').put({id: 'u1', kind: 'typed', photo: null, text: 'porridge with berries', takenAt: '2026-12-22T07:05:00Z', keptAt: '2026-12-22T07:05:01Z'});
+          tx.objectStore('unsent').put({id: 'u2', kind: 'typed', photo: null, text: 'an apple', takenAt: '2026-12-21T15:00:00Z', keptAt: '2026-12-22T07:06:00Z'});
+          tx.oncomplete = () => { req.result.close(); ok(); };
+          tx.onerror = () => no(tx.error);
+        };
+      }));
+      await page.reload();
+      const list = page.getByRole('region', {name: 'Not sent yet'});
+      await expect(list.locator('.s1-row')).toHaveCount(2);
+      await expect(list).toContainText('Made at 08:05');
+      await expect(list).toContainText('Made at 21 Dec, 16:00');
+      await axe(page);
+      await list.getByRole('button', {name: 'Discard an apple, made at 21 Dec, 16:00'}).click();
+      const dialog = page.getByRole('dialog', {name: 'Discard this capture?'});
+      await expect(dialog).toContainText('It can’t be recovered.');
+      await dialog.getByRole('button', {name: 'Discard'}).click();
+      await expect(list.locator('.s1-row')).toHaveCount(1);
+      await expect(page.locator('#live')).toHaveText('Discarded.');
+      await list.getByRole('button', {name: 'Send porridge with berries, made at 08:05'}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Check the proposal'})).toBeVisible();
+      expect(calls.proposals).toBe(1);
+    });
+
+    test('opening offline shows the screen and what waits on the device, nothing loading', async ({page, context}) => {
+      await setup(page);
+      await open(page);
+      await context.setOffline(true);
+      await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'offline');
+      await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeVisible();
+      await expect(page.locator('.te-week')).toBeVisible();
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+    });
+
+    test('with no target for the day, the totals show without a level, and today with no meals invites a log', async ({page}) => {
+      await setup(page, {targets: false});
+      await open(page);
+      await expect(page.locator('#n-day')).toHaveCount(0);
+      await expect(page.getByText('No target for this day yet.')).toBeVisible();
+      await expect(page.getByRole('heading', {level: 2, name: 'No meals yet'})).toBeVisible();
+      await page.getByRole('button', {name: 'Log a meal', exact: true}).filter({hasText: 'Log a meal'}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeFocused();
+      await axe(page);
+    });
+  });
+}

@@ -7,6 +7,7 @@ const SHELL = [
   '/js/signin.js',
   '/js/shell.js',
   '/js/log.js',
+  '/js/nutrition.js',
   '/js/pending.js',
   '/fonts/Geist-Variable.woff2',
   '/manifest.webmanifest',
