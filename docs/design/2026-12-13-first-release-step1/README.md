@@ -21,8 +21,8 @@ Each folder holds the approved page (version 1797190790-3ed6, approved 2026-12-1
 | D-ID | what the code does instead | authorised by | kit |
 |---|---|---|---|
 | D1, D2 | No in-app theme switch: the app follows the device's light or dark setting only (no settings screen in step 1) | owner, 2026-12-13 | after 2026-12-13-002-feat-first-release-step1-foundation-plan |
-| D6 | Log a meal: the owner waits on screen with the elapsed time; no "you can leave this screen" job | owner, 2026-12-22 (decision 29) | after 2026-12-22-001-feat-first-release-step2-meals-plan |
-| D6 | Log a meal: a typed free-text meal replaces the "Or type one food" pick list | owner, 2026-12-22 (decisions 31, 35) | after 2026-12-22-001-feat-first-release-step2-meals-plan |
-| D5 | Nutrition: per-meal AI error line, photo and typed running-average band, fast-day state, meal edit and delete with "changed on", unsent captures list, built from kit parts | owner, 2026-12-22 (decision 31) | after 2026-12-22-001-feat-first-release-step2-meals-plan |
-| D8 | Settings: a Targets section (day type per weekday, goal phase, fasting windows, factors marked default, resulting targets with weight and date, history), built from kit parts | owner, 2026-12-22 (decision 31) | after 2026-12-22-001-feat-first-release-step2-meals-plan |
-| D2, D8 | First-login onboarding asks height, birth date, sex, body weight and time zone, built from kit parts | owner, 2026-12-22 (decisions 25, 31) | after 2026-12-22-001-feat-first-release-step2-meals-plan |
+| D6 | Log a meal: the owner waits on screen with the elapsed time; no "you can leave this screen" job | owner, 2026-12-22 (decision 29) | pending |
+| D6 | Log a meal: a typed free-text meal replaces the "Or type one food" pick list | owner, 2026-12-22 (decisions 31, 35) | pending |
+| D5 | Nutrition: per-meal AI error line, photo and typed running-average band, fast-day state, meal edit and delete with "changed on", unsent captures list, built from kit parts | owner, 2026-12-22 (decision 31) | pending |
+| D8 | Settings: a Targets section (day type per weekday, goal phase, fasting windows, factors marked default, resulting targets with weight and date, history), built from kit parts | owner, 2026-12-22 (decision 31) | pending |
+| D2, D8 | First-login onboarding asks height, birth date, sex, body weight and time zone, built from kit parts | owner, 2026-12-22 (decisions 25, 31) | pending |
