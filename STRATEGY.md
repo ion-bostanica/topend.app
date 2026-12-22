@@ -1,6 +1,6 @@
 ---
 name: TopEnd
-last_updated: 2026-12-13
+last_updated: 2026-12-22
 ---
 
 # TopEnd Strategy
@@ -25,7 +25,7 @@ The three measures, confirmed by the owner on 2026-12-13 (decision 13 of the fir
 
 - **Estimator error per meal** - the measured difference between the AI proposal and the confirmed value for each meal (FR-NUT-2). Kept from step 2, when meals are stored.
 - **Both providers for every AI feature** - every AI feature runs on both Claude and OpenAI. Goal: all of them.
-- **Articles published** - one short article per step of the first release, each linked to a repo tag.
+- **Articles published** - one short article per AI feature, each linked to a repo tag. Steps with no AI work get none (owner, 2026-12-22).
 
 Budgets each meal photo stays within:
 
@@ -54,7 +54,7 @@ _Why it serves the approach:_ It is what the persona hires TopEnd for; advice wi
 
 ### Learning in public
 
-One short article per step, each tied to a repo tag, with every AI feature on both Claude and OpenAI.
+One short article per AI feature, each tied to a repo tag, with every AI feature on both Claude and OpenAI. Non-AI work, such as the step-1 foundation, gets no article.
 
 _Why it serves the approach:_ It keeps every step small, explained and open to check.
 

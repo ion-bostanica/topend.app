@@ -25,7 +25,7 @@ Build and repository rules for the first release:
 
 - **Checks on every pull request (R22).** Every pull request runs the project's checks before merge: the service's build and tests (`./mvnw -B verify`) and the web app's browser tests (Playwright), on GitHub's own runners, never on the production machine. One aggregate check, `ci-result`, passes only when both pass, and is the check that guards `main`. A pull request turned back into a draft is checked again when it is marked ready.
 - **No real personal data in the repository (R11).** The repository, its test data and its articles hold no real personal or health data; test values use `example.com` addresses and invented identifiers.
-- **The strategy matches the first release (R69).** The strategy (`STRATEGY.md`) states an owner-only first release (no sign-up, no other users), one short article per step, and the three measures as the owner confirmed them on 2026-12-13, the estimator error per meal among them.
+- **The strategy matches the first release (R69).** The strategy (`STRATEGY.md`) states an owner-only first release (no sign-up, no other users), one short article per AI feature (none for non-AI work, owner 2026-12-22), and the three measures as the owner confirmed them on 2026-12-13, the estimator error per meal among them.
 
 Sign-in, as the service enforces it (step 1, U1):
 

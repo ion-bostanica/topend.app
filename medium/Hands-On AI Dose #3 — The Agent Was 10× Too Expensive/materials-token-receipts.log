@@ -1,0 +1,88 @@
+# Dose 3 receipts — TokenCostIT, claude-haiku-4-5, 2026-12-22. Two runs per build. 'before' = tag 0.2.0, 'after' = PR #21.
+
+##### before-anthropic
+
+=== TOKENCOST anthropic photos/apple.jpg
+  round in=3227 out=54 cacheWrite=0 cacheRead=0
+  round in=12348 out=524 cacheWrite=0 cacheRead=0
+  TOTAL in=15575 out=578 ms=13754 items=1
+  item Apple, red raw with skin fdcId=2709215 q=250.0g kcal=152.5
+
+=== TOKENCOST anthropic photos/meal.jpg
+  round in=3017 out=365 cacheWrite=0 cacheRead=0
+  round in=95845 out=1611 cacheWrite=0 cacheRead=0
+  TOTAL in=98862 out=1976 ms=25185 items=9
+  item Bibimbap bowl (mixed rice, vegetables, egg, beef) fdcId=2708950 q=500.0g kcal=380.0
+  item Egg yolk (raw) fdcId=2707172 q=25.0g kcal=82.0
+  item Sesame seeds fdcId=2707586 q=5.0g kcal=31.55
+  item Spinach (cooked) fdcId=2710791 q=50.0g kcal=16.5
+  item Carrot (shredded, raw) fdcId=2709660 q=44.0g kcal=19.36
+  item Beef (cooked, sliced) fdcId=174618 q=25.0g kcal=83.2
+  item Rice (white, cooked) fdcId=2708403 q=200.0g kcal=129.0
+  item Mushroom (cooked) fdcId=2710797 q=70.0g kcal=27.3
+  item Zucchini (cooked) fdcId=170534 q=70.0g kcal=10.5
+
+##### before-anthropic-2
+
+=== TOKENCOST anthropic photos/apple.jpg
+  round in=3227 out=54 cacheWrite=0 cacheRead=0
+  round in=12348 out=449 cacheWrite=0 cacheRead=0
+  TOTAL in=15575 out=503 ms=9057 items=1
+  item Red delicious apple with skin, raw fdcId=168201 q=300.0g kcal=177.0
+
+=== TOKENCOST anthropic photos/meal.jpg
+  round in=3017 out=327 cacheWrite=0 cacheRead=0
+  round in=91465 out=1696 cacheWrite=0 cacheRead=0
+  TOTAL in=94482 out=2023 ms=22237 items=8
+  item Buckwheat noodles, cooked fdcId=170686 q=50.0g kcal=46.0
+  item Egg yolk, raw fdcId=2707172 q=25.0g kcal=82.0
+  item Sesame seeds fdcId=2707586 q=5.0g kcal=31.55
+  item Spinach, raw fdcId=2709614 q=15.0g kcal=4.05
+  item Carrot, raw fdcId=2709660 q=15.0g kcal=6.6
+  item Beef, cooked fdcId=174618 q=17.0g kcal=59.6
+  item Shiitake mushrooms, cooked fdcId=170097 q=15.0g kcal=8.4
+  item Zucchini, cooked fdcId=170534 q=15.0g kcal=2.25
+
+##### after-anthropic
+
+=== TOKENCOST anthropic photos/apple.jpg
+  round in=2425 out=58 cacheWrite=0 cacheRead=0
+  round in=2872 out=58 cacheWrite=0 cacheRead=0
+  TOTAL in=5297 out=116 ms=9625 items=1
+  item Red apple fdcId=1750339 q=180.0g kcal=111.24
+
+=== TOKENCOST anthropic photos/meal.jpg
+  round in=2215 out=129 cacheWrite=0 cacheRead=0
+  round in=6629 out=487 cacheWrite=0 cacheRead=0
+  TOTAL in=8844 out=616 ms=12189 items=10
+  item Bibimbap, Korean fdcId=2708950 q=300.0g kcal=228.0
+  item Cooked noodles (buckwheat/wheat) fdcId=2708352 q=60.0g kcal=82.2
+  item Rice noodles, cooked fdcId=2708356 q=50.0g kcal=53.5
+  item Spinach, cooked fdcId=2710791 q=30.0g kcal=9.9
+  item Julienned carrots fdcId=1914071 q=25.0g kcal=10.25
+  item Sesame seeds fdcId=2707586 q=5.0g kcal=31.55
+  item Egg yolk fdcId=748236 q=20.0g kcal=66.8
+  item Mushrooms, cooked fdcId=2710797 q=30.0g kcal=11.7
+  item Bean sprouts, cooked fdcId=2709871 q=20.0g kcal=23.2
+  item Korean gochujang sauce fdcId=2119202 q=15.0g kcal=45.0
+
+##### after-anthropic-2
+
+=== TOKENCOST anthropic photos/apple.jpg
+  round in=2425 out=58 cacheWrite=0 cacheRead=0
+  round in=2872 out=58 cacheWrite=0 cacheRead=0
+  TOTAL in=5297 out=116 ms=5157 items=1
+  item Red apple fdcId=1750339 q=182.0g kcal=112.48
+
+=== TOKENCOST anthropic photos/meal.jpg
+  round in=2215 out=103 cacheWrite=0 cacheRead=0
+  round in=5309 out=387 cacheWrite=0 cacheRead=0
+  TOTAL in=7524 out=490 ms=9287 items=8
+  item Bibimbap (Korean rice bowl) fdcId=2708950 q=350.0g kcal=266.0
+  item Beef and noodles fdcId=2706480 q=80.0g kcal=151.2
+  item Cooked spinach fdcId=2710791 q=50.0g kcal=16.5
+  item Pickled radish (orange) fdcId=2710099 q=30.0g kcal=10.2
+  item Sesame seeds fdcId=2707586 q=5.0g kcal=31.55
+  item Egg yolk fdcId=748236 q=20.0g kcal=66.8
+  item Mung bean sprouts fdcId=169957 q=40.0g kcal=12.0
+  item Shiitake mushrooms fdcId=1999628 q=35.0g kcal=15.44
