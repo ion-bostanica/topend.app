@@ -38,7 +38,7 @@ class ProposalAssemblerTest {
 	@Test
 	void computesTotalsInJavaFromThePickedCandidate() {
 		ExtractedMeal meal = new ExtractedMeal(
-				List.of(new ExtractedMeal.Item("Red apple", 1750340L, 150, "g", false, 0.9)), 0.85);
+				List.of(new ExtractedMeal.Item("Red apple", 1750340L, 150, "g", 0.9)), 0.85);
 
 		ConsumptionProposal proposal = ProposalAssembler.assemble(meal, tool);
 
@@ -60,8 +60,8 @@ class ProposalAssemblerTest {
 
 	@Test
 	void unmatchedOrUnknownFoodsKeepZeroNutrientsAndNoFdcId() {
-		ExtractedMeal meal = new ExtractedMeal(List.of(new ExtractedMeal.Item("Kimchi", null, 40, "g", false, 0.4),
-				new ExtractedMeal.Item("Guess", 123L, 40, "g", false, 0.4)), 0.5);
+		ExtractedMeal meal = new ExtractedMeal(List.of(new ExtractedMeal.Item("Kimchi", null, 40, "g", 0.4),
+				new ExtractedMeal.Item("Guess", 123L, 40, "g", 0.4)), 0.5);
 
 		ConsumptionProposal proposal = ProposalAssembler.assemble(meal, tool);
 
@@ -72,6 +72,15 @@ class ProposalAssemblerTest {
 			assertThat(item.micros()).isEmpty();
 			assertThat(item.quantity()).isEqualTo(40);
 		});
+	}
+
+	@Test
+	void liquidFollowsFromTheUnit() {
+		ExtractedMeal meal = new ExtractedMeal(List.of(new ExtractedMeal.Item("Milk", null, 200, "ml", 0.8),
+				new ExtractedMeal.Item("Bread", null, 40, "g", 0.8)), 0.8);
+
+		assertThat(ProposalAssembler.assemble(meal, tool).items()).extracting(ConsumptionProposal.Item::liquid)
+			.containsExactly(true, false);
 	}
 
 }

@@ -17,9 +17,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.mongodb.test.autoconfigure.DataMongoTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.testcontainers.containers.GenericContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @DataMongoTest
 @Import({ MongoContainerConfig.class, MongoMealStore.class, MongoProposalStore.class, MongoPhotoStore.class })
@@ -35,6 +38,9 @@ class MongoMealStoreTest {
 
 	@Autowired
 	MongoPhotoStore photos;
+
+	@Autowired
+	ReactiveMongoTemplate mongo;
 
 	@Autowired
 	GenericContainer<?> mongoContainer;
@@ -150,6 +156,44 @@ class MongoMealStoreTest {
 		assertThat(erase(this.photos)).containsExactly(1L);
 		assertThat(this.photos.find(photoId).blockOptional()).isEmpty();
 		assertThat(erase(this.meals)).containsExactly(0L, 0L);
+	}
+
+	@Test
+	void aRetryAfterAHalfFinishedWriteSucceedsWithTheRightHistory() {
+		MealProposal proposal = this.proposals.save(proposal(500)).block();
+		Meal meal = Meal.confirm(proposal.id(), proposal, LUNCH, List.of(rice(500)), "owner-sub", LUNCH);
+		this.meals.save(meal).block();
+		Meal lost = meal.correct(LUNCH, List.of(rice(600)), proposal.totals(), "owner-sub", LUNCH.plusSeconds(5));
+		this.mongo.insert(lost.snapshot(), MongoMealStore.VERSIONS).block();
+
+		Meal corrected = this.meals
+			.save(meal.correct(LUNCH, List.of(rice(700)), proposal.totals(), "owner-sub", LUNCH.plusSeconds(9)))
+			.block();
+		assertThat(corrected.version()).isEqualTo(2);
+		this.mongo.remove(Query.query(Criteria.where("mealId").is(meal.id()).and("version").is(2)),
+				MongoMealStore.VERSIONS).block();
+		this.meals.save(corrected.delete("owner-sub", LUNCH.plusSeconds(20))).block();
+
+		assertThat(this.meals.versions(meal.id()).collectList().block()).extracting(MealVersion::version,
+				version -> version.totals().kcal(), MealVersion::deleted)
+			.containsExactly(tuple(1, 500.0, false), tuple(2, 700.0, false), tuple(3, 700.0, true));
+	}
+
+	@Test
+	void aVersionAlreadyTakenStoresNothing() {
+		MealProposal proposal = this.proposals.save(proposal(500)).block();
+		Meal meal = Meal.confirm(proposal.id(), proposal, LUNCH, List.of(rice(500)), "owner-sub", LUNCH);
+		this.meals.save(meal).block();
+		Meal again = Meal.confirm(proposal.id(), proposal, LUNCH, List.of(rice(900)), "owner-sub", LUNCH);
+		assertThat(this.meals.save(again).blockOptional()).isEmpty();
+
+		this.meals.save(meal.correct(LUNCH, List.of(rice(700)), proposal.totals(), "owner-sub", LUNCH)).block();
+		assertThat(this.meals.save(meal.correct(LUNCH, List.of(rice(800)), proposal.totals(), "owner-sub", LUNCH))
+			.blockOptional()).isEmpty();
+
+		assertThat(this.meals.findById(meal.id()).block().totals().kcal()).isEqualTo(700);
+		assertThat(this.meals.versions(meal.id()).map(version -> version.totals().kcal()).collectList().block())
+			.containsExactly(500.0, 700.0);
 	}
 
 	void eraseAll() {

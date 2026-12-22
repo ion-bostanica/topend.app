@@ -78,6 +78,7 @@ async function kitStates(browser, width, scheme) {
 async function appStates(browser, width, scheme) {
   const context = await browser.newContext({viewport: {width, height: 900}, colorScheme: scheme, reducedMotion: 'reduce', serviceWorkers: 'block'});
   const page = await context.newPage();
+  await page.clock.setFixedTime(new Date('2026-12-21T12:00:00Z'));
   const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
   await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => json(route, 200, {zone: 'Europe/Berlin'}));

@@ -17,11 +17,11 @@ sequenceDiagram
     A->>M: system prompt + photo + searchFoods tool + output schema
     M->>A: tool call searchFoods(all food names)
     A->>T: searchFoods(queries)
-    T->>F: GET /v1/foods/search, one per food
+    T->>F: GET /v1/foods/search, one per food, at the same time
     F-->>T: three candidates each, nutrients per 100 g
     T-->>A: candidates (fdcId, description, used nutrients only)
     A->>M: tool result
-    M-->>A: picks (name, fdcId, quantity, unit, liquid, confidence)
+    M-->>A: picks (name, fdcId, quantity, unit, confidence)
     A->>A: totals = per-100 g value × quantity / 100
     A-->>S: ConsumptionProposal
     S-->>C: proposal

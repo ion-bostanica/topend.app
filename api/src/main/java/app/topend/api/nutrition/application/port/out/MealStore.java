@@ -9,7 +9,10 @@ import reactor.core.publisher.Mono;
 
 public interface MealStore {
 
-	/** Appends the meal's current version to its history and makes it the latest. */
+	/**
+	 * Makes this version the latest and keeps it in the history. Empty, with nothing stored, when another
+	 * write already took this version of this meal.
+	 */
 	Mono<Meal> save(Meal meal);
 
 	Mono<Meal> findById(String id);

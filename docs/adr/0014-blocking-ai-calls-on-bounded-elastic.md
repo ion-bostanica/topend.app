@@ -5,6 +5,7 @@
 **Deciders:** unknown
 **Supersedes:** none
 **Amends:** none
+**Amended:** 2026-12-22, the searches of one tool call run at the same time on virtual threads; the tool loop waits for them on the bounded-elastic thread
 
 ## Decision
 

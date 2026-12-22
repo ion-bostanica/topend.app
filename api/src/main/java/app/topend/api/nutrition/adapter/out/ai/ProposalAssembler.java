@@ -11,9 +11,11 @@ import app.topend.api.nutrition.domain.ConsumptionProposal;
 /**
  * Turns the model's picks into the public proposal: totals = per-100 g/ml value × quantity / 100,
  * from the candidate the tool returned for that fdcId. An item without a returned candidate
- * gets fdcId null and zero nutrients (FR-NUT-2: the owner fixes it).
+ * gets fdcId null and zero nutrients (FR-NUT-2: the owner fixes it). What is measured in ml is liquid.
  */
 final class ProposalAssembler {
+
+	private static final String MILLILITRES = "ml";
 
 	private ProposalAssembler() {
 	}
@@ -39,7 +41,7 @@ final class ProposalAssembler {
 					.map(n -> new ConsumptionProposal.Micro(n.key(), food.totalFor(n, q), n.unit()))
 					.toList();
 		return new ConsumptionProposal.Item(item.name(), food == null ? null : food.fdcId(), q, item.unit(),
-				item.liquid(), total(food, FdcNutrient.KCAL, q), macros, micros, item.confidence());
+				MILLILITRES.equalsIgnoreCase(item.unit()), total(food, FdcNutrient.KCAL, q), macros, micros, item.confidence());
 	}
 
 	private static double total(FoodCandidate food, FdcNutrient nutrient, double quantity) {

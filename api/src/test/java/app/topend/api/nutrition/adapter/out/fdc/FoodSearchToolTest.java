@@ -1,7 +1,11 @@
 package app.topend.api.nutrition.adapter.out.fdc;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tool.execution.DefaultToolCallResultConverter;
@@ -23,7 +27,9 @@ class FoodSearchToolTest {
 
 	private final RestClient.Builder builder = RestClient.builder();
 
-	private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+	private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder)
+		.ignoreExpectOrder(true)
+		.build();
 
 	private final FoodSearchTool tool = new FoodSearchTool(
 			new FdcClient(builder, "https://api.nal.usda.gov/fdc", "test-api-key"));
@@ -77,6 +83,88 @@ class FoodSearchToolTest {
 
 		assertThat(matches.getFirst().candidates()).isEmpty();
 		assertThat(matches.get(1).candidates()).hasSize(3);
+	}
+
+	@Test
+	void nineSearchesRunAtTheSameTimeAndAnswerInTheOrderOfTheQueries() {
+		List<String> foods = foods(9);
+		FoodSearchTool slow = new FoodSearchTool(stub(query -> {
+			pause(200);
+			return found(query);
+		}));
+
+		long start = System.nanoTime();
+		List<FoodSearchTool.FoodMatches> matches = slow.searchFoods(foods);
+		Duration took = Duration.ofNanos(System.nanoTime() - start);
+
+		assertThat(took).isLessThan(Duration.ofMillis(900));
+		assertThat(matches).extracting(FoodSearchTool.FoodMatches::query).containsExactlyElementsOf(foods);
+		assertThat(matches).allSatisfy(match -> assertThat(match.candidates()).singleElement()
+			.extracting(FoodCandidate::description)
+			.isEqualTo(match.query()));
+	}
+
+	@Test
+	void theSearchesOfOneCallAreBounded() {
+		AtomicInteger running = new AtomicInteger();
+		AtomicInteger most = new AtomicInteger();
+		FoodSearchTool tool = new FoodSearchTool(stub(query -> {
+			most.accumulateAndGet(running.incrementAndGet(), Math::max);
+			pause(50);
+			running.decrementAndGet();
+			return found(query);
+		}));
+
+		assertThat(tool.searchFoods(foods(30))).hasSize(30);
+		assertThat(most.get()).isBetween(2, FoodSearchTool.CONCURRENT_SEARCHES);
+	}
+
+	@Test
+	void aSearchThatThrowsAndOneThatHangsLeaveTheOthers() {
+		FoodSearchTool tool = new FoodSearchTool(stub(query -> switch (query) {
+			case "food 2" -> throw new IllegalStateException("no body");
+			case "food 5" -> {
+				pause(20_000);
+				yield found(query);
+			}
+			default -> found(query);
+		}), Duration.ofMillis(300));
+
+		long start = System.nanoTime();
+		List<FoodSearchTool.FoodMatches> matches = tool.searchFoods(foods(9));
+
+		assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(3));
+		assertThat(matches).extracting(FoodSearchTool.FoodMatches::query).containsExactlyElementsOf(foods(9));
+		assertThat(matches).filteredOn(match -> match.candidates().isEmpty())
+			.extracting(FoodSearchTool.FoodMatches::query)
+			.containsExactly("food 2", "food 5");
+	}
+
+	private static List<String> foods(int count) {
+		return IntStream.range(0, count).mapToObj(i -> "food " + i).toList();
+	}
+
+	private static List<FdcClient.FoodSearchResult> found(String query) {
+		return List.of(new FdcClient.FoodSearchResult(query.hashCode(), query, "Foundation", List.of()));
+	}
+
+	private static FdcClient stub(Function<String, List<FdcClient.FoodSearchResult>> answer) {
+		return new FdcClient(RestClient.builder(), "https://fdc.example.com", "test-api-key") {
+			@Override
+			public List<FoodSearchResult> search(String query) {
+				return answer.apply(query);
+			}
+		};
+	}
+
+	private static void pause(long millis) {
+		try {
+			Thread.sleep(millis);
+		}
+		catch (InterruptedException stopped) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("stopped", stopped);
+		}
 	}
 
 	private void expectSearch(String query, ExpectedCount count) throws Exception {

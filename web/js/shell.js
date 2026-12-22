@@ -117,7 +117,7 @@ function onboarded() {
   show('home');
 }
 
-function render({focus = false} = {}) {
+function render({focus = false, opened = false} = {}) {
   if (view === 'onboarding') { renderOnboarding({focus}); return; }
   const was = document.activeElement;
   const key = was && was.dataset && was.dataset.act ? `[data-act="${was.dataset.act}"]` : '';
@@ -137,23 +137,29 @@ function render({focus = false} = {}) {
   root.replaceChildren(app);
   if (view === 'log' && log) logMounted = log.mount(app.querySelector('.s1-main'), logCtx(), {focus});
   const part = app.querySelector('#nu-part');
-  if (part) nutrition.mount(part, nutritionCtx(), {focus, state});
+  if (part) nutrition.mount(part, nutritionCtx(), {focus, state, opened});
   const set = app.querySelector('#se-part');
-  if (set) settings.mount(set, {api: ctx.api, SignedOut: ctx.SignedOut, say: ctx.say, more: () => go('more'), erased: nutrition.forget}, {focus, state});
+  if (set) settings.mount(set, {api: ctx.api, SignedOut: ctx.SignedOut, say: ctx.say, more: () => go('more'), erased}, {focus, state});
   const heading = app.querySelector('#s1-h, #lg-h') || app.querySelector('.s1-main');
   const same = key ? [...app.querySelectorAll(key)].find(b => b.getClientRects().length) : null;
   if (focus) { if (view !== 'log') heading.focus({preventScroll: true}); }
   else if (was && !was.isConnected) (same || heading).focus({preventScroll: true});
 }
 
-function show(next, {focus = true} = {}) {
+// opened: the owner went to this part. Without it a redraw, such as a reconnect, keeps an open edit.
+function show(next, {focus = true, opened = false} = {}) {
   state = next;
-  render({focus});
+  render({focus, opened});
   if (view !== 'log' || ANNOUNCE[state]) ctx.say(ANNOUNCE[state] || SAY[view] || greeting());
 }
 
 function logCtx() {
-  return {api: ctx.api, SignedOut: ctx.SignedOut, TimedOut: ctx.TimedOut, say: ctx.say, openSheet, home: () => { view = OPENS_ON; show(state === 'loading' ? 'home' : state); }};
+  return {api: ctx.api, SignedOut: ctx.SignedOut, TimedOut: ctx.TimedOut, say: ctx.say, openSheet, home: () => { view = OPENS_ON; show(state === 'loading' ? 'home' : state, {opened: true}); }, wrote: nutrition.wrote};
+}
+
+function erased(part) {
+  nutrition.forget();
+  if (part !== 'targets' && log) log.forget();
 }
 
 function nutritionCtx() {
@@ -205,7 +211,7 @@ async function gate() {
 
 function go(next) {
   view = PARTS.some(([id]) => id === next) || UNDER[next] ? next : OPENS_ON;
-  show(state === 'loading' ? 'home' : state);
+  show(state === 'loading' ? 'home' : state, {opened: true});
 }
 
 function remember(me) {

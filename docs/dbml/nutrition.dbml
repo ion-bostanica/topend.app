@@ -45,7 +45,7 @@ Table photos {
 // The latest version of each confirmed meal; days and AI-error averages read only these,
 // deleted = false (R85).
 Table meals {
-  id varchar [pk, note: '_id']
+  id varchar [pk, note: '_id = proposal_id, so one proposal gives one meal; older meals (until 2026-12-22) have a random UUID']
   proposal_id varchar [not null, ref: - proposals.id]
   source source [not null, note: 'copied from the proposal']
   author varchar [not null, note: 'who saved the latest version']
@@ -59,7 +59,8 @@ Table meals {
   deleted boolean [not null]
 }
 
-// Append-only: every version of every meal, deleted ones included (R85, P6).
+// Append-only: every version of every meal, deleted ones included (R85, P6). Written after meals; a row a
+// failed write left out is put back by the meal's next write.
 Table meal_versions {
   id varchar [pk, note: '_id = meal_id:version']
   meal_id varchar [not null, ref: > meals.id]
@@ -87,7 +88,7 @@ Table item {
   fdc_id bigint [null, note: 'USDA FoodData Central fdcId; null when unresolved (FR-NUT-3)']
   quantity decimal [not null]
   unit varchar [not null, note: 'g | ml']
-  liquid boolean [not null]
+  liquid boolean [not null, note: 'set by the service: unit = ml']
   kcal decimal [not null]
   macros embedded [not null, note: 'fat {totalG, saturatedG, monoG, polyG}, carbs {totalG, sugarsG, fiberG, starchG}, proteinG']
   micros embedded [not null, note: 'array of micro']

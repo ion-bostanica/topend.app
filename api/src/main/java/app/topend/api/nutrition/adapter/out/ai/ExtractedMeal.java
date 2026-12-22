@@ -14,7 +14,6 @@ public record ExtractedMeal(
 			@JsonPropertyDescription("fdcId of the best searchFoods candidate; null if none matches") Long fdcId,
 			@JsonPropertyDescription("Estimated consumed quantity") double quantity,
 			@JsonPropertyDescription("g for solids, ml for liquids") String unit,
-			@JsonPropertyDescription("true for drinks and liquid foods") boolean liquid,
 			@JsonPropertyDescription("Confidence 0..1 for this item") double confidence) {
 	}
 
