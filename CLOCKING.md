@@ -31,14 +31,14 @@ Full reference: docs/CLOCKING.md in the claude-workflow repo.
 | `ci_spill` | none |
 | `ci_runner` | `ubuntu-latest` — pull-request checks run on GitHub-hosted runners (`.github/workflows/ci.yml`); the repository is public, so a fork's pull request never runs on the Oracle machine. Only the deploy workflow (push to `main`) runs on `[self-hosted, oci]` |
 | `code_graph` | `on` |
-| `domain_model` | `docs/dbml/nutrition.dbml docs/structurizr/workspace.dsl` |
+| `domain_model` | `docs/dbml/nutrition.dbml docs/architecture/workspace.dsl · debt ion-bostanica/topend.app tech-debt` |
 | `design_system` | none — no kit yet; one is designed in the design-kit step |
 | `design_kit` | https://claude.ai/artifact/Apixc5Z8FoqKHwtR32iRkp — the owner's prototype "TopEnd — app prototype", chosen as the kit on 2026-12-13 |
-| `functional_spec` | `docs/FUNCTIONAL_SPEC.md` |
+| `functional_spec` | `docs/specs/topend.md` (product vision: `docs/FUNCTIONAL_SPEC.md`) |
 | `store_apple` | none |
 | `store_play` | none |
 | `store_listing` | none |
-| `deploy_prod` | none — no deploy workflow yet; it lands with the go-live PR. Health check: `/actuator/health` on the API answers UP |
+| `deploy_prod` | automatic: `deploy.yml`; evidence = a green `deploy.yml` run on `main` whose Health check step prints `/actuator/health reports UP` (runbook: `deployment/README.md`) |
 | `prod_url` | none — set by the go-live PR |
 | `prod_test_login` | none |
 | `secrets_vault` | none — a personal project outside the platform: secrets live in GitHub environment secrets and the host env file |

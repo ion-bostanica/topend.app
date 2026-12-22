@@ -72,5 +72,5 @@ records arrive (step 3 and step 5).
   allows only TopEnd itself and `https://accounts.google.com`.
 - Each deploy signs the owner out until sessions are stored (step 2).
 - Moving to Sport Hub's sign-in later is rework (decision 11's accepted cost).
-- The C4 model (`docs/structurizr/workspace.dsl`) shows the web app, the sign-in through Google
+- The C4 model (`docs/architecture/workspace.dsl`) shows the web app, the sign-in through Google
   and MongoDB as a running container.
