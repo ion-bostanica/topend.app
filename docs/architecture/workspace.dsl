@@ -10,8 +10,8 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
         topend = softwareSystem "TopEnd" "Personal fitness platform" {
             webApp = container "Web app" "Installable web app (PWA) for phone and laptop: sign-in screen and app shell; served from the API's jar at the same address" "HTML, CSS, ES modules, service worker"
             api = container "API" "Spring Boot 4 / WebFlux, hexagonal per-feature modules" "Java 26, Spring AI 2" {
-                controller = component "NutritionController" "POST /api/nutrition/consumptions (multipart photo | JSON)"
-                service = component "ConsumptionService" "Use case orchestration; in-memory store for now"
+                controller = component "NutritionController" "/api/nutrition: POST proposals (multipart photo | JSON text), POST meals, PUT and DELETE meals/{id}, GET days"
+                service = component "ConsumptionService" "Use case orchestration; proposals, photos, meals and their versions are stored in MongoDB"
                 extraction = component "Extraction adapters" "Anthropic / OpenAI vision + tool-calling agent"
                 foodTool = component "FoodSearchTool" "@Tool the model calls once to resolve every food on the plate"
                 fdcClient = component "FdcClient" "WebClient consumer of USDA FDC search API"
@@ -44,7 +44,7 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
         topend -> fdc "GET /v1/foods/search" "HTTPS"
 
         user -> webApp "Opens and installs" "HTTPS"
-        webApp -> api "GET /api/me, /api/nutrition/consumptions; session cookie + CSRF header" "HTTPS, same origin"
+        webApp -> api "GET /api/me, /api/nutrition/*; session cookie + CSRF header" "HTTPS, same origin"
         webApp -> google "Redirects to Google's sign-in" "HTTPS"
         api -> google "Exchanges the authorization code for the ID token" "HTTPS"
         api -> anthropic "chat w/ image + tools"

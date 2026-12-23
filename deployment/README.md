@@ -26,7 +26,9 @@ GitHub Actions job (self-hosted runner on the VM) ──restarts──▶ topend
 
 The image is built from the repository root (`api/Dockerfile`, `.dockerignore` sends only
 `api/` sources and the web app's own files). The build argument `GIT_SHA` names the service
-worker's cache (`topend-<commit>`), so each deploy replaces the installed app's cached shell.
+worker's cache (`topend-<commit>`), so each deploy replaces the installed app's cached shell. The
+build ends with one start of the service that stops before it listens; it needs no secret and no
+database. A version that cannot start fails there, before the restart, so the running one stays up.
 
 **Why a systemd unit owns the stack:** the Actions runner kills every process a job spawned
 once the job ends, detached ones included, so a `docker compose up -d` run as a job step
@@ -51,7 +53,9 @@ restarts it.
    `topend-erase.service`; the log line reads `topend-erase.path: enabled, active`.
 6. `systemctl --user restart topend.service`, then prunes dangling images.
 7. Polls `http://127.0.0.1:<port>/actuator/health` until it reports `UP` (10 min at most).
-   The health check needs no sign-in and includes MongoDB.
+   The health check needs no sign-in and includes MongoDB. Once ready, the api warms up in the
+   background (`TOPEND_WARM_UP` in `docker-compose.prod.yml`): one extraction, about 3,000 tokens
+   per restart. The log then reads `Warm-up: extraction ready in … ms`.
 8. On failure dumps the unit's status and journal. It never tears the stack down.
 
 Every deploy restarts the api container; MongoDB keeps its data in `/srv/topend/mongo`.

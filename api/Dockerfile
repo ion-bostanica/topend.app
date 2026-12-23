@@ -14,5 +14,10 @@ FROM docker.io/library/eclipse-temurin:26-jre
 WORKDIR /app
 COPY --from=build /src/api/target/*.jar app.jar
 USER nobody
+# One start that stops before the service listens or calls anything: no database, and invented values,
+# not secrets. A version that cannot start fails the build, and the running one stays up. Keep
+# its other options the same as in ENTRYPOINT.
+RUN GOOGLE_CLIENT_ID=check GOOGLE_CLIENT_SECRET=check TOPEND_OWNER_SUB=check \
+    java -Dspring.context.exit=onRefresh -jar app.jar
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
