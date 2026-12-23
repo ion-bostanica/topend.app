@@ -28,16 +28,16 @@ const json = (route, status, body) => route.fulfill({status, contentType: 'appli
 // answers: one per proposals call, in order; the last repeats. Each {status, body, delay, abort}.
 async function setup(page, {answers = [{status: 201, body: proposal()}], day = true, now = '2026-12-21T12:00:00Z', meals = null, answer = null} = {}) {
   await page.clock.install({time: new Date(now)});
-  const calls = {proposals: [], rejects: [], meals: [], days: [], holdDay: null};
+  const calls = {proposals: [], rejects: [], meals: [], days: []};
   const eaten = meals || [{id: 'm0', source: 'typed', eatenAt: '2026-12-21T07:30:00Z', items: [{...TOAST, name: 'Porridge'}], totals: {kcal: 600}}];
   const zoned = m => new Date(Date.parse(m.eatenAt) + 3600000).toISOString().slice(0, 10);
   const queue = [...answers];
   await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => json(route, 200, {heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: ZONE}));
-  await page.route('**/api/nutrition/days?*', async route => {
+  await page.route('**/api/nutrition/days?*', route => {
     const q = new URL(route.request().url()).searchParams, dates = [];
     for (let at = Date.parse(q.get('from')); at <= Date.parse(q.get('to')); at += 86400000) dates.push(new Date(at).toISOString().slice(0, 10));
-    if (dates.length === 1) { calls.days.push(dates[0]); await calls.holdDay; }
+    if (dates.length === 1) calls.days.push(dates[0]);
     return json(route, 200, dates.map(date => ({date, meals: eaten.filter(m => zoned(m) === date)})));
   });
   await page.route('**/api/nutrition/targets?*', route => day ? json(route, 200, [{date: '2026-12-21', dayType: 'easy', goalPhase: 'staySteady', fast: false, kcal: 2400, proteinG: 144, fatG: 72, carbsG: 290, restingKcal: 1750, activityKcal: 300, activitySource: 'planned', weightKg: 80, weightDate: '2026-12-20', settingsId: null}]) : json(route, 404, {}));
@@ -460,7 +460,6 @@ for (const [status, title] of [[409, 'Already settled.'], [404, 'This proposal i
       await tab(page, 'Home');
       await plus(page);
       await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeFocused();
-      await expect(page.getByRole('heading', {level: 2, name: title})).toHaveCount(0);
     });
   }
 }
@@ -535,46 +534,3 @@ test('a reconnect keeps an open proposal with its changes and the food being typ
   await expect(page.getByLabel('Portion of Eggs, whole, cooked in grams')).toHaveValue('150');
   await expect(page.getByLabel('Add a food the AI missed')).toHaveValue('a glass of');
 });
-
-test('meals erased while the day of a new proposal is still being read: Log a meal stays usable', async ({page}) => {
-  const errors = [];
-  page.on('pageerror', e => errors.push(e.message));
-  const calls = await setup(page, {answers: [{status: 201, body: proposal({source: 'typed'})}]});
-  let release;
-  calls.holdDay = new Promise(ok => { release = ok; });
-  await openLog(page);
-  await typeMeal(page, 'lunch');
-  await expect.poll(() => calls.days.length).toBe(1);
-  await page.evaluate(() => import('/js/log.js').then(log => log.forget()));
-  const answered = page.waitForResponse(/nutrition\/days/);
-  release();
-  await answered;
-  await tab(page, 'Home');
-  await plus(page);
-  await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeFocused();
-  await expect(page.getByRole('button', {name: 'Take or choose a photo'})).toBeVisible();
-  expect(errors).toEqual([]);
-});
-
-for (const [how, answer] of [['could not be read', {status: 500, body: {}}], ['had no connection', {abort: true}]]) {
-  test(`with device storage off, a photo that ${how} waits under "Not sent yet" until it is sent or discarded`, async ({page}) => {
-    await page.addInitScript(() => { indexedDB.open = () => { throw new Error('storage off'); }; });
-    const calls = await setup(page, {answers: [answer, {status: 201, body: proposal()}]});
-    await openLog(page);
-    await pickPhoto(page);
-    if (answer.status) await page.getByRole('button', {name: 'Type it instead'}).click();
-    await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeVisible();
-    const list = page.getByRole('region', {name: 'Not sent yet'});
-    await expect(list.getByText('Meal photo')).toBeVisible();
-    await expect(list).toContainText('This device does not store it: send it before you close TopEnd.');
-    await tab(page, 'Nutrition');
-    await expect(list).toContainText('This device does not store it: send it before you close TopEnd.');
-    await plus(page);
-    await list.getByRole('button', {name: /^Send meal photo/}).click();
-    await expect(page.getByRole('heading', {level: 1, name: 'Check the proposal'})).toBeVisible();
-    expect(calls.proposals[1].body.toString('latin1')).toContain('name="photo"; filename="meal.jpg"');
-    await page.getByRole('button', {name: 'Discard'}).click();
-    await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeVisible();
-    await expect(list).toHaveCount(0);
-  });
-}

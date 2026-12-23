@@ -10,12 +10,12 @@ separate connectors, switchable by config.
 
 Current features:
 
-- `POST /api/nutrition/proposals` (multipart photo, or JSON `{text}`) — an AI agent identifies the
-  foods on a meal photo or in typed words and resolves them against **USDA FoodData Central** via a
-  tool the model calls, returning a structured nutrient breakdown, stored as an unconfirmed
-  proposal (article #2)
-- `POST /api/nutrition/meals` (JSON) — confirms a proposal into a meal, stored in MongoDB with every
-  later version (the data model lives in `docs/dbml/`)
+- `POST /hello` — dual-provider chat hello world (article #1)
+- `POST /nutrition/consumptions/extracts` (multipart photo) — an AI agent identifies the foods on a
+  meal photo and resolves them against **USDA FoodData Central** via a tool the model calls,
+  returning a structured nutrient breakdown (article #2)
+- `POST /nutrition/consumptions` (JSON) — stores a confirmed consumption (in-memory for now;
+  the data model lives in `docs/dbml/`)
 
 ## Project structure
 

@@ -270,16 +270,6 @@ class ConsumptionServiceTest {
 	}
 
 	@Test
-	void deletingADeletedMealAgainIsDoneAndAddsNoVersion() {
-		Meal meal = confirmedPhotoMeal(620, 800, NOW);
-		service.delete(meal.id(), OWNER).block();
-
-		assertThat(service.delete(meal.id(), OWNER).blockOptional()).isEmpty();
-
-		assertThat(meals.versions(meal.id()).collectList().block()).hasSize(2);
-	}
-
-	@Test
 	void daysGroupMealsByLocalDateInTheOwnersZone() {
 		ZoneId bucharest = ZoneId.of("Europe/Bucharest");
 		confirmedPhotoMeal(500, 500, Instant.parse("2026-12-21T22:30:00Z"));
@@ -355,15 +345,6 @@ class ConsumptionServiceTest {
 			history.add(meal.snapshot());
 			latest.put(meal.id(), meal);
 			return Mono.just(meal);
-		}
-
-		@Override
-		public Mono<Void> completeHistory(Meal latest) {
-			return Mono.fromRunnable(() -> {
-				if (history.stream().noneMatch(version -> version.id().equals(latest.snapshot().id()))) {
-					history.add(latest.snapshot());
-				}
-			});
 		}
 
 		@Override

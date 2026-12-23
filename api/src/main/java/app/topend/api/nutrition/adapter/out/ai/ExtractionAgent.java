@@ -1,8 +1,7 @@
 package app.topend.api.nutrition.adapter.out.ai;
 
-import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -10,8 +9,6 @@ import app.topend.api.nutrition.adapter.out.fdc.FdcClient;
 import app.topend.api.nutrition.adapter.out.fdc.FoodSearchTool;
 import app.topend.api.nutrition.application.port.out.VisionExtractionPort;
 import app.topend.api.nutrition.domain.ConsumptionProposal;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
@@ -30,12 +27,9 @@ import reactor.core.scheduler.Schedulers;
 
 /**
  * The extraction loop both provider adapters share; only the chat model and its options
- * differ. A photo and a typed meal run the same prompt, tool and schema (R15, R24). Each run
- * logs one line of numbers, never the meal, its foods or the photo.
+ * differ. A photo and a typed meal run the same prompt, tool and schema (R15, R24).
  */
 final class ExtractionAgent {
-
-	private static final Logger log = LoggerFactory.getLogger(ExtractionAgent.class);
 
 	static final String USER_TEXT = "The meal photo.";
 
@@ -66,87 +60,53 @@ final class ExtractionAgent {
 		// useProviderStructuredOutput() sends our record's JSON schema natively (Anthropic output_format / OpenAI json_schema).
 		return Mono.fromCallable(() -> {
 			FoodSearchTool tool = new FoodSearchTool(fdcClient);
-			RoundMeter rounds = new RoundMeter();
-			long start = System.nanoTime();
-			try {
-				ChatClient.ChatClientRequestSpec request = chatClient.prompt()
-					.system(VisionExtractionPort.EXTRACTION_PROMPT)
-					.user(user)
-					.tools(tool)
-					.advisors(rounds);
-				ChatOptions.Builder<?> requestOptions = options.get();
-				if (requestOptions != null) {
-					request = request.options(requestOptions);
-				}
-				ResponseEntity<ChatResponse, ExtractedMeal> response = request.call()
-					.responseEntity(ExtractedMeal.class, params -> params.useProviderStructuredOutput());
-				ExtractedMeal meal = response.entity();
-				ConsumptionProposal proposal = meal == null ? new ConsumptionProposal(List.of(), 0)
-						: ProposalAssembler.assemble(meal, tool);
-				ChatResponseMetadata metadata = response.response() == null ? null : response.response().getMetadata();
-				return new VisionExtractionPort.Extraction(proposal, metadata == null ? null : metadata.getModel(),
-						rounds.tokens());
+			TokenCounter counter = new TokenCounter();
+			ChatClient.ChatClientRequestSpec request = chatClient.prompt()
+				.system(VisionExtractionPort.EXTRACTION_PROMPT)
+				.user(user)
+				.tools(tool)
+				.advisors(counter);
+			ChatOptions.Builder<?> requestOptions = options.get();
+			if (requestOptions != null) {
+				request = request.options(requestOptions);
 			}
-			finally {
-				log.info("Extraction: rounds {}, searches {} in {} ms, total {} ms {} tokens", rounds.rounds,
-						tool.searches(), tool.searchTime().toMillis(), millisSince(start), rounds.tokens());
-			}
+			ResponseEntity<ChatResponse, ExtractedMeal> response = request.call()
+				.responseEntity(ExtractedMeal.class, params -> params.useProviderStructuredOutput());
+			ExtractedMeal meal = response.entity();
+			ConsumptionProposal proposal = meal == null ? new ConsumptionProposal(List.of(), 0)
+					: ProposalAssembler.assemble(meal, tool);
+			ChatResponseMetadata metadata = response.response() == null ? null : response.response().getMetadata();
+			return new VisionExtractionPort.Extraction(proposal, metadata == null ? null : metadata.getModel(),
+					counter.total.get());
 		}).subscribeOn(Schedulers.boundedElastic());
 	}
 
-	private static long millisSince(long start) {
-		return Duration.ofNanos(System.nanoTime() - start).toMillis();
-	}
-
 	/**
-	 * Times every model round and adds up the usage. The tool loop's advisor returns only the last
-	 * round's usage, so this one sits inside the loop, next to the model.
+	 * Adds up the usage of every model round. The tool loop's advisor returns only the last round's
+	 * usage, so this one sits inside the loop, next to the model.
 	 */
-	private static final class RoundMeter implements CallAdvisor {
+	private static final class TokenCounter implements CallAdvisor {
 
-		private final List<Round> rounds = new CopyOnWriteArrayList<>();
+		private final AtomicLong total = new AtomicLong();
 
 		@Override
 		public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
-			long start = System.nanoTime();
-			long tokens = 0;
-			try {
-				ChatClientResponse response = chain.nextCall(request);
-				tokens = tokensOf(response.chatResponse());
-				return response;
-			}
-			finally {
-				this.rounds.add(new Round(millisSince(start), tokens));
-			}
-		}
-
-		private static long tokensOf(ChatResponse round) {
+			ChatClientResponse response = chain.nextCall(request);
+			ChatResponse round = response.chatResponse();
 			Usage usage = round == null ? null : round.getMetadata().getUsage();
 			Integer tokens = usage == null ? null : usage.getTotalTokens();
-			return tokens == null ? 0 : tokens;
-		}
-
-		long tokens() {
-			return this.rounds.stream().mapToLong(Round::tokens).sum();
+			this.total.addAndGet(tokens == null ? 0 : tokens);
+			return response;
 		}
 
 		@Override
 		public String getName() {
-			return "Round meter";
+			return "Token counter";
 		}
 
 		@Override
 		public int getOrder() {
 			return Ordered.LOWEST_PRECEDENCE - 1;
-		}
-
-	}
-
-	private record Round(long millis, long tokens) {
-
-		@Override
-		public String toString() {
-			return this.millis + " ms " + this.tokens + " tokens";
 		}
 
 	}

@@ -23,8 +23,7 @@ import reactor.core.publisher.Mono;
  * {@code meals} holds each meal's latest version; {@code meal_versions} is append-only and
  * keeps every version, deleted ones included (R85). A single MongoDB node has no transactions, so
  * {@code meals} is written first and decides which version counts; the history only ever gets
- * versions that were stored there. The next write puts back one a failure left out; a deleted meal
- * has no next write, so deleting it again does.
+ * versions that were stored there, and the next write puts back one a failure left out.
  */
 @Component
 public class MongoMealStore implements MealStore, NutritionDataService.Records {
@@ -43,11 +42,6 @@ public class MongoMealStore implements MealStore, NutritionDataService.Records {
 	public Mono<Meal> save(Meal meal) {
 		Mono<Meal> stored = meal.version() == 1 ? create(meal) : replace(meal);
 		return stored.flatMap(latest -> remember(latest).thenReturn(latest));
-	}
-
-	@Override
-	public Mono<Void> completeHistory(Meal latest) {
-		return remember(latest).then();
 	}
 
 	private Mono<Meal> create(Meal meal) {
