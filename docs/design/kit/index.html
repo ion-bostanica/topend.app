@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TopEnd — UI kit</title>
+<meta name="claude:search" content="The UI kit of the TopEnd app: every design round on one page. Pick a round, a screen, a width and dark or light, and the screen runs below with example data. Also: TopEnd prototype, TopEnd design, app screens, mock-ups.">
+<style>
+@font-face { font-family: "Geist"; src: url("fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; }
+:root { color-scheme: dark; --ground: #000; --well: #17122b; --ink: #fff; --soft: #c9c3dc; }
+@media (prefers-color-scheme: light) { :root { color-scheme: light; --ground: #f6f3ff; --well: #e9e3fa; --ink: #000; --soft: #4b445f; } }
+:root[data-theme="dark"] { color-scheme: dark; --ground: #000; --well: #17122b; --ink: #fff; --soft: #c9c3dc; }
+:root[data-theme="light"] { color-scheme: light; --ground: #f6f3ff; --well: #e9e3fa; --ink: #000; --soft: #4b445f; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; display: flex; flex-direction: column; background: var(--well); color: var(--ink); font: 500 15px/22px "Geist", system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; padding: 12px 16px; }
+h1 { margin: 0; align-self: center; font-size: 17px; line-height: 22px; font-weight: 600; }
+label { display: grid; gap: 4px; font-size: 13px; line-height: 16px; font-weight: 600; min-width: 0; }
+select { min-height: 44px; max-width: 100%; padding: 0 12px; border: 0; border-radius: 12px; background: var(--ground); color: var(--ink); font: 600 15px/20px "Geist", system-ui, sans-serif; box-shadow: inset 0 0 0 1.5px var(--soft); }
+p { margin: 0; padding: 0 16px 10px; font-size: 14px; line-height: 20px; color: var(--soft); max-width: 90ch; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+#stage { flex: 1; min-height: 0; padding: 0 12px 12px; display: grid; justify-content: center; overflow: hidden; }
+iframe { border: 0; border-radius: 28px; background: var(--ground); transform-origin: 0 0; }
+.box { overflow: hidden; border-radius: 28px; }
+</style>
+</head>
+<body>
+<header>
+<h1>TopEnd kit</h1>
+<label>Round <select id="round"></select></label>
+<label>Screen and state <select id="screen"></select></label>
+<label>Width <select id="width"><option value="375">Phone, 375</option><option value="1440">Laptop, 1440</option><option value="2550">Wide window, 2550</option></select></label>
+<label>Colours <select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
+</header>
+<p id="note"></p>
+<div id="stage"><div class="box"><iframe id="frame" title="The screen"></iframe></div></div>
+<script src="rounds.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), HEIGHT = {375: 812, 1440: 900, 2550: 1300};
+const opt = (v, l) => { const o = document.createElement('option'); o.value = v; o.textContent = l; return o; };
+const round = () => ROUNDS.find(r => r.id === $('round').value);
+$('round').append(...ROUNDS.map(r => opt(r.id, r.name)));
+function screens() {
+  $('screen').replaceChildren(...round().groups.map(([name, states]) => { const g = document.createElement('optgroup'); g.label = name; g.append(...states.map(([id, l]) => opt(id, l))); return g; }));
+}
+function fit() {
+  const w = +$('width').value, s = $('stage'), aw = s.clientWidth - 24, ah = s.clientHeight - 12, z = Math.min(1, aw / w), h = w === 375 ? Math.min(HEIGHT[w], Math.max(480, ah / z)) : Math.max(480, ah / z);
+  const f = $('frame'); f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.transform = `scale(${z})`;
+  f.parentElement.style.cssText = `width:${w * z}px;height:${Math.min(h * z, ah)}px`;
+}
+function load() {
+  const r = round(), f = document.createElement('iframe');
+  f.id = 'frame'; f.title = `${r.name}: ${$('screen').selectedOptions[0].textContent}`;
+  f.src = `${r.src}#${$('screen').value}${r.themed ? '.' + $('theme').value : ''}`;
+  $('frame').replaceWith(f);
+  $('note').textContent = r.note;
+  $('theme').disabled = !r.themed;
+  history.replaceState(null, '', '#' + r.id + '-' + $('screen').value);
+  fit();
+}
+function route() {
+  const h = location.hash.slice(1), r = ROUNDS.find(x => h === x.id || h.startsWith(x.id + '-')) || ROUNDS[0];
+  $('round').value = r.id; screens();
+  const s = h.slice(r.id.length + 1);
+  if (r.groups.some(g => g[1].some(([id]) => id === s))) $('screen').value = s;
+  load();
+}
+$('round').onchange = () => { screens(); load(); };
+$('screen').onchange = $('theme').onchange = load;
+$('width').onchange = fit;
+addEventListener('resize', fit);
+addEventListener('hashchange', route);
+$('width').value = innerWidth < 800 ? '375' : '1440';
+$('theme').value = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+route();
+}
+</script>
+</body>
+</html>

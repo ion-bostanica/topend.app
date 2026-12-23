@@ -1,0 +1,13 @@
+flowchart LR
+  A[Tap done or skip] --> B{Server reached?}
+  B -->|yes| C[Mark is saved]
+  B -->|no| D[Kept on this device]
+  D --> E[Not sent yet, on Today]
+  E -->|Send| B
+  E -->|Discard| F[Earlier mark comes back]
+  G[Nobody marks it] --> H[Under Yesterday next day]
+  H --> I[Stays not marked, never skipped]
+  M[Erased by mistake] --> N[Undo for seven days]
+  N -->|day passes| O[Deleted for good]
+  J[Save a plan fails] --> K[Form keeps every field]
+  B -->|not due any more| L[Not accepted, discard it]
