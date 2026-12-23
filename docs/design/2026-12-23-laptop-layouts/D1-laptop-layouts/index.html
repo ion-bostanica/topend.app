@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TopEnd laptop layouts</title>
+<meta name="claude:search" content="Clickable drawing of four app screens: a nutrition day, logging a meal, a cost panel and settings. Switch between phone, laptop and wide window, and between states. Bright violet to pink levels on black or pale lilac. A UI prototype or mock-up with invented example data.">
+<link rel="stylesheet" href="css/kit.css">
+<style>
+/* ---- the drawing's own frame, not part of the app ---- */
+:root[data-theme="dark"] { --ground: #000000; --well: #17122b; --ink: #ffffff; --ink-soft: #c9c3dc; --glow-1: #6743e5; --glow-2: #a81fc2; --glow-3: #d81f84; --over: #ff9a1f; --over-ink: #000000; --glass: rgba(0, 0, 0, 0.26); --glass-float: rgba(0, 0, 0, 0.6); --sheet: rgba(12, 8, 24, 0.66); --sheet-solid: #0c0818; --rim: rgba(255, 255, 255, 0.22); --scrim: rgba(0, 0, 0, 0.6); --glow-field: 0 -18px 70px rgba(216, 31, 132, 0.62); --glow-line: 0 1px 14px rgba(216, 31, 132, 0.8); --glow-over: 0 -26px 60px rgba(255, 154, 31, 0.5); color-scheme: dark; }
+:root[data-theme="light"] { --ground: #f6f3ff; --well: #e9e3fa; --ink: #000000; --ink-soft: #4b445f; --glow-1: #8064ff; --glow-2: #d137d3; --glow-3: #e23a78; --over: #ca6000; --over-ink: #000000; --glass: rgba(255, 255, 255, 0.5); --glass-float: rgba(255, 255, 255, 0.5); --sheet: rgba(255, 255, 255, 0.78); --sheet-solid: #ffffff; --rim: rgba(255, 255, 255, 0.9); --scrim: rgba(0, 0, 0, 0.6); --glow-field: 0 -18px 70px rgba(226, 58, 120, 0.4); --glow-line: 0 1px 14px rgba(226, 58, 120, 0.55); --glow-over: 0 -26px 60px rgba(202, 96, 0, 0.45); color-scheme: light; }
+body { display: flex; flex-direction: column; background: var(--well); overflow: hidden; }
+.pv { flex: none; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 16px; }
+.pv fieldset { display: flex; gap: 2px; margin: 0; padding: 0; border: 0; }
+.pv legend { position: absolute; clip-path: inset(50%); }
+.pv button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: none; font-size: 14px; font-weight: 600; cursor: pointer; }
+.pv button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+.pv p { font-size: 13px; line-height: 18px; color: var(--ink-soft); }
+.stage { flex: 1; min-height: 0; padding: 0 12px 12px; display: grid; place-items: start center; overflow: hidden; }
+.app { contain: layout; width: var(--fw); height: var(--fh); zoom: var(--z); border-radius: 28px; overflow: hidden; background: var(--ground); position: relative; }
+
+/* ---- new in the app: phone first ---- */
+.te-week { height: 128px; }
+.nu-part > .top { padding-top: 0; }
+.ml { display: grid; align-content: start; min-width: 0; }
+.ml > .heading { padding-inline: var(--gutter); }
+.te-meal { gap: 2px; padding: var(--space-3) var(--gutter); }
+.te-meal + .te-meal { box-shadow: inset 0 1px 0 var(--well); }
+.te-meal .te-row { gap: var(--space-4); margin-top: 0; }
+.te-meal .te-link { font-size: 14px; }
+.te-macros { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); font-size: 14px; line-height: 20px; }
+.te-macros b { font-weight: 600; }
+.nu-grid, .lg-grid, .se-grid { display: grid; gap: var(--space-5); align-content: start; min-width: 0; }
+.nu-grid > *, .lg-grid > *, .se-grid > * { min-width: 0; }
+.nu-grid { grid-template-areas: "week" "level" "meals" "macros"; }
+.nu-week { grid-area: week; } .nu-level { grid-area: level; } .nu-meals { grid-area: meals; } .nu-macros { grid-area: macros; }
+.te-days { display: none; }
+.te-day { flex-direction: column; justify-content: flex-end; align-items: center; }
+.te-day small { font-size: 13px; line-height: 16px; font-weight: 500; }
+.te-input::placeholder { color: var(--ink-soft); opacity: 1; }
+
+.te-fold { margin-inline: var(--inset); border-radius: var(--radius-glass); background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); }
+.te-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 68px; padding: 12px 18px; border-radius: var(--radius-glass); list-style: none; cursor: pointer; }
+.te-fold > summary::-webkit-details-marker { display: none; }
+.te-fold summary b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; }
+.te-fold summary small { display: block; font-size: 13px; line-height: 17px; color: var(--ink-soft); }
+.te-fold summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4px 4px 0 0; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform var(--dur-ack); }
+.te-fold[open] summary::after { transform: rotate(225deg); margin-top: 6px; }
+.te-fold > div { --field: var(--ground); display: grid; gap: var(--space-4); padding: var(--space-1) 18px 18px; }
+.te-fold .te-btn:not(.te-btn--primary), .s1-note .te-btn:not(.te-btn--primary) { background: var(--ground); }
+.te-folds { display: grid; gap: var(--space-2); }
+
+.tg { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2) var(--space-3); align-items: center; padding: var(--space-3) 0; }
+.tg + .tg { box-shadow: inset 0 1px 0 var(--well); }
+.tg h3 { font-size: 16px; line-height: 22px; font-weight: 600; }
+.tg .te-num { grid-row: 1; grid-column: 2; }
+.tg .te-seg { grid-column: 1 / -1; }
+.tg .te-macros { grid-column: 1 / -1; }
+
+.cost .te-bands { margin-inline: calc(-1 * var(--inset)); }
+.cost h3 { font-size: 17px; line-height: 22px; font-weight: 600; margin-top: var(--space-2); }
+.off { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--space-3); align-items: baseline; }
+.off small { grid-column: 1 / -1; font-size: 13px; line-height: 18px; color: var(--ink-soft); }
+.lg-sheet { margin-inline: var(--inset); }
+.lg-sheet.te-sheet--dock { margin-top: -80px; }
+.sheet:focus { outline: none; }
+
+/* ---- new in the app: laptop ---- */
+@container app (min-width: 1200px) {
+  .s1-main { display: block; padding: var(--space-6); }
+  .nu-part { max-width: 1680px; }
+  .nu-part > .top { padding: 0 var(--gutter); }
+  .nu-grid { grid-template-columns: minmax(200px, 0.62fr) minmax(280px, 1fr) minmax(280px, 1.1fr); grid-template-areas: "week level meals" "week macros meals"; grid-template-rows: auto 1fr; column-gap: var(--space-6); }
+  .nu-week .te-week { display: none; }
+  .te-days { display: grid; gap: 6px; }
+  .te-dayrow { position: relative; display: flex; justify-content: space-between; align-items: center; min-height: 56px; width: 100%; padding: 0 18px; border: 0; border-radius: var(--radius-pill); overflow: hidden; color: var(--ink); cursor: pointer; text-align: left; box-shadow: inset 0 0 0 1px var(--rim);
+    background: linear-gradient(to right, var(--glow-1), var(--glow-3) calc(min(var(--lv), 1) * 80%), var(--over) 0 calc(min(var(--lv), 1.25) * 80%), var(--well) 0); }
+  .te-dayrow::after { content: ""; position: absolute; inset: 0 auto 0 80%; width: 1px; background: var(--ink); }
+  .te-dayrow b { padding: 4px 9px; margin-left: -9px; border-radius: var(--radius-pill); font-size: 14px; line-height: 18px; font-weight: 600; }
+  .te-dayrow[aria-pressed="true"] b { background: var(--ink); color: var(--ground); }
+  .te-dayrow i { position: absolute; left: 88px; font-style: normal; font-size: 14px; line-height: 18px; font-weight: 600; }
+  .te-dayrow:focus-visible { outline-offset: -3px; }
+  .te-topend { display: flex; justify-content: flex-end; width: 80%; padding-bottom: 6px; font-size: 13px; line-height: 16px; font-weight: 600; }
+  .nu-level .te-level { border-radius: 0 0 var(--radius-glass) var(--radius-glass); }
+  .nu-macros .te-band { min-height: 64px; margin-inline: 0; }
+  .lg-grid { grid-template-columns: minmax(300px, 0.85fr) minmax(380px, 1.15fr); column-gap: var(--space-6); }
+  .lg-grid .te-level { border-radius: 0 0 var(--radius-glass) var(--radius-glass); }
+  .lg-grid .viewfinder { height: 360px; margin-inline: 0; }
+  .lg-sheet, .lg-sheet.te-sheet--dock { margin: 0; }
+  .lg-sheet { background: var(--well); --field: var(--ground); }
+  .lg-sheet .te-btn:not(.te-btn--primary) { background: var(--ground); }
+  .lg-sheet .te-totals { background: var(--ground); }
+  .lg-sheet .te-item { grid-template-columns: 1fr auto auto; gap: 0 var(--space-4); padding: 10px 0; }
+  .lg-sheet .te-item > div:first-child { grid-area: 1 / 1; }
+  .lg-sheet .te-item__qty { grid-area: 1 / 2 / 3 / 3; }
+  .lg-sheet .te-item__foot { display: contents; font-size: 13px; line-height: 18px; }
+  .lg-sheet .te-item__foot > span { grid-area: 2 / 1; font-size: 13px; line-height: 18px; }
+  .lg-sheet .te-item__foot > .te-link { grid-area: 1 / 3 / 3 / 4; }
+  .se-grid { grid-template-columns: minmax(300px, 0.8fr) minmax(460px, 1.2fr); column-gap: var(--space-6); }
+  .se-col { display: grid; gap: var(--space-5); align-content: start; min-width: 0; }
+  .tg { grid-template-columns: 128px minmax(210px, 260px) minmax(0, 1fr) auto; padding: var(--space-2) 0; }
+  .tg .te-seg, .tg .te-macros { grid-column: auto; }
+  .tg h3 { grid-row: 1; } .tg .te-seg { grid-row: 1; grid-column: 2; } .tg .te-macros { grid-row: 1; grid-column: 3; } .tg .te-num { grid-row: 1; grid-column: 4; }
+  .sheet { left: calc(264px + var(--space-6)); right: auto; top: 108px; bottom: auto; width: 460px; max-height: calc(100% - 108px - var(--inset)); }
+  .sheet-wrap { background: transparent; }
+  .s1[inert] .lg-grid > div { visibility: hidden; }
+  .s1[inert] .lg-sheet .te-btn, .s1[inert] .lg-sheet .te-link { opacity: 0.5; }
+  .sheet-wrap .sheet { background: var(--sheet-solid); box-shadow: inset 0 0 0 1px var(--rim), 20px 0 80px var(--scrim); }
+  @keyframes sheet-in { from { transform: translateX(-40%); opacity: 0; } }
+}
+@media (prefers-reduced-motion: no-preference) { .te-band, .te-level { transition-duration: 400ms; } }
+</style></head><body>
+<div class="pv" id="pv"></div>
+<div class="stage" id="stage"><div class="app" id="app"></div></div>
+<script>
+{
+const $ = s => document.querySelector(s), n = x => Math.round(x).toLocaleString('en-US'), sec = ms => (ms / 1000).toFixed(1);
+const V = {page: 'nutrition', width: 'laptop', state: {nutrition: 'today', log: 'check', settings: 'folded'}, cost: false, over: false, sel: 6, folds: {}, goal: 'c'};
+const PAGES = [['nutrition', 'Nutrition'], ['log', 'Log a meal'], ['cost', 'Working and cost'], ['settings', 'Settings']];
+const STATES = {nutrition: [['today', 'Today'], ['over', 'Over the top end'], ['fast', 'Fast day'], ['empty', 'No meals yet'], ['unsent', 'Not sent yet']], log: [['capture', 'Take a photo'], ['check', 'Check the proposal']], cost: [['in', 'Inside'], ['over', 'Over']], settings: [['folded', 'Folded'], ['open', 'All open']]};
+const SIZE = {phone: [375, 812], laptop: [1440, 900], wide: [2046, 1010]};
+
+// ---------- invented data ----------
+const KG = 72, T = {hard: [2750, 2.0], easy: [2450, 1.6], rest: [2150, 1.6]};
+const target = type => { const [k0, g] = T[type], k = Math.round(k0 * {a: 0.85, b: 1.05, c: 1}[V.goal]), p = Math.round(KG * g), f = Math.round(KG * 0.9); return {k, p, f, c: Math.round((k - 4 * p - 9 * f) / 4)}; };
+const meal = (name, at, src, p, c, f, off) => ({name, at, src, p, c, f, k: 4 * p + 4 * c + 9 * f, off});
+const WEEK = [
+  ['Thu', 'Thu 17 Dec', 'easy', [meal('Oats, banana, milk', '07:35', 'photo', 18, 78, 11, -24), meal('Lentil soup, bread', '12:40', 'typed', 34, 98, 14, 41), meal('Pasta, tuna, tomato', '19:20', 'photo', 52, 112, 22, 61)]],
+  ['Fri', 'Fri 18 Dec', 'rest', [meal('Eggs, toast, avocado', '08:10', 'photo', 27, 38, 31, 18), meal('Burrito bowl', '13:05', 'photo', 46, 104, 29, -52), meal('Pizza margherita', '20:15', 'photo', 41, 118, 34, 47)]],
+  ['Sat', 'Sat 19 Dec', 'hard', [meal('Pancakes, berries', '09:20', 'photo', 24, 112, 19, 33), meal('Rice, chicken, peppers', '13:30', 'photo', 58, 121, 18, -12), meal('Beef stew, potatoes', '19:40', 'photo', 56, 92, 34, 0)]],
+  ['Sun', 'Sun 20 Dec', 'rest', [meal('Yoghurt, granola', '09:05', 'typed', 24, 62, 15, -16), meal('Roast chicken, carrots, potatoes', '14:10', 'photo', 62, 96, 34, 28)]],
+  ['Mon', 'Mon 21 Dec', 'easy', [], true],
+  ['Tue', 'Tue 22 Dec', 'hard', [meal('Oats, blueberries', '08:20', 'photo', 21, 84, 13, 9), meal('Chicken wrap, apple', '12:55', 'photo', 44, 96, 23, -38), meal('Salmon, rice, broccoli', '19:10', 'photo', 53, 118, 29, 22), meal('Cottage cheese, honey', '21:30', 'typed', 26, 24, 9, 0)]],
+  ['Wed', 'Wed 23 Dec', 'easy', [meal('Porridge, blueberries, yoghurt', '07:40', 'photo', 22, 66, 9, 38), meal('Chicken, rice, broccoli', '12:48', 'photo', 48, 72, 18, -21), meal('Apple, almonds', '16:10', 'typed', 6, 25, 16, 12)]],
+].map(([d, date, type, meals, fast]) => ({d, date, type, meals, fast: !!fast, top: target(type)}));
+const FOODS = [['Salmon, baked', '175168', 150, [208, 20.4, 0, 13.4]], ['Potatoes, boiled', '170438', 220, [87, 1.9, 20.1, 0.1]], ['Green beans, cooked', '169961', 120, [35, 1.9, 7.9, 0.3]]];
+const NEXT = [['Wed 23 Dec', 'easy'], ['Thu 24 Dec', 'easy'], ['Fri 25 Dec', 'rest'], ['Sat 26 Dec', 'hard'], ['Sun 27 Dec', 'rest'], ['Mon 28 Dec', 'easy', 1], ['Tue 29 Dec', 'hard']];
+const sum = ms => ms.reduce((t, m) => ({k: t.k + m.k, p: t.p + m.p, c: t.c + m.c, f: t.f + m.f}), {k: 0, p: 0, c: 0, f: 0});
+const scaledFoods = () => FOODS.map(([, , g, v]) => ({k: v[0] * g / 100, p: v[1] * g / 100, c: v[2] * g / 100, f: v[3] * g / 100}));
+
+// ---------- kit parts, as the app draws them (web/js/log.js, nutrition.js) ----------
+const wordmark = id => `<svg viewBox="0 0 250 80" role="img" aria-label="TopEnd"><defs><linearGradient id="${id}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" class="te-stop-1"/><stop offset="1" class="te-stop-3"/></linearGradient></defs><rect x="4" y="12" width="56" height="2" class="te-fill-ink"/><rect x="4" y="30" width="56" height="42" rx="21" fill="url(#${id})"/><text x="76" y="62" font-family="Geist, system-ui, sans-serif" font-weight="300" font-size="50" letter-spacing="-2.5" class="te-fill-ink">TopEnd</text></svg>`;
+const btn = (label, cls = '', extra = '') => `<button class="te-btn${cls}" type="button"${extra}>${label}</button>`;
+const link = (label, extra = '') => `<button class="te-link" type="button"${extra}>${label}</button>`;
+const line = (k, v, c = '') => `<div${c ? ` class="${c}"` : ''}><dt>${k}</dt><dd>${v}</dd></div>`;
+const head = (title, sub = '', back = '') => `<header class="top">${back}<h1 class="title">${title}</h1>${sub ? `<div class="nu-sub te-small te-soft">${sub}</div>` : ''}</header>`;
+const figSize = (s, past) => { const L = String(s).length, i = L <= 3 ? 0 : L === 4 ? 1 : L === 5 ? 2 : 3; return (past ? [64, 64, 56, 48] : [140, 116, 92, 72])[i]; };
+const macros = m => `<p class="te-macros te-soft"><span>Protein <b>${n(m.p)} g</b></span><span>Carbs <b>${n(m.c)} g</b></span><span>Fat <b>${n(m.f)} g</b></span></p>`;
+function level(o) {
+  const over = o.lv + (o.pv || 0) > 1, at = Math.min(1, o.lv + (o.pv || 0)), H = o.h - (over ? 150 : 52), fs0 = figSize(o.fig), high = !over && (1 - at) * H < Math.round(fs0 * 0.8) + 64;
+  const fs = high ? Math.round(fs0 * 0.66) : fs0, heroH = Math.round(fs * 0.8) + 64;
+  return `<section class="te-level${over ? ' te-level--over' : ''}${high ? ' te-level--high' : ''}" aria-label="${o.label}" style="--h:${o.h}px;--lv:${o.lv};--pv:${o.pv || 0};--hero-h:${heroH}px;--foot:${o.foot || 0}px"><p class="te-top"><span>Top end</span><span>${o.top}</span></p>
+${over ? `<p class="te-past"><b class="te-fig" style="--sfs:${figSize(o.past, 1)}px">${o.past}</b><span>kcal over the top end</span></p>` : `<p class="te-hero"><b class="te-fig" style="--fs:${fs}px">${o.fig}</b><span>${o.cap}</span></p>`}
+<div class="te-light">${o.layers.map(m => `<div class="te-layer" style="--w:${Math.round(m.k)}"><div><span><b>${m.name}</b><small>${m.sub || `${m.at}, ${m.src === 'typed' ? 'typed' : 'from a photo'}`}</small></span><i>${n(m.k)}</i></div></div>`).join('')}</div>${o.pv ? '<div class="te-mist"><em>Proposed, not counted yet</em></div>' : ''}</section>`;
+}
+const band = (name, sub, num, of, lv) => `<div class="te-band${lv > 1 ? ' te-band--over' : ''}" style="--lv:${lv}"><span><b>${name}</b><small>${sub}</small></span><span><i>${num}</i><small>${of}</small></span></div>`;
+const macroBand = (label, v, max) => band(label, v > max ? `${n(v - max)} g over the top end` : `${n(max - v)} g of headroom`, n(v), `of ${n(max)} g`, v / max);
+const seg = (name, legend, opts, val, hide) => `<div class="te-field">${hide ? '' : `<span class="te-legend" id="${name}-l">${legend}</span>`}<div class="te-seg" role="radiogroup" ${hide ? `aria-label="${legend}"` : `aria-labelledby="${name}-l"`}>${opts.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}"${v === val ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div></div>`;
+const num = (id, label, val, unit) => `<div class="te-field"><label for="${id}">${label}</label><div class="te-row te-row--nowrap"><input class="te-input te-input--num" id="${id}" type="number" value="${val}"><span class="te-unit">${unit}</span></div></div>`;
+
+// ---------- Nutrition ----------
+function nutrition() {
+  const st = V.state.nutrition, days = WEEK.map((d, i) => i === 6 && st === 'empty' ? {...d, meals: []} : d), D = days[V.sel], t = sum(D.meals), top = D.top, today = V.sel === 6;
+  const lv = d => sum(d.meals).k / d.top.k, what = d => d.fast ? 'Fast' : n(sum(d.meals).k);
+  const week = `<section class="nu-week" aria-label="Last 7 days"><div class="blk"><div class="te-week">${days.map((d, i) => `<button type="button" class="te-day" data-day="${i}" aria-pressed="${i === V.sel}" aria-label="${d.date}: ${d.fast ? 'fast' : `${n(sum(d.meals).k)} of ${n(d.top.k)} kcal`}" style="--lv:${lv(d)}">${d.fast ? '<small>Fast</small>' : ''}<span>${d.d}</span></button>`).join('')}</div></div>
+<div class="te-days"><p class="te-topend">Top end</p>${days.map((d, i) => `<button type="button" class="te-dayrow" data-day="${i}" aria-pressed="${i === V.sel}" aria-label="${d.date}: ${d.fast ? 'fast' : `${n(sum(d.meals).k)} of ${n(d.top.k)} kcal`}" style="--lv:${lv(d)}"><b>${d.d}</b><i>${what(d)}</i></button>`).join('')}</div></section>`;
+  const fast = D.fast && !D.meals.length;
+  const energy = fast ? '<div class="te-empty"><b class="te-fig" style="--fs:140px">0</b><h2>Fast</h2><p>A fasting window covers this whole day. An empty log is not a shortfall.</p></div>'
+    : level({h: V.width === 'phone' ? 360 : 380, lv: t.k / top.k, top: `${n(top.k)} kcal`, fig: n(Math.max(0, top.k - t.k)), cap: 'kcal of headroom', past: `+${n(t.k - top.k)}`, layers: D.meals, label: `Energy: ${n(t.k)} of ${n(top.k)} kilocalories counted`});
+  const row = m => `<article class="te-meal"><div class="te-meal__top"><h3>${m.name}</h3><span class="te-num">${n(m.k)} <small>kcal</small></span></div>${macros(m)}<p class="te-small te-soft">${m.at}, ${m.src === 'typed' ? 'typed' : 'from a photo'}${m.off == null ? '' : m.off === 0 ? '. AI guess was right' : `. AI guessed ${Math.abs(m.off)} kcal too ${m.off < 0 ? 'low' : 'high'}`}</p><div class="te-row">${link('Change', ` aria-label="Change ${m.name}"`)}${link('Delete', ` aria-label="Delete ${m.name}"`)}</div></article>`;
+  const unsent = st === 'unsent' && today ? `<section class="s1-note"><h2>Not sent yet</h2><p class="te-small te-soft">Meal photo, made at 18:55. Kept on this device until you send or discard it.</p><div class="te-row">${btn('Send', ' te-btn--small te-btn--primary')}${btn('Discard', ' te-btn--small')}</div></section>` : '';
+  const meals = fast ? `<section class="nu-meals ml"><h2 class="heading">Meals</h2><div class="blk" style="padding-top:12px"><p>No meals. The fast ran from Sun 20:00 to Tue 08:00.</p><div class="te-row">${btn('Log a meal', '', ' data-go="log" data-stl="capture"')}</div></div></section>` : `<section class="nu-meals ml">${unsent}<h2 class="heading"${unsent ? ' style="margin-top:24px"' : ''}>Meals</h2>${D.meals.length ? [...D.meals].reverse().map(row).join('') : `<div class="blk" style="padding-top:12px"><p>No meals yet. Tap + to log one.</p><div class="te-row">${btn('Log a meal', ' te-btn--primary', ' data-go="log" data-stl="capture"')}</div></div>`}</section>`;
+  return head('Nutrition', `<span>${today ? 'Today, ' : ''}${D.date}</span><span class="te-tag">${D.fast ? 'Fast' : {hard: 'Hard day', easy: 'Easy day', rest: 'Rest day'}[D.type]}</span>`)
+    + `<div class="nu-grid">${week}<div class="nu-level">${energy}</div>${meals}${fast ? '' : `<div class="nu-macros te-bands">${macroBand('Protein', t.p, top.p)}${macroBand('Carbohydrate', t.c, top.c)}${macroBand('Fat', t.f, top.f)}</div>`}</div>`;
+}
+
+// ---------- Log a meal ----------
+function log() {
+  const D = V.state.nutrition === 'empty' ? {...WEEK[6], meals: []} : WEEK[6], t = sum(D.meals), f = sum(scaledFoods()), top = D.top.k;
+  if (V.state.log === 'capture') return head('Log a meal', 'The AI names the foods, you check the portions, TopEnd does the sums.')
+    + `<div class="lg-grid"><div class="te-stack"><div class="viewfinder" aria-hidden="true"><div class="plate"><i class="f1"></i><i class="f2"></i><i class="f3"></i></div></div><div class="blk">${btn('Take or choose a photo', ' te-btn--primary te-btn--block', ' data-st="check"')}<p class="te-small te-soft">The photo goes to your AI provider to name the foods.</p></div></div>
+<div class="te-stack" style="gap:24px;align-content:start"><form class="blk"><h2 class="heading">Or type the meal</h2><div class="te-field"><label for="ty">What you ate</label><input class="te-input" id="ty" placeholder="Two eggs and a slice of toast"></div><div class="te-row">${btn('Send typed meal', '', ' data-st="check"')}</div></form>
+<section class="te-stack"><div class="blk"><h2 class="heading">Today so far</h2></div><div class="te-bands">${band('Energy', `${n(top - t.k)} kcal of headroom`, n(t.k), `of ${n(top)} kcal`, t.k / top)}${macroBand('Protein', t.p, D.top.p)}</div></section></div></div>`;
+  const foods = FOODS.map(([name, id, g], i) => `<li class="te-item"><div><strong>${name}</strong><br><span class="te-small te-soft">USDA FoodData Central ${id}</span></div><label class="te-item__qty"><span class="te-sr">Portion of ${name} in grams</span><input class="te-input te-input--num is-ai" type="number" value="${g}" data-food="${i}" id="q${i}"><span class="te-unit">g</span></label><div class="te-item__foot"><span>AI guess. ${['Sure', 'Fairly sure', 'Fairly sure'][i]}</span>${link('Remove', ` aria-label="Remove ${name}"`)}</div></li>`).join('');
+  return head('Check the proposal', 'Correct a portion, remove what is wrong, add what is missing. TopEnd does the sums.')
+    + `<div class="lg-grid"><div>${level({h: 480, foot: V.width === 'phone' ? 80 : 0, lv: t.k / top, pv: f.k / top, top: `${n(top)} kcal`, fig: n(top - t.k - f.k), past: `+${n(t.k + f.k - top)}`, cap: V.width === 'phone' ? `kcal of headroom if you add it.<br>${n(t.k)} kcal already counted today` : 'kcal of headroom if you add it', layers: V.width === 'phone' || !D.meals.length ? [] : [{name: `${D.meals.length} meals today`, k: t.k, sub: 'Already counted'}], label: `Energy: ${n(t.k)} of ${n(top)} kilocalories counted, ${n(f.k)} more proposed`})}</div>
+<section class="te-sheet te-sheet--dock lg-sheet" aria-label="AI proposal"><p class="te-small te-soft">Anthropic found 3 foods. Nothing is counted until you add it.</p><ul>${foods}</ul>
+<div class="te-field"><label for="pa">Add a food the AI missed</label><div class="coach-form"><input class="te-input" id="pa" placeholder="A glass of milk">${btn('Add')}</div></div>
+<div class="te-field"><label for="pt">Meal time</label><input class="te-input" id="pt" type="datetime-local" value="2026-12-23T19:05"></div>
+<div class="te-totals"><p class="te-small te-soft">Totals, added up by TopEnd from USDA values</p><dl class="te-lines">${line('Energy', `${n(f.k)} kcal`, 'is-sum')}${line('Protein', `${n(f.p)} g`)}${line('Carbohydrate', `${n(f.c)} g`)}${line('Fat', `${n(f.f)} g`)}</dl></div>
+<div class="te-row">${btn('Add to today', ' te-btn--primary', ' data-go="nutrition"')}${btn('Discard', '', ' data-st="capture"')}</div><div>${link('Working and cost', ' id="cost-open" data-cost="1"')}</div></section></div>`;
+}
+
+const off = (name, src) => { const o = WEEK.flatMap(d => d.meals).filter(m => m.src === src).map(m => m.off), avg = o.reduce((a, x) => a + Math.abs(x), 0) / o.length, way = o.reduce((a, x) => a + x, 0); return `<div class="off"><b>${name}</b><span class="te-num">${n(avg)} <small>kcal a meal</small></span><small>${o.length} meals, mostly too ${way < 0 ? 'low' : 'high'}</small></div>`; };
+function cost() {
+  const ms = V.over ? 9000 : 2600, tok = V.over ? 3096 : 3412, i = tok - 412;
+  return `<div class="sheet-wrap" data-wrap><section class="sheet te-sheet cost" role="dialog" aria-modal="true" aria-labelledby="c-h" tabindex="-1"><div class="te-row te-row--between"><h2 class="heading" id="c-h">Working and cost</h2>${btn('Close', ' te-btn--small', ' data-close')}</div>
+<p><strong>${V.over ? `Time is over its top end by ${sec(ms - 5000)} s.` : 'Inside both top ends.'}</strong> Meal photo, 19:05.</p>
+<div class="te-bands">${band('Time', ms > 5000 ? `${sec(ms - 5000)} s over the top end` : `${sec(5000 - ms)} s of headroom`, `${sec(ms)} s`, 'of 5.0 s', ms / 5000)}${band('Tokens', `${n(15000 - tok)} of headroom`, n(tok), 'of 15,000', tok / 15000)}</div>
+<dl class="te-lines">${line('Provider', 'Anthropic')}${line('Model', 'claude-haiku-4-5')}${line('Tokens sent', n(i))}${line('Tokens in the answer', '412')}</dl>
+<h3>How far the AI was off</h3><p class="te-small te-soft">Its proposal against what you confirmed, on average, over every meal logged in TopEnd.</p>
+${off('Photo meals', 'photo')}${off('Typed meals', 'typed')}</section></div>`;
+}
+
+// ---------- Settings ----------
+const fold = (id, name, now, html) => `<details class="te-fold" data-fold="${id}"${V.folds[id] ? ' open' : ''}><summary><span><b>${name}</b><small>${now}</small></span></summary><div>${html}</div></details>`;
+function settings() {
+  const TYPES = [['hard', 'Hard'], ['easy', 'Easy'], ['rest', 'Rest']];
+  const rows = NEXT.map(([date, type, fast], i) => { const t = target(type); return `<article class="tg"><h3>${date}${fast ? ' <span class="te-tag">Fast</span>' : ''}</h3>${seg(`dt${i}`, `Day type, every ${date.slice(0, 3)}`, TYPES, type, true).replace('<div class="te-field">', '').replace(/<\/div>$/, '')}<span class="te-num">${n(t.k)} <small>kcal</small></span><p class="te-macros te-soft"><span>Protein <b>${t.p} g</b></span><span>Carbs <b>${t.c} g</b></span><span>Fat <b>${t.f} g</b></span></p></article>`; }).join('');
+  const day = ([v, l]) => `<div class="te-field"><span class="te-legend">${l} days</span><div class="set3">${num(`a${v}`, 'Planned activity', {hard: 850, easy: 550, rest: 250}[v], 'kcal')}${num(`p${v}`, 'Protein', T[v][1].toFixed(1), 'g/kg')}${num(`f${v}`, 'Fat', '0.9', 'g/kg')}</div></div>`;
+  const folds = `<section class="te-folds" aria-label="Set once">
+${fold('fast', 'Fasting windows', 'Sunday 20:00 for 36 h, covers Monday', `<div class="s1-row"><div><strong>Sunday 20:00 for 36 h</strong><br><span class="te-small te-soft">Covers Monday</span></div>${btn('Remove', ' te-btn--small')}</div><div class="set3"><div class="te-field"><label for="fd">Starts on</label><select class="te-input" id="fd"><option>Sunday</option><option>Monday</option></select></div><div class="te-field"><label for="ft">At</label><input class="te-input" id="ft" type="time" value="20:00"></div>${num('fh', 'Lasts', 36, 'h')}</div><div>${btn('Add the window', ' te-btn--small')}</div>`)}
+${fold('factors', 'Factors', 'Daily living 1.3, protein 1.6 to 2.0 and fat 0.9 g/kg', `${num('dl', 'Daily living factor', '1.30', '×')}${TYPES.map(day).join('')}<div class="te-field"><span class="te-legend">Energy per goal phase</span><div class="set3">${num('g1', 'Lose fat', -15, '%')}${num('g2', 'Get stronger', 5, '%')}${num('g3', 'Stay steady', 0, '%')}</div></div>`)}
+${fold('history', 'History', '4 versions, last saved 20 Dec 2026', `<table class="history"><thead><tr><th scope="col">Saved</th><th scope="col">In effect from</th><th scope="col">Change</th></tr></thead><tbody>${[['20 Dec, 18:02', '20 Dec', 'Day types'], ['14 Dec, 09:15', '14 Dec', 'Fasting windows'], ['9 Dec, 21:40', '9 Dec', 'Goal phase: Stay steady'], ['8 Dec, 20:11', '8 Dec', 'First targets']].map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`)}
+</section>`;
+  const body = `<section class="blk"><h2 class="heading">Body weight</h2><div class="set2">${num('w', 'Body weight', '72.0', 'kg')}<div class="te-field"><label for="wd">Weighed on</label><input class="te-input" id="wd" type="date" value="2026-12-20"></div></div><div class="te-row te-row--between">${btn('Save the weight', ' te-btn--small')}<span class="te-small te-soft">178 cm, born 4 May 1988</span></div></section>`;
+  const goal = `<div class="blk">${seg('gp', 'Goal phase', [['a', 'Lose fat'], ['b', 'Get stronger'], ['c', 'Stay steady']], V.goal)}</div>`;
+  const targets = `<section class="blk blk--rows"><h2 class="heading">Your next 7 days</h2><p class="te-small te-soft">From 72.0 kg. A day type applies to that weekday every week. On a fast day the target counts only if you eat.</p>${rows}</section>`;
+  const privacy = `<section class="blk"><h2 class="heading">Your data</h2><p class="te-small te-soft">Export every record and photo in one zip, or erase meals, targets or both. Copies already sent to the AI providers are outside TopEnd’s reach.</p><div class="te-row">${btn('Export my data')}${btn('Erase my data', ' te-btn--danger')}</div></section>`;
+  const lap = V.width !== 'phone';
+  return head('Settings', '', `<div>${link('More')}</div>`) + `<div class="se-grid">${lap ? `<div class="se-col">${body}${goal}${folds}</div><div class="se-col">${targets}${privacy}</div>` : body + goal + targets + folds + privacy}</div>`;
+}
+
+// ---------- the shell ----------
+function draw(keep) {
+  const typed = keep ? [...document.querySelectorAll('#app input[id]:not([data-food]), #app select[id]')].map(e => [e.id, e.value]) : [];
+  WEEK[6].top = target(NEXT[0][1]); WEEK[6].type = NEXT[0][1];
+  const page = V.page === 'cost' ? 'log' : V.page, at = page === 'settings' ? 'more' : page, scroll = keep && $('.s1-main') ? $('.s1-main').scrollTop : 0;
+  if (V.page === 'cost') V.state.log = 'check';
+  const parts = [['home', 'Home'], ['nutrition', 'Nutrition'], ['more', 'More']], cur = id => at === id ? ' aria-current="page"' : '', go = id => ` data-go="${id === 'more' ? 'settings' : id === 'home' ? '' : id}"`;
+  const plus = `<button class="tab-log" type="button" aria-label="Log a meal" data-go="log" data-stl="capture"${cur('log')}>+</button>`, tabs = parts.map(([id, l]) => `<button type="button"${go(id)}${cur(id)}>${l}</button>`);
+  tabs.splice(2, 0, plus);
+  const open = V.page === 'cost' || V.cost;
+  $('#app').innerHTML = `<div class="s1 s1-app"${open ? ' inert' : ''}><header class="s1-bar">${wordmark('gb')}<button class="s1-who" type="button" aria-label="Account">A</button></header><nav class="s1-side" aria-label="Main">${wordmark('gs')}<ul class="s1-nav">${parts.map(([id, l]) => `<li><button type="button"${go(id)}${cur(id)}><span>${l}</span></button></li>`).join('')}</ul>${plus}<button class="s1-who" type="button"><i aria-hidden="true">A</i><span>alex@example.com</span></button></nav><div class="s1-main" tabindex="0"><div class="nu-part">${{nutrition, log, settings}[page]()}</div></div><nav class="te-nav s1-tabs" aria-label="Main">${tabs.join('')}</nav></div>${open ? cost() : ''}`;
+  for (const [id, v] of typed) { const e = document.getElementById(id); if (e) e.value = v; }
+  $('.s1-main').scrollTop = scroll;
+  bar(); fit();
+}
+function bar() {
+  const set = (name, legend, opts, val) => `<fieldset><legend>${legend}</legend>${opts.map(([v, l]) => `<button type="button" data-${name}="${v}" aria-pressed="${v === val}">${l}</button>`).join('')}</fieldset>`;
+  const st = V.page === 'cost' ? (V.over ? 'over' : 'in') : V.state[V.page];
+  $('#pv').innerHTML = set('page', 'Screen', PAGES, V.page) + set('width', 'Width', [['phone', 'Phone'], ['laptop', 'Laptop'], ['wide', 'Wide window']], V.width) + set('state', 'State', STATES[V.page], st) + '<p>Drawing with example data. Nothing is saved.</p>';
+}
+function fit() {
+  const [w, h] = SIZE[V.width], s = $('#stage'), aw = s.clientWidth - 24, ah = s.clientHeight - 12, z = V.width === 'phone' ? Math.min(1, aw / w) : Math.min(1, aw / w);
+  s.style.setProperty('--fw', w + 'px'); s.style.setProperty('--z', z); s.style.setProperty('--fh', Math.min(Math.max(h, V.width === 'phone' ? 0 : 0), ah / z) + 'px');
+}
+function setState(v) {
+  if (V.page === 'cost') { V.over = v === 'over'; return; }
+  V.state[V.page] = v;
+  if (V.page === 'nutrition') V.sel = {over: 1, fast: 4}[v] ?? 6;
+  if (V.page === 'settings') V.folds = v === 'open' ? {fast: 1, factors: 1, history: 1} : {};
+}
+function route() { const h = location.hash.slice(1), hit = {nutrition: 'nutrition', log: 'log', cost: 'cost', 'app-settings': 'settings'}[h]; if (hit && hit !== V.page) { V.page = hit; V.cost = false; draw(); } }
+function goTo(page) { V.page = page; V.cost = false; history.replaceState(null, '', '#' + (page === 'settings' ? 'app-settings' : page)); draw(); $('.s1-main').focus({preventScroll: true}); }
+const stops = () => [...document.querySelectorAll('#app button, #app input, #app select, #app summary')];
+function redraw() { setTimeout(() => { const i = stops().indexOf(document.activeElement); draw(true); if (i >= 0) stops()[i]?.focus({preventScroll: true}); }); }
+function closeCost() { if (V.page === 'cost') { V.page = 'log'; } V.cost = false; draw(true); $('#cost-open')?.focus({preventScroll: true}); }
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'), d = b ? b.dataset : {};
+  if (e.target.matches('[data-wrap]') || 'close' in d) return closeCost();
+  if (!b) return;
+  if (d.page) { goTo(d.page); $(`#pv [data-page="${d.page}"]`).focus(); }
+  else if (d.width) { V.width = d.width; draw(); $(`#pv [data-width="${d.width}"]`).focus(); }
+  else if (d.state) { setState(d.state); draw(); $(`#pv [data-state="${d.state}"]`).focus(); }
+  else if (d.st) { V.state.log = d.st; V.cost = false; draw(); }
+  else if (d.day) { V.sel = +d.day; draw(true); $(`${V.width === 'phone' ? '.te-week' : '.te-days'} [data-day="${d.day}"]`).focus({preventScroll: true}); }
+  else if (d.cost) { V.cost = true; draw(true); $('.sheet').focus({preventScroll: true}); }
+  else if (d.go) { if (d.stl) V.state.log = d.stl; goTo(d.go); }
+});
+document.addEventListener('submit', e => e.preventDefault());
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && (V.cost || V.page === 'cost')) closeCost(); });
+document.addEventListener('toggle', e => { const f = e.target.dataset && e.target.dataset.fold; if (f) V.folds[f] = e.target.open; }, true);
+document.addEventListener('change', e => {
+  const f = e.target.dataset.food, m = /^dt(\d)$/.exec(e.target.name || '');
+  if (f != null) { FOODS[f][2] = Math.max(0, Math.min(5000, +e.target.value || 0)); redraw(); }
+  if (e.target.name === 'gp') { V.goal = e.target.value; redraw(); }
+  if (m) { NEXT[m[1]][1] = e.target.value; redraw(); }
+});
+addEventListener('hashchange', route);
+addEventListener('resize', fit);
+if (innerWidth < 700) V.width = 'phone';
+route(); draw();
+}
+</script></body></html>

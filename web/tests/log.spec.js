@@ -28,7 +28,7 @@ const json = (route, status, body) => route.fulfill({status, contentType: 'appli
 // answers: one per proposals call, in order; the last repeats. Each {status, body, delay, abort}.
 async function setup(page, {answers = [{status: 201, body: proposal()}], day = true, now = '2026-12-21T12:00:00Z', meals = null, answer = null} = {}) {
   await page.clock.install({time: new Date(now)});
-  const calls = {proposals: [], rejects: [], meals: [], days: [], holdDay: null};
+  const calls = {ai: 0, proposals: [], rejects: [], meals: [], days: [], holdDay: null};
   const eaten = meals || [{id: 'm0', source: 'typed', eatenAt: '2026-12-21T07:30:00Z', items: [{...TOAST, name: 'Porridge'}], totals: {kcal: 600}}];
   const zoned = m => new Date(Date.parse(m.eatenAt) + 3600000).toISOString().slice(0, 10);
   const queue = [...answers];
@@ -41,6 +41,7 @@ async function setup(page, {answers = [{status: 201, body: proposal()}], day = t
     return json(route, 200, dates.map(date => ({date, meals: eaten.filter(m => zoned(m) === date)})));
   });
   await page.route('**/api/nutrition/targets?*', route => day ? json(route, 200, [{date: '2026-12-21', dayType: 'easy', goalPhase: 'staySteady', fast: false, kcal: 2400, proteinG: 144, fatG: 72, carbsG: 290, restingKcal: 1750, activityKcal: 300, activitySource: 'planned', weightKg: 80, weightDate: '2026-12-20', settingsId: null}]) : json(route, 404, {}));
+  await page.route('**/api/nutrition/ai-error', route => { calls.ai++; return json(route, 200, {photo: {count: 4, meanKcal: -95, meanAbsKcal: 95}, typed: {count: 2, meanKcal: 30, meanAbsKcal: 30}}); });
   await page.route('**/api/nutrition/proposals', async route => {
     const req = route.request();
     calls.proposals.push({type: req.headers()['content-type'] || '', body: req.postDataBuffer()});
@@ -150,7 +151,7 @@ for (const width of [375, 1440]) {
     test('photo: the + opens Log a meal, the wait shows the elapsed time, the check lists items, then Added to today (R23, R25)', async ({page}) => {
       const calls = await setup(page, {answers: [{status: 201, body: proposal(), delay: 1600}]});
       await openLog(page);
-      await expect(page.getByText('Take a photo of your plate. The AI names the foods, you check the portions, TopEnd does the sums.')).toBeVisible();
+      await expect(page.getByText('The AI names the foods, you check the portions, TopEnd does the sums.')).toBeVisible();
       await axe(page);
       await pickPhoto(page);
       await expect(page.getByRole('heading', {level: 1, name: 'Reading your photo'})).toBeVisible();
@@ -262,11 +263,11 @@ for (const width of [375, 1440]) {
       await cost.click();
       const dialog = page.getByRole('dialog', {name: 'Working and cost'});
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByText('Over its top end by 1,000 tokens and 3.0 s.')).toBeVisible();
-      await expect(dialog.getByRole('figure', {name: 'Tokens: 16,000 of 15,000'})).toHaveClass(/te-tube--over/);
-      await expect(dialog.getByRole('figure', {name: 'Time: 8.0 of 5.0 seconds'})).toHaveClass(/te-tube--over/);
-      await expect(dialog.getByText('tokens over the top end of 15,000')).toBeVisible();
-      await expect(dialog.getByText('seconds over the top end of 5.0')).toBeVisible();
+      await expect(dialog.getByText('Time is over its top end by 3.0 s, and tokens are over their top end by 1,000.')).toBeVisible();
+      await expect(dialog.locator('.te-band', {hasText: 'Tokens'})).toHaveClass(/te-band--over/);
+      await expect(dialog.locator('.te-band', {hasText: 'Time'})).toHaveClass(/te-band--over/);
+      await expect(dialog.getByText('1,000 over the top end')).toBeVisible();
+      await expect(dialog.getByText('3.0 s over the top end')).toBeVisible();
       await axe(page);
       await dialog.getByRole('button', {name: 'Close'}).click();
       await expect(cost).toBeFocused();
@@ -282,9 +283,9 @@ for (const width of [375, 1440]) {
       await page.getByRole('button', {name: 'Working and cost', exact: true}).click();
       const dialog = page.getByRole('dialog', {name: 'Working and cost'});
       await expect(dialog.getByText('Inside both top ends.')).toBeVisible();
-      await expect(dialog.getByText('tokens of headroom, of 15,000')).toBeVisible();
+      await expect(dialog.getByText('6,000 of headroom')).toBeVisible();
       await expect(dialog.locator('.te-lines')).toContainText('ProviderClaude');
-      await expect(dialog.locator('.te-lines')).toContainText('Time3.2 s');
+      await expect(dialog.locator('.te-band', {hasText: 'Time'})).toContainText('3.2 s');
     });
 
     test('a proposal past 60 seconds (504) says so, keeps the photo and tries again (R70)', async ({page}) => {
@@ -398,7 +399,8 @@ for (const width of [375, 1440]) {
       const meals = eaten ? [{id: 'm0', source: 'typed', eatenAt: '2026-12-21T07:30:00Z', items: [food('Porridge', 2400 * eaten)], totals: {kcal: 2400 * eaten}}] : [];
       await typedProposal(page, {meals}, [food('Lunch', 2400 * share)]);
       const level = page.locator('#p-level'), line = await box(level.locator('.te-top')), figure = await box(level.locator('.te-fig'));
-      const caption = await box(level.locator('.te-hero > span')), sheet = await box(page.locator('.te-sheet--dock'));
+      const caption = await box(level.locator('.te-hero > span')), dock = await box(page.locator('.te-sheet--dock'));
+      const sheet = width < 1200 ? dock : {top: Infinity};
       expect(figure.top - line.bottom).toBeGreaterThanOrEqual(8);
       expect(figure.top - line.bottom).toBeLessThanOrEqual(32);
       expect(caption.bottom).toBeLessThanOrEqual(sheet.top);
@@ -406,8 +408,10 @@ for (const width of [375, 1440]) {
       await expect(level.locator('.te-mist em')).toBeVisible();
       expect(label.bottom).toBeLessThanOrEqual(Math.min(mist.bottom, sheet.top));
       expect(label.top).toBeGreaterThanOrEqual(mist.top);
-      expect((await box(level)).height).toBeLessThanOrEqual(560);
-      if (eaten) await expect(level.locator('.te-layer b')).toBeVisible();
+      expect((await box(level)).height).toBeLessThanOrEqual(480);
+      if (eaten && width >= 1200) await expect(level.locator('.te-layer')).toHaveText(/^1 meal todayAlready counted/);
+      if (eaten && width >= 1200) await expect(level.locator('.te-layer b')).toBeVisible();
+      if (eaten && width < 1200) await expect(level.locator('.te-hero')).toContainText('kcal already counted today');
       await page.getByRole('button', {name: 'Add to today'}).click();
       await expect(page.getByRole('heading', {level: 1, name: 'Added to today'})).toBeFocused();
       const saved = page.locator('#s-day');
@@ -421,10 +425,10 @@ for (const width of [375, 1440]) {
     await typedProposal(page, {meals: []}, [food('Feast', 2280)]);
     const level = page.locator('#p-level');
     await expect(level).toHaveClass(/te-level--high/);
-    expect((await box(level)).height).toBe(560);
+    expect((await box(level)).height).toBe(480);
     await page.getByLabel('Portion of Feast in grams').fill('120');
     await expect(level).toHaveClass(/te-level--over/);
-    expect((await box(level)).height).toBe(560);
+    expect((await box(level)).height).toBe(480);
   });
 }
 
@@ -471,7 +475,7 @@ test('a photo taken yesterday is checked against yesterday and the screens name 
   await pickPhoto(page);
   await expect(page.getByLabel('Meal time')).toHaveValue('2026-12-21T12:41');
   await expect(page.locator('#p-level')).toHaveAttribute('aria-label', /^Energy: 600 of/);
-  expect(calls.days).toEqual(['2026-12-21']);
+  expect(calls.days).toEqual(['2026-12-22', '2026-12-21']);
   await page.getByLabel('Meal time').fill('2026-12-22T08:00');
   await expect(page.getByRole('button', {name: 'Add to today'})).toBeVisible();
   await expect(page.locator('#p-level')).toHaveAttribute('aria-label', /^Energy: 0 of/);
@@ -536,6 +540,41 @@ test('a reconnect keeps an open proposal with its changes and the food being typ
   await expect(page.getByLabel('Add a food the AI missed')).toHaveValue('a glass of');
 });
 
+test('words typed and not sent stay in the field when the connection drops and returns and when the browser offers the install', async ({page, context}) => {
+  await setup(page);
+  await openLog(page);
+  const field = page.getByLabel('What you ate');
+  await field.fill('two eggs');
+  await context.setOffline(true);
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'offline');
+  await expect(field).toHaveValue('two eggs');
+  await expect(field).toBeFocused();
+  await field.fill('two eggs and toast');
+  await context.setOffline(false);
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'home');
+  await expect(field).toHaveValue('two eggs and toast');
+  await field.fill('two eggs, toast and milk');
+  await page.locator('.s1-app').evaluate(el => { el.dataset.before = ''; window.dispatchEvent(new Event('beforeinstallprompt', {cancelable: true})); });
+  await expect(page.locator('.s1-app[data-before]')).toHaveCount(0);
+  await expect(field).toHaveValue('two eggs, toast and milk');
+  await expect(field).toBeFocused();
+});
+
+test('a capture kept without a connection clears the field only when it is the words in it', async ({page, context}) => {
+  await setup(page);
+  await openLog(page);
+  const field = page.getByLabel('What you ate'), rows = page.getByRole('region', {name: 'Not sent yet'}).locator('.s1-row');
+  await context.setOffline(true);
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'offline');
+  await field.fill('two eggs');
+  await pickPhoto(page);
+  await expect(rows).toHaveCount(1);
+  await expect(field).toHaveValue('two eggs');
+  await page.getByRole('button', {name: 'Send typed meal'}).click();
+  await expect(rows).toHaveCount(2);
+  await expect(field).toHaveValue('');
+});
+
 test('meals erased while the day of a new proposal is still being read: Log a meal stays usable', async ({page}) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -544,7 +583,7 @@ test('meals erased while the day of a new proposal is still being read: Log a me
   calls.holdDay = new Promise(ok => { release = ok; });
   await openLog(page);
   await typeMeal(page, 'lunch');
-  await expect.poll(() => calls.days.length).toBe(1);
+  await expect.poll(() => calls.days.length).toBe(2);
   await page.evaluate(() => import('/js/log.js').then(log => log.forget()));
   const answered = page.waitForResponse(/nutrition\/days/);
   release();
@@ -578,3 +617,65 @@ for (const [how, answer] of [['could not be read', {status: 500, body: {}}], ['h
     await expect(list).toHaveCount(0);
   });
 }
+
+const FOODS = [EGGS, TOAST, {...MILK, name: 'Potatoes, boiled, cooked in skin, flesh, without salt'}];
+const at = locator => locator.evaluate(el => { const r = el.getBoundingClientRect(); return {x: Math.round(r.x), y: Math.round(r.y), right: Math.round(r.right), bottom: Math.round(r.bottom), width: Math.round(r.width)}; });
+
+test('no sideways overflow at any width; the columns of Log a meal and of the check stand side by side from 1200 px', async ({page}) => {
+  await setup(page, {answers: [{status: 201, body: proposal({source: 'typed', items: FOODS})}]});
+  await openLog(page);
+  await expect(page.getByRole('region', {name: 'Today so far'})).toContainText('1,800 kcal of headroom');
+  const walk = async (left, right) => {
+    for (const width of [375, 900, 1199, 1200, 1440, 2046]) {
+      await page.setViewportSize({width, height: 900});
+      expect(await page.evaluate(() => { const m = document.querySelector('.s1-main'); return [document.documentElement.scrollWidth - innerWidth, m.scrollWidth - m.clientWidth]; }), `at ${width}`).toEqual([0, 0]);
+      const [a, b] = [await at(page.locator(left)), await at(page.locator(right))];
+      if (width >= 1200) { expect(b.y).toBe(a.y); expect(b.x).toBeGreaterThan(a.right); } else { expect(b.y).toBeGreaterThan(a.y); expect(b.x).toBeLessThan(a.right); }
+    }
+  };
+  await walk('.lg-grid > .te-stack', '.lg-side');
+  await typeMeal(page, 'lunch');
+  await expect(page.getByRole('heading', {level: 1, name: 'Check the proposal'})).toBeFocused();
+  await walk('.lg-energy', '.lg-sheet');
+  await page.setViewportSize({width: 1440, height: 934});
+  expect((await at(page.getByRole('button', {name: 'Add to today'}))).bottom).toBeLessThanOrEqual(934);
+  expect(await page.locator('.s1-main').evaluate(el => el.scrollTop)).toBe(0);
+});
+
+for (const width of [375, 1440]) {
+  test(`Working and cost at ${width}: the page behind is inert, the averages show, Escape and Close give the link its focus back (R17, R81)`, async ({page}) => {
+    await page.setViewportSize({width, height: 900});
+    const calls = await typedProposal(page);
+    const link = page.locator('[data-act="lg-cost"]'), panel = page.getByRole('dialog', {name: 'Working and cost'}), app = page.locator('#app');
+    for (const close of [() => page.keyboard.press('Escape'), () => panel.getByRole('button', {name: 'Close'}).click()]) {
+      await link.click();
+      await expect(app).toHaveJSProperty('inert', true);
+      const off = panel.getByRole('region', {name: 'How far the AI was off'});
+      await expect(off.locator('.te-off').first()).toHaveText('Photo meals95 kcal a meal4 meals, mostly too low');
+      await expect(off.locator('.te-off').last()).toHaveText('Typed meals2 meals. Too few meals for an average');
+      if (width >= 1200) {
+        const column = (await at(page.locator('.lg-energy'))).x;
+        await expect.poll(async () => { const p = await at(panel); return [p.x, p.width]; }).toEqual([column, 460]);
+        await expect(page.locator('.lg-energy')).toHaveCSS('visibility', 'hidden');
+        await expect(page.locator('[data-act="lg-save"]')).toHaveCSS('opacity', '0.5');
+      } else {
+        await expect.poll(async () => { const p = await at(panel); return [p.x, p.right, p.bottom]; }).toEqual([10, width - 10, 890]);
+      }
+      await axe(page);
+      await close();
+      await expect(panel).toHaveCount(0);
+      await expect(app).toHaveJSProperty('inert', false);
+      await expect(link).toBeFocused();
+      await expect(page.locator('[data-act="lg-save"]')).toHaveCSS('opacity', '1');
+    }
+    expect(calls.ai).toBe(2);
+  });
+}
+
+test('averages that cannot load say so, and the cost still shows', async ({page}) => {
+  await typedProposal(page);
+  await page.route('**/api/nutrition/ai-error', route => route.abort('connectionrefused'));
+  await page.locator('[data-act="lg-cost"]').click();
+  await expect(page.getByRole('dialog')).toContainText('The averages could not load.');
+  await expect(page.getByRole('dialog')).toContainText('Inside both top ends.');
+});

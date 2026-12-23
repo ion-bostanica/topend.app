@@ -65,39 +65,42 @@ async function openSettings(page) {
   await expect(page.locator('#se-part [aria-busy="true"]')).toHaveCount(0);
 }
 
+// Opens the three folds, so what is set once can be used.
+const unfold = async page => { for (const id of ['fasting', 'factors', 'history']) await page.locator(`#se-fold-${id}`).click(); };
 const targets = page => page.locator('section[aria-labelledby="st-h"] article');
 
 for (const width of [375, 1440]) {
-  test(`at ${width}: Settings from More shows the Targets section; every factor starts marked default; the next 7 days in the profile's zone, each with its weight and date (R80, R10)`, async ({page}) => {
+  test(`at ${width}: Settings from More shows the targets; every factor starts marked default; the next 7 days in the profile's zone, with their weight and its date (R80, R10)`, async ({page}) => {
     await page.setViewportSize({width, height: 900});
     const calls = await setup(page);
     await openSettings(page);
     const more = page.getByRole('navigation', {name: 'Main'}).filter({visible: true}).getByRole('button', {name: 'More', exact: true});
     await expect(more).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('heading', {level: 2, name: 'Targets'})).toBeVisible();
+    await expect(page.getByRole('heading', {level: 2, name: /^Your next 7 days/})).toBeVisible();
     await expect(page.locator('.te-tag', {hasText: 'default'})).toHaveCount(DEFAULTS.length);
     await expect(page.getByLabel('Body weight')).toHaveValue('80.0');
     await expect(page.getByLabel('Weighed on')).toHaveValue('2026-12-20');
     await expect(page.getByText('Times in Pacific/Auckland.')).toBeVisible();
     expect(calls.targets.at(-1)).toEqual([LOCAL_TODAY, '2026-12-29']);
     await expect(targets(page)).toHaveCount(7);
-    await expect(targets(page).first()).toContainText('Wed 23 Dec, Hard');
+    await expect(targets(page).first()).toContainText('Wed 23 Dec');
+    await expect(targets(page).first().getByRole('radio', {name: 'Hard'})).toBeChecked();
     await expect(targets(page).first()).toContainText('2,760 kcal');
-    await expect(targets(page).first()).toContainText('From 80.0 kg, weighed 20 Dec 2026.');
+    await expect(page.locator('.se-targets')).toContainText('From 80.0 kg, weighed 20 Dec 2026. A day type applies to that weekday every week. On a fast day the target counts only if you eat.');
     for (const unit of await page.locator('#se-part .te-unit').allTextContents()) expect(['kg', 'kcal', 'g/kg', '%', '×', 'h']).toContain(unit);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
 
-test('day type per weekday: a change is a PUT of the whole week, Day types loses "default", and the targets update in place (R80)', async ({page}) => {
+test('day type in a target row: a change is a PUT of the whole week, Day types loses "default", and the targets update in place (R80)', async ({page}) => {
   const calls = await setup(page);
   await openSettings(page);
-  const wed = page.getByRole('radiogroup', {name: /^Wednesday/});
+  const wed = page.getByRole('radiogroup', {name: 'Day type, every Wednesday'});
   await wed.getByRole('radio', {name: 'Rest', exact: true}).check();
   await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
   expect(calls.settings).toEqual([{week: ['hard', 'easy', 'rest', 'easy', 'rest', 'hard', 'rest']}]);
-  await expect(page.locator('#sw-h .te-tag')).toHaveCount(0);
-  await expect(targets(page).first()).toContainText('Wed 23 Dec, Rest');
+  await expect(page.locator('#st-h .te-tag')).toHaveCount(0);
+  await expect(targets(page).first()).toContainText('Wed 23 Dec');
   await expect(targets(page).first()).toContainText('2,160 kcal');
   await expect(page.locator('#se-day-2-rest')).toBeFocused();
   await expect(page.locator('#se-day-2-rest')).toBeChecked();
@@ -106,6 +109,7 @@ test('day type per weekday: a change is a PUT of the whole week, Day types loses
 test('goal phase: Lose fat / Get stronger / Stay steady, the choice is saved and shown in History', async ({page}) => {
   const calls = await setup(page);
   await openSettings(page);
+  await unfold(page);
   const phase = page.getByRole('radiogroup', {name: /^Goal phase/});
   await expect(phase.getByRole('radio')).toHaveCount(3);
   await expect(phase.getByRole('radio', {name: 'Stay steady'})).toBeChecked();
@@ -123,6 +127,7 @@ test('goal phase: Lose fat / Get stronger / Stay steady, the choice is saved and
 test('a factor edited loses "default"; the others keep it (R80)', async ({page}) => {
   const calls = await setup(page);
   await openSettings(page);
+  await unfold(page);
   await expect(page.getByLabel(/^Protein/).first()).toHaveValue('2');
   const protein = page.locator('#se-hard-p');
   await protein.fill('2.2');
@@ -139,6 +144,7 @@ test('a factor edited loses "default"; the others keep it (R80)', async ({page})
 test('a planned activity of 1,000 kcal or more stays in its number field after the save (R80)', async ({page}) => {
   const calls = await setup(page);
   await openSettings(page);
+  await unfold(page);
   const activity = page.locator('#se-hard-act');
   await expect(activity).toHaveValue('600');
   await activity.fill('1200');
@@ -153,6 +159,7 @@ test('a planned activity of 1,000 kcal or more stays in its number field after t
 test('fasting window Sunday 20:00 for 36 h lists "covers Monday", is saved, and can be removed (R80)', async ({page}) => {
   const calls = await setup(page);
   await openSettings(page);
+  await unfold(page);
   await expect(page.getByText('No fasting windows.')).toBeVisible();
   await page.getByLabel('Starts on').selectOption('SUNDAY');
   await page.getByLabel('At', {exact: true}).fill('20:00');
@@ -164,9 +171,9 @@ test('fasting window Sunday 20:00 for 36 h lists "covers Monday", is saved, and 
   await page.getByRole('button', {name: 'Add the window'}).click();
   await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
   expect(calls.settings).toEqual([{fastingWindows: [{startDay: 'SUNDAY', startTime: '20:00', hours: 36}]}]);
-  await expect(page.getByText('Sunday 20:00 for 36 h')).toBeVisible();
-  await expect(page.locator('section[aria-labelledby="sf-h"] .s1-row').getByText('Covers Monday')).toBeVisible();
-  await expect(page.locator('#sf-h .te-tag')).toHaveCount(0);
+  await expect(page.locator('#se-fold-fasting small')).toHaveText('Sunday 20:00 for 36 h, covers Monday');
+  await expect(page.locator('#se-fw-list .s1-row').getByText('Covers Monday')).toBeVisible();
+  await expect(page.locator('#se-fold-fasting .te-tag')).toHaveCount(0);
   await page.getByRole('button', {name: 'Remove Sunday 20:00 for 36 h'}).click();
   await expect(page.getByText('No fasting windows.')).toBeVisible();
   expect(calls.settings.at(-1)).toEqual({fastingWindows: []});
@@ -183,7 +190,7 @@ test('body weight: a new weight and its date are saved once, together, so the ol
   await page.getByLabel('Weighed on').fill('2026-12-23');
   expect(calls.profile).toEqual([]);
   await page.getByRole('button', {name: 'Save the weight'}).click();
-  await expect(targets(page).first()).toContainText('From 78.4 kg, weighed 23 Dec 2026.');
+  await expect(page.locator('.se-targets')).toContainText('From 78.4 kg, weighed 23 Dec 2026.');
   await expect(page.getByRole('button', {name: 'Save the weight'})).toBeFocused();
   expect(calls.profile).toEqual([{heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 78.4, weightDate: '2026-12-23', zone: ZONE}]);
 });
@@ -224,6 +231,7 @@ test('quick changes: a second and third change made while the first is being sav
 test('quick changes: factors, a fasting window tapped twice and the weight are each saved once (R80)', async ({page}) => {
   const calls = await setup(page);
   await openSettings(page);
+  await unfold(page);
   await slowSaves(page);
   await page.locator('#se-hard-act').fill('700');
   await page.locator('#se-hard-p').fill('2.2');
@@ -242,6 +250,7 @@ test('quick changes: factors, a fasting window tapped twice and the weight are e
 test('quick changes: a second window removed before the redraw is the one tapped, and a second tap on the first changes nothing (R80)', async ({page}) => {
   const calls = await setup(page);
   await openSettings(page);
+  await unfold(page);
   for (const [day, title] of [['MONDAY', 'Monday'], ['WEDNESDAY', 'Wednesday'], ['FRIDAY', 'Friday']]) {
     await page.getByLabel('Starts on').selectOption(day);
     await page.getByRole('button', {name: 'Add the window'}).click();
@@ -285,7 +294,8 @@ for (const width of [375, 1440]) {
     await page.setViewportSize({width, height: 900});
     await setup(page);
     await openSettings(page);
-    const controls = page.locator('#se-part button:visible, #se-part .te-seg label:visible, #se-part input:not([type="radio"]):visible, #se-part select:visible');
+    await unfold(page);
+    const controls = page.locator('#se-part button:visible, #se-part summary:visible, #se-part .te-seg label:visible, #se-part input:not([type="radio"]):visible, #se-part select:visible');
     const n = await controls.count();
     for (let i = 0; i < n; i++) {
       const box = await controls.nth(i).boundingBox();
@@ -304,9 +314,72 @@ for (const colorScheme of ['dark', 'light']) {
       await openSettings(page);
       let result = await new AxeBuilder({page}).withTags(WCAG).analyze();
       expect(result.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
+      await unfold(page);
+      result = await new AxeBuilder({page}).withTags(WCAG).analyze();
+      expect(result.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
       await page.locator('#se-part').getByRole('button', {name: 'More'}).click();
       result = await new AxeBuilder({page}).withTags(WCAG).analyze();
       expect(result.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
     });
   }
 }
+
+test('a fold shows its present value, and stays open, as a closed one stays closed, across a redraw and a save', async ({page}) => {
+  await setup(page);
+  await openSettings(page);
+  await expect(page.locator('details[open]')).toHaveCount(0);
+  await expect(page.locator('#se-fold-factors small')).toHaveText('Daily living 1.2, protein 1.6 to 2.0 and fat 0.8 to 1.0 g/kg');
+  await expect(page.locator('#se-fold-history small')).toHaveText('1 version, last saved 20 Dec 2026');
+  await page.locator('#se-fold-factors').click();
+  await page.locator('#se-dlf').fill('1.3');
+  await page.locator('#se-dlf').press('Enter');
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  await expect(page.locator('#se-fold-factors small')).toContainText('Daily living 1.3,');
+  await expect(page.locator('details[open]')).toHaveCount(1);
+  await expect(page.locator('#se-dlf')).toBeVisible();
+  await page.context().setOffline(true);
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'offline');
+  await expect(page.locator('#se-dlf')).toBeVisible();
+  await expect(page.locator('details[open]')).toHaveCount(1);
+});
+
+test('a save that ends while the next field is being typed in keeps its focus, its value and the scroll, and the value is saved on leaving it', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  await unfold(page);
+  await slowSaves(page);
+  await page.locator('#se-hard-act').fill('700');
+  const protein = page.locator('#se-hard-p');
+  await protein.fill('2.4');
+  const main = page.locator('.s1-main'), before = await main.evaluate(el => el.scrollTop);
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  await expect(protein).toBeFocused();
+  await expect(protein).toHaveValue('2.4');
+  expect(await main.evaluate(el => el.scrollTop)).toBe(before);
+  await protein.press('Tab');
+  await expect.poll(() => calls.settings.length).toBe(2);
+  expect(calls.settings.at(-1)).toEqual({hard: {plannedActivityKcal: 700, proteinGPerKg: 2.4, fatGPerKg: 1}});
+});
+
+test('no sideways overflow at any width; the columns stand side by side from 1200 px, and below it weight, goal, targets, folds and data follow each other', async ({page}) => {
+  await setup(page);
+  await openSettings(page);
+  const read = () => page.evaluate(() => ['.se-body', '.se-goal', '.se-targets', '.te-folds', '.se-data'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return {x: Math.round(r.x), y: Math.round(r.y), right: Math.round(r.right), bottom: Math.round(r.bottom)}; }));
+  for (const open of [false, true]) {
+    if (open) await unfold(page);
+    for (const width of [375, 900, 1199, 1200, 1440, 2046]) {
+      await page.setViewportSize({width, height: 900});
+      expect(await page.evaluate(() => { const m = document.querySelector('.s1-main'); return [document.documentElement.scrollWidth - innerWidth, m.scrollWidth - m.clientWidth]; }), `at ${width}`).toEqual([0, 0]);
+      const [body, goal, next, folds, data] = await read();
+      if (width >= 1200) {
+        expect(next.y).toBe(body.y);
+        expect(next.x).toBeGreaterThan(body.right);
+        expect([goal.y - body.bottom, folds.y - goal.bottom, data.y - next.bottom]).toEqual([24, 24, 24]);
+        expect([folds.x, data.x]).toEqual([body.x, next.x]);
+      } else {
+        const all = [body, goal, next, folds, data];
+        for (let i = 1; i < all.length; i++) expect(all[i].y).toBeGreaterThanOrEqual(all[i - 1].bottom);
+      }
+    }
+  }
+});

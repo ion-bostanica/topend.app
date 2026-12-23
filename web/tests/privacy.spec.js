@@ -50,7 +50,7 @@ async function openPrivacy(page, {days = []} = {}) {
   await page.goto('/');
   await page.getByRole('button', {name: 'More', exact: true}).filter({visible: true}).click();
   await page.getByRole('button', {name: /^Settings/}).click();
-  await expect(page.getByRole('heading', {level: 2, name: 'Privacy'})).toBeVisible();
+  await expect(page.getByRole('heading', {level: 2, name: 'Your data', exact: true})).toBeVisible();
   return state;
 }
 
@@ -97,7 +97,7 @@ test('Erase meals: names what goes, offers Export, needs two confirms, then show
   await expect(done).toContainText(AI_COPIES);
   await expect(page.locator('#live')).toContainText('Your meals are erased.');
   expect(state.erases).toEqual(['DELETE meals meals']);
-  await expect(page.getByRole('heading', {level: 2, name: 'Targets'})).toBeVisible();
+  await expect(page.getByRole('heading', {level: 2, name: /^Your next 7 days/})).toBeVisible();
   await expect(page.getByRole('button', {name: 'Erase my data'})).toBeFocused();
 });
 
@@ -153,7 +153,7 @@ const held = () => { let release; const until = new Promise(ok => { release = ok
 async function openSettings(page) {
   await goTo(page, 'More');
   await page.getByRole('button', {name: /^Settings/}).click();
-  await expect(page.getByRole('heading', {level: 2, name: 'Privacy'})).toBeVisible();
+  await expect(page.getByRole('heading', {level: 2, name: 'Your data', exact: true})).toBeVisible();
 }
 
 // Nutrition holds a loaded week with one meal and a target, and Settings is open.
@@ -215,7 +215,7 @@ test('an erase that finishes while Nutrition is on screen takes the meal off it'
   wait.release();
   await expect(toast(page, 'Your meals are erased')).toBeVisible();
   await expect(oats(page)).toHaveCount(0);
-  await expect(page.getByRole('heading', {name: 'No meals yet'})).toBeVisible();
+  await expect(page.getByText('No meals yet. Tap + to log one.')).toBeVisible();
 });
 
 test('a week read before the erase and answered after it is not shown', async ({page}) => {
@@ -230,7 +230,7 @@ test('a week read before the erase and answered after it is not shown', async ({
   await toast(page, 'Your meals are erased').getByRole('button', {name: 'Close'}).click();
   await goTo(page, 'Nutrition');
   wait.release();
-  await expect(page.getByRole('heading', {name: 'No meals yet'})).toBeVisible();
+  await expect(page.getByText('No meals yet. Tap + to log one.')).toBeVisible();
   await expect(oats(page)).toHaveCount(0);
 });
 

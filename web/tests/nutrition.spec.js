@@ -111,13 +111,13 @@ for (const width of [375, 1440]) {
       await expect(page.locator('.te-bands .te-band').filter({hasText: 'Protein'})).toContainText('of 60 g');
       const meals = page.getByRole('region', {name: 'Meals', exact: true});
       await expect(meals.locator('.te-meal h3')).toHaveText(['Oats with yogurt', 'Chicken salad']);
-      await expect(meals.locator('.te-meal').first()).toContainText('08:00, from a photo, checked by you.');
+      await expect(meals.locator('.te-meal').first()).toContainText('08:00, from a photo. AI guess was right');
       await axe(page);
 
       await day(page, 'Mon 21 Dec').click();
       await expect(day(page, 'Mon 21 Dec')).toHaveAttribute('aria-pressed', 'true');
       await expect(day(page, 'Mon 21 Dec')).toBeFocused();
-      await expect(page.locator('#s1-h + .nu-sub')).toHaveText('Mon 21 Dec');
+      await expect(page.locator('#s1-h + .nu-sub')).toHaveText('Mon 21 DecEasy day');
       await expect(level.locator('.te-hero')).toContainText('0');
       await expect(level).not.toHaveClass(/te-level--over/);
 
@@ -140,6 +140,9 @@ for (const width of [375, 1440]) {
       await expect(page.locator('#n-day')).toHaveCount(0);
       await expect(page.getByText('kcal of headroom')).toHaveCount(0);
       await expect(page.getByText('No meals yet')).toHaveCount(0);
+      const none = page.getByRole('region', {name: 'Meals', exact: true});
+      await expect(none).toContainText('No meals on this fast day.');
+      await expect(none.getByRole('button', {name: 'Log a meal'})).toBeVisible();
       await axe(page);
       await day(page, 'Tue 22 Dec').click();
       await expect(page.locator('.nu-sub .te-tag')).toHaveText('Fast day, meals logged');
@@ -148,24 +151,16 @@ for (const width of [375, 1440]) {
       await axe(page);
     });
 
-    test('each meal shows the AI error; the averages show photo and typed with their counts and no figure under three meals (R81, AE2)', async ({page}) => {
+    test('each meal shows how far the AI was off; the averages are not on Nutrition (R81, AE2)', async ({page}) => {
       await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Pasta', err: -180, proposed: 620}), meal('b', TODAY, '07:00', 300, {name: 'Toast', source: 'typed', err: 40})],
         ai: avg([4, -95], [2, 30])});
       await open(page);
       const meals = page.getByRole('region', {name: 'Meals', exact: true}).locator('.te-meal');
-      await expect(meals.filter({hasText: 'Pasta'})).toContainText('AI proposal: 180 kcal under.');
-      await expect(meals.filter({hasText: 'Toast'})).toContainText('AI proposal: 40 kcal over.');
-      await expect(meals.filter({hasText: 'Toast'})).toContainText('typed by you, checked by you');
-      const band = page.getByRole('region', {name: 'How far the AI was off'});
-      const photo = band.locator('.te-band').filter({hasText: 'Photo meals'});
-      const typed = band.locator('.te-band').filter({hasText: 'Typed meals'});
-      await expect(photo).toContainText('photo · 4 meals');
-      await expect(photo.locator('i')).toHaveText('95');
-      await expect(photo).toContainText('kcal off a meal, mostly under');
-      await expect(typed).toContainText('typed · 2 meals');
-      await expect(typed.locator('i')).toHaveCount(0);
-      await expect(typed).toContainText('Too few meals for an average');
-      await expect(typed).not.toContainText(/\d+ kcal/);
+      await expect(meals.filter({hasText: 'Pasta'})).toContainText('AI guessed 180 kcal too low');
+      await expect(meals.filter({hasText: 'Toast'})).toContainText('AI guessed 40 kcal too high');
+      await expect(meals.filter({hasText: 'Toast'})).toContainText('08:00, typed');
+      await expect(page.getByText('How far the AI was off')).toHaveCount(0);
+      await expect(page.getByText('Photo meals')).toHaveCount(0);
       await axe(page);
     });
 
@@ -190,7 +185,7 @@ for (const width of [375, 1440]) {
       await expect(level).toHaveAccessibleName('Energy: 1,100 of 2,400 kilocalories counted');
       const rice = page.getByRole('region', {name: 'Meals', exact: true}).locator('.te-meal').filter({hasText: 'Rice bowl'});
       await expect(rice).toContainText('700');
-      await expect(rice).toContainText('Changed on 22 Dec 2026.');
+      await expect(rice).toContainText('Changed on 22 Dec 2026');
       await expect(page.locator('#live')).toHaveText('Changed. The earlier version is kept.');
 
       await page.getByRole('button', {name: 'Delete Eggs'}).click();
@@ -211,7 +206,8 @@ for (const width of [375, 1440]) {
 
     test('Change the meal starts at the top, also when opened from a scrolled day', async ({page}) => {
       await page.setViewportSize({width, height: 500});
-      await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Rice bowl'})]});
+      const before = ['06:00', '07:00', '08:00', '09:00'].map((at, i) => meal(`m${i}`, TODAY, at, 200, {name: `Snack ${i}`}));
+      await setup(page, {meals: [...before, meal('a', TODAY, '11:00', 800, {name: 'Rice bowl'})]});
       await open(page);
       const main = page.locator('.s1-main');
       await page.getByRole('button', {name: 'Change Rice bowl'}).scrollIntoViewIfNeeded();
@@ -295,7 +291,7 @@ for (const width of [375, 1440]) {
       await open(page);
       await expect(page.locator('#n-day')).toHaveCount(0);
       await expect(page.getByText('No target for this day yet.')).toBeVisible();
-      await expect(page.getByRole('heading', {level: 2, name: 'No meals yet'})).toBeVisible();
+      await expect(page.getByText('No meals yet. Tap + to log one.')).toBeVisible();
       await page.getByRole('button', {name: 'Log a meal', exact: true}).filter({hasText: 'Log a meal'}).click();
       await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeFocused();
       await axe(page);
@@ -430,7 +426,7 @@ for (const width of [375, 1440]) {
       const level = page.locator('#n-day'), gap = (await edges(level.locator('.te-fig'))).top - (await edges(level.locator('.te-top'))).bottom;
       expect(gap).toBeGreaterThanOrEqual(8);
       expect(gap).toBeLessThanOrEqual(26);
-      expect((await edges(level)).height).toBeLessThanOrEqual(380);
+      expect((await edges(level)).height).toBeLessThanOrEqual(width < 1200 ? 360 : 380);
       if (share >= 0.25) {
         const layer = await edges(level.locator('.te-layer b')), light = await edges(level.locator('.te-light'));
         expect(layer.top).toBeGreaterThanOrEqual(light.top);
@@ -439,21 +435,21 @@ for (const width of [375, 1440]) {
     });
   }
 
-  test(`the day level nearly full and over the top end keeps 380 px at ${width}`, async ({page}) => {
+  test(`the day level nearly full and over the top end keeps its full height at ${width}`, async ({page}) => {
     await page.setViewportSize({width, height: 900});
     await setup(page, {meals: [meal('a', TODAY, '07:00', 2280), meal('b', '2026-12-21', '07:00', 2700)]});
     await open(page);
     await expect(page.locator('#n-day')).toHaveClass(/te-level--high/);
-    expect((await edges(page.locator('#n-day'))).height).toBe(380);
+    expect((await edges(page.locator('#n-day'))).height).toBe(width < 1200 ? 360 : 380);
     await day(page, 'Mon 21 Dec').click();
     await expect(page.locator('#n-day')).toHaveClass(/te-level--over/);
-    expect((await edges(page.locator('#n-day'))).height).toBe(380);
+    expect((await edges(page.locator('#n-day'))).height).toBe(width < 1200 ? 360 : 380);
   });
 
   test(`a delete, a change and a day switch keep the focused control where it was at ${width}`, async ({page}) => {
     await page.setViewportSize({width, height: 600});
-    const many = ['06:00', '07:00', '08:00', '09:00', '10:00', '11:00'].map((at, i) => meal(`m${i}`, TODAY, at, 340, {name: `Dish ${i}`}));
-    await setup(page, {meals: [...many, meal('z', '2026-12-21', '12:00', 120, {name: 'Soup'})]});
+    const many = ['02:00', '03:00', '04:00', '05:00', '06:00', '07:00', '08:00', '09:00'].map((at, i) => meal(`m${i}`, TODAY, at, 255, {name: `Dish ${i}`}));
+    await setup(page, {meals: [...many, ...['08:00', '12:00', '15:00', '18:00'].map((at, i) => meal(`z${i}`, '2026-12-21', at, 30, {name: `Soup ${i}`}))]});
     await open(page);
     const main = page.locator('.s1-main'), top = async locator => (await edges(locator)).top;
     const near = async (locator, before) => expect(Math.abs(await top(locator) - before)).toBeLessThanOrEqual(1);
@@ -486,3 +482,27 @@ for (const width of [375, 1440]) {
     await near(next, before);
   });
 }
+
+const places = (page, selectors) => page.evaluate(list => list.map(s => { const r = document.querySelector(s).getBoundingClientRect(); return {x: Math.round(r.x), y: Math.round(r.y), right: Math.round(r.right), bottom: Math.round(r.bottom)}; }), selectors);
+
+test('no sideways overflow at any width; week, level and meals stand side by side from 1200 px and stack below it', async ({page}) => {
+  await setup(page, {fast: ['2026-12-21'], meals: [meal('a', TODAY, '07:00', 1200, {name: 'Oats with yogurt, blueberries, almonds and honey'}), meal('b', TODAY, '11:30', 600, {name: 'Chicken salad'})]});
+  await open(page);
+  for (const width of [375, 900, 1199, 1200, 1440, 2046]) {
+    await page.setViewportSize({width, height: 900});
+    expect(await page.evaluate(() => { const m = document.querySelector('.s1-main'); return [document.documentElement.scrollWidth - innerWidth, m.scrollWidth - m.clientWidth]; }), `at ${width}`).toEqual([0, 0]);
+    const [week, level, meals, macros] = await places(page, ['.nu-week', '.nu-level', '.nu-meals', '.nu-macros']);
+    if (width >= 1200) {
+      expect([level.y, meals.y]).toEqual([week.y, week.y]);
+      expect(level.x).toBeGreaterThan(week.right);
+      expect(meals.x).toBeGreaterThan(level.right);
+      expect([macros.x, macros.y >= level.bottom]).toEqual([level.x, true]);
+    } else {
+      expect(level.y).toBeGreaterThanOrEqual(week.bottom);
+      expect(meals.y).toBeGreaterThanOrEqual(level.bottom);
+      expect(macros.y).toBeGreaterThanOrEqual(meals.bottom);
+      expect((await page.locator('.te-week').boundingBox()).height).toBe(128);
+    }
+    expect(await page.locator('.te-day').evaluateAll(all => all.map(el => getComputedStyle(el, '::before').content)), `at ${width}`).toEqual(WEEK.map((date, i) => i === 5 ? '"Fast"' : width < 1200 ? 'none' : i === 6 ? '"1,800"' : '"0"'));
+  }
+});

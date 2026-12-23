@@ -3,6 +3,10 @@ import * as pending from './pending.js';
 export const TOP_MS = 5000;
 export const TOP_TOKENS = 15000;
 export const LIMIT_MS = 60000;
+// An average over fewer meals than this says nothing, so no figure shows.
+export const FEW = 3;
+// The side-by-side columns of kit.css; the app fills the window, so its width is the window's.
+export const WIDE = matchMedia('(min-width: 1200px)');
 const LONG_EDGE = 1280;
 const CONF = ['', 'A guess: check the portion', 'Fairly sure', 'Sure of this'];
 const SETTLED = {title: 'Already settled.', text: 'This meal was already added or discarded. Nothing more was counted.'};
@@ -14,6 +18,7 @@ let root = null;
 let zone = '';
 let zoneAsked = false;
 let ticker = 0;
+let soFar = null;
 let S = fresh();
 
 function fresh(keep = {}) {
@@ -29,6 +34,13 @@ export const btn = (label, act, cls = '', extra = '') => `<button class="te-btn$
 const head = (title, sub) => `<header class="top"><h1 class="title" id="lg-h" tabindex="-1">${title}</h1>${sub ? `<p class="te-small te-soft">${sub}</p>` : ''}</header>`;
 export const blk = (html, attrs = '') => `<section class="blk"${attrs}>${html}</section>`;
 export const line = (k, v, c = '') => `<div${c ? ` class="${c}"` : ''}><dt>${k}</dt><dd>${v}</dd></div>`;
+export const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+export const macroLine = (p, c, f) => `<p class="te-macros te-soft"><span>Protein <b>${n(p)} g</b></span><span>Carbs <b>${n(c)} g</b></span><span>Fat <b>${n(f)} g</b></span></p>`;
+export function band(o) {
+  const lv = r4(o.lv);
+  return `<div class="te-band${lv > 1 ? ' te-band--over' : ''}" data-v="--lv:${lv}"><span><b>${o.name}</b><small>${o.sub}</small></span><span><i>${o.num}</i><small>${o.of}</small></span></div>`;
+}
+export const macro = (label, v, max) => band({name: label, sub: v > max ? `${n(v - max)} g over the top end` : `${n(max - v)} g of headroom`, num: n(v), of: `of ${n(max)} g`, lv: max ? v / max : 0});
 
 // ---------- time, in the owner's zone (R10) ----------
 export const deviceZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
@@ -187,33 +199,52 @@ function tokensOf(p) {
 export const isOver = p => tokensOf(p).total > TOP_TOKENS || (+p.durationMs || 0) > TOP_MS;
 
 function costHtml(p) {
-  const tok = tokensOf(p), ms = +p.durationMs || 0;
-  const over = [tok.total > TOP_TOKENS && `${n(tok.total - TOP_TOKENS)} tokens`, ms > TOP_MS && `${sec(ms - TOP_MS)} s`].filter(Boolean);
-  const feature = p.source === 'typed' ? 'Typed meal' : 'Meal photo';
-  return `<p><strong>${over.length ? `Over its top end by ${over.join(' and ')}.` : 'Inside both top ends.'}</strong> ${feature}${p.createdAt ? `, ${hhmm(p.createdAt)}` : ''}.</p>
-<div class="te-tubes">${tube(`Tokens: ${n(tok.total)} of ${n(TOP_TOKENS)}`, tok.total / TOP_TOKENS, n(Math.abs(TOP_TOKENS - tok.total)), tok.total > TOP_TOKENS ? `tokens over the top end of ${n(TOP_TOKENS)}` : `tokens of headroom, of ${n(TOP_TOKENS)}`)}${tube(`Time: ${sec(ms)} of ${sec(TOP_MS)} seconds`, ms / TOP_MS, sec(Math.abs(TOP_MS - ms)), ms > TOP_MS ? `seconds over the top end of ${sec(TOP_MS)}` : `seconds of headroom, of ${sec(TOP_MS)}`)}</div>
-<dl class="te-lines">${line('Provider', esc(p.provider || 'Unknown'))}${p.model ? line('Model', esc(p.model)) : ''}${tok.i != null ? line('Tokens sent', n(tok.i)) + line('Tokens in the answer', n(tok.o)) : line('Tokens', n(tok.total))}${line('Time', sec(ms) + ' s')}</dl>`;
+  const tok = tokensOf(p), ms = +p.durationMs || 0, late = ms - TOP_MS, extra = tok.total - TOP_TOKENS;
+  const time = `Time is over its top end by ${sec(late)} s`, tokens = `okens are over their top end by ${n(extra)}`;
+  const verdict = late > 0 && extra > 0 ? `${time}, and t${tokens}.` : late > 0 ? `${time}.` : extra > 0 ? `T${tokens}.` : 'Inside both top ends.';
+  return `<p><strong>${verdict}</strong> ${p.source === 'typed' ? 'Typed meal' : 'Meal photo'}${p.createdAt ? `, ${hhmm(p.createdAt)}` : ''}.</p>
+<div class="te-bands">${band({name: 'Time', sub: late > 0 ? `${sec(late)} s over the top end` : `${sec(-late)} s of headroom`, num: `${sec(ms)} s`, of: `of ${sec(TOP_MS)} s`, lv: ms / TOP_MS})}${band({name: 'Tokens', sub: extra > 0 ? `${n(extra)} over the top end` : `${n(-extra)} of headroom`, num: n(tok.total), of: `of ${n(TOP_TOKENS)}`, lv: tok.total / TOP_TOKENS})}</div>
+<dl class="te-lines">${line('Provider', esc(p.provider || 'Unknown'))}${p.model ? line('Model', esc(p.model)) : ''}${tok.i != null ? line('Tokens sent', n(tok.i)) + line('Tokens in the answer', n(tok.o)) : ''}</dl>
+<section class="te-stack" aria-labelledby="ae-h"><h3 id="ae-h">How far the AI was off</h3><p class="te-small te-soft">Its proposal against what you confirmed, on average, over every meal logged in TopEnd.</p><div class="te-stack" id="ae-rows" aria-busy="true"><p class="te-small te-soft">Loading the averages.</p></div></section>`;
 }
 
-function tube(label, lv, fig, cap) {
-  return `<figure class="te-tube${lv > 1 ? ' te-tube--over' : ''}" aria-label="${label}" data-v="--lv:${r4(lv)}"><div class="te-tube__glass"><i></i></div><figcaption><b class="te-fig" data-v="--fs:${String(fig).length > 5 ? 44 : 56}px">${fig}</b><span>${cap}</span></figcaption></figure>`;
+function offRow(name, a) {
+  const count = a ? +a.count || 0 : 0, mean = a ? Math.round(+a.meanKcal || 0) : 0;
+  if (count < FEW) return `<div class="te-off"><b>${name}</b><small>${count ? `${plural(count, 'meal', 'meals')}. Too few meals for an average` : 'No meals counted yet'}</small></div>`;
+  return `<div class="te-off"><b>${name}</b><span class="te-num">${n(a.meanAbsKcal)} <small>kcal a meal</small></span><small>${plural(count, 'meal', 'meals')}${mean ? `, mostly too ${mean < 0 ? 'low' : 'high'}` : ''}</small></div>`;
+}
+
+async function openCost() {
+  const box = ctx.openSheet('Working and cost', costHtml(S.proposal), {side: true}), rows = box.querySelector('#ae-rows');
+  applyVars(box);
+  let avg = null;
+  try {
+    const res = await ctx.api('/api/nutrition/ai-error');
+    avg = res.ok ? await res.json().catch(() => null) : null;
+  } catch (e) {
+    if (e instanceof ctx.SignedOut) { ctx.closeSheet({restore: false}); return; }
+  }
+  rows.removeAttribute('aria-busy');
+  rows.innerHTML = avg ? offRow('Photo meals', avg.photo) + offRow('Typed meals', avg.typed) : '<p class="te-small te-soft">The averages could not load.</p>';
 }
 const costLink = p => `<button class="te-link" type="button" data-act="lg-cost">Working and cost${isOver(p) ? ': over its top end' : ''}</button>`;
 
 // ---------- the day's energy as a level (kit), when the day's target is known ----------
 export const figSize = (s, past) => { const L = String(s).length, i = L <= 3 ? 0 : L === 4 ? 1 : L === 5 ? 2 : 3; return (past ? [64, 64, 56, 48] : [140, 116, 92, 72])[i]; };
 
-const TOP_LINE = 52, ROOM = 508, FIGURE_GAP = 24, FIGURE_REST = 54, LABEL = 36, LAYER = 44;
+const TOP_LINE = 52, ROOM = 508, FIGURE_GAP = 24, FIGURE_REST = 54, CAPTION_LINE = 23, LABEL = 36, LAYER = 44;
 
 // Only as tall as its content: the gap above the figure is fixed, what is counted keeps its share of the
 // rest, and the layers, the label of what is proposed and the part under the sheet keep the room they need.
 function fitted(o, fs, full) {
-  const at = o.lv + (o.pv || 0), foot = o.foot || 0, layers = (o.layers || []).length;
-  const head = Math.min(FIGURE_GAP + FIGURE_REST + Math.round(fs * 0.8), (1 - at) * ROOM), all = head / (1 - at);
+  const more = o.more ? CAPTION_LINE : 0, room = ROOM + more, at = o.lv + (o.pv || 0), foot = o.foot || 0, layers = (o.layers || []).length;
+  const head = Math.min(FIGURE_GAP + FIGURE_REST + more + Math.round(fs * 0.8), (1 - at) * room), all = head / (1 - at);
   const rows = o.lv > 0 ? Math.min(o.lv * full, 24 + foot + layers * LAYER + (layers - 1) * 8) : 0;
   let light = Math.max(o.lv * all, rows);
-  const mist = o.pv ? Math.max(o.pv * all, LABEL, foot + LABEL - light) : 0;
-  light = Math.min(light, full - head - mist);
+  const label = o.pv ? Math.max(LABEL, foot + LABEL - light) : 0;
+  let mist = o.pv ? Math.max(o.pv * all, label) : 0;
+  light = Math.max(Math.min(rows, full - head - label), Math.min(light, full - head - mist));
+  mist = Math.min(mist, full - head - light);
   const H = Math.round(head + light + mist);
   return {h: TOP_LINE + H, lv: r4(light / H), pv: r4(mist / H)};
 }
@@ -221,15 +252,16 @@ function fitted(o, fs, full) {
 export function level(id, o) {
   let h = o.h || 520, lv = r4(o.lv), pv = r4(o.pv);
   const at = Math.min(1, lv + pv), over = lv + pv > 1;
-  const H = h - (over ? 150 : 52), fs0 = figSize(o.fig), high = !over && (1 - at) * (o.fit ? ROOM : H) < Math.round(fs0 * 0.8) + 64;
-  const fs = high ? Math.round(fs0 * 0.66) : fs0, heroH = Math.round(fs * 0.8) + 64;
+  const rest = 64 + (o.more ? CAPTION_LINE : 0), more = o.more ? `<br>${o.more}` : '';
+  const H = h - (over ? 150 : 52), fs0 = figSize(o.fig), high = !over && (1 - at) * (o.fit ? ROOM + rest - 64 : H) < Math.round(fs0 * 0.8) + rest;
+  const fs = high ? Math.round(fs0 * 0.66) : fs0, heroH = Math.round(fs * 0.8) + rest;
   const gh = Math.round(Math.min(pv, Math.max(0, 1 - lv)) * H);
   const under = high && pv && gh < heroH && Math.min(1, lv) * H >= heroH + 30, thru = high && pv && gh < heroH && !under;
   if (o.fit && !over && !high) ({h, lv, pv} = fitted(o, fs, H));
   const vars = `--h:${h}px;--lv:${lv};--pv:${pv};--hero-h:${high && pv && !under ? Math.max(0, heroH - gh) : heroH}px${under ? ';--hl:min(var(--lv),1)' : ''}${o.foot ? `;--foot:${o.foot}px` : ''}`;
   return `<section class="te-level${over ? ' te-level--over' : ''}${high ? ' te-level--high' : ''}${thru ? ' te-level--thru' : ''}" id="${id}" aria-label="${o.label}" data-v="${vars}">
 <p class="te-top"><span>${o.top[0]}</span><span>${o.top[1]}</span></p>
-${over ? `<p class="te-past"><b class="te-fig" data-v="--sfs:${figSize(o.over[0], 1)}px">${o.over[0]}</b><span>${o.over[1]}</span></p>` : `<p class="te-hero"><b class="te-fig" data-v="--fs:${fs}px">${o.fig}</b><span>${o.cap}</span></p>`}
+${over ? `<p class="te-past"><b class="te-fig" data-v="--sfs:${figSize(o.over[0], 1)}px">${o.over[0]}</b><span>${o.over[1]}${more}</span></p>` : `<p class="te-hero"><b class="te-fig" data-v="--fs:${fs}px">${o.fig}</b><span>${o.cap}${more}</span></p>`}
 <div class="te-light">${(o.layers || []).map(l => `<div class="te-layer" data-v="--w:${Math.max(1, Math.round(l.w))}"><div><span><b>${l.name}</b>${l.sub ? `<small>${l.sub}</small>` : ''}</span><i>${l.num}</i></div></div>`).join('')}</div>
 ${pv ? `<div class="te-mist"><em>${o.mist}</em></div>` : ''}</section>`;
 }
@@ -240,8 +272,10 @@ const mealLayers = meals => meals.map(m => ({w: mealKcal(m), name: esc(mealName(
 
 function dayLevel(id, o = {}) {
   const d = S.day, top = d.top, k = d.meals.reduce((a, m) => a + mealKcal(m), 0), pend = o.pend || 0, sum = k + pend, sfx = pend ? ' if you add it' : '';
-  return level(id, {h: o.h, foot: o.foot, fit: true, lv: k / top, pv: pend / top, top: ['Top end', n(top) + ' kcal'], fig: n(Math.max(0, top - sum)), cap: 'kcal of headroom' + sfx,
-    over: ['+' + n(sum - top), 'kcal over the top end' + sfx], layers: mealLayers(d.meals), mist: 'Proposed, not counted yet',
+  const at = S.dayDate || mealDate(), when = at === today() ? 'today' : `on ${dayWord(at)}`, merged = o.merge && d.meals.length;
+  const counted = merged && WIDE.matches ? [{w: k, name: `${plural(d.meals.length, 'meal', 'meals')} ${when}`, sub: 'Already counted', num: n(k)}] : [];
+  return level(id, {h: o.h, foot: o.foot, fit: true, more: merged && !WIDE.matches ? `${n(k)} kcal already counted ${when}` : '', lv: k / top, pv: pend / top, top: ['Top end', n(top) + ' kcal'], fig: n(Math.max(0, top - sum)), cap: 'kcal of headroom' + sfx,
+    over: ['+' + n(sum - top), 'kcal over the top end' + sfx], layers: o.merge ? counted : mealLayers(d.meals), mist: 'Proposed, not counted yet',
     label: `Energy: ${n(k)} of ${n(top)} kilocalories counted${pend ? `, ${n(pend)} more proposed and not counted yet` : ''}`});
 }
 
@@ -254,7 +288,7 @@ async function readDay(date) {
     ]);
     if (!days.ok) return null;
     const [d] = await days.json(), [t] = targets && targets.ok ? await targets.json().catch(() => []) : [];
-    return {top: t && +t.kcal > 0 ? +t.kcal : 0, meals: (d && d.meals) || []};
+    return {top: t && +t.kcal > 0 ? +t.kcal : 0, protein: t ? +t.proteinG || 0 : 0, meals: (d && d.meals) || []};
   } catch {
     return null;
   }
@@ -265,6 +299,19 @@ async function loadDay(date) {
   state.dayDate = date;
   const d = await readDay(date);
   if (S === state && state.dayDate === date) state.day = d && d.top ? d : null;
+}
+
+// Read again on each visit to the capture screen: a meal may have been added, changed or erased since.
+async function loadSoFar() {
+  const state = S;
+  soFar = null;
+  const d = await readDay(today());
+  if (S !== state || S.stage !== 'capture') return;
+  soFar = d && d.top ? d : null;
+  const place = root && root.querySelector('#lg-sofar');
+  if (!place) return;
+  place.innerHTML = soFarHtml();
+  applyVars(place);
 }
 
 async function loadZone() {
@@ -285,16 +332,22 @@ function unsentHtml() {
     const what = u.kind === 'photo' ? 'Meal photo' : `“${esc(u.text)}”`, at = madeAt(u.takenAt), name = `${u.kind === 'photo' ? 'meal photo' : esc(u.text)}, made at ${at}`;
     return `<div class="s1-row"><div><strong>${what}</strong><br><span class="te-small te-soft">Made at ${at}</span></div><div class="te-row">${btn('Send', 'lg-send', ' te-btn--small te-btn--primary', ` data-id="${u.id}" aria-label="Send ${name}"`)}${btn('Discard', 'lg-drop', ' te-btn--small', ` data-id="${u.id}" aria-label="Discard ${name}"`)}</div></div>`;
   }).join('');
-  return `<section class="blk blk--rows" aria-labelledby="us-h"><h2 class="heading" id="us-h">Not sent yet</h2><p class="te-small te-soft">${keptWhere(S.unsent)}</p>${rows}</section>`;
+  return `<section class="s1-note" aria-labelledby="us-h"><h2 id="us-h">Not sent yet</h2><p class="te-small te-soft">${keptWhere(S.unsent)}</p>${rows}</section>`;
+}
+
+function soFarHtml() {
+  if (!soFar) return '';
+  const k = soFar.meals.reduce((a, m) => a + mealKcal(m), 0), p = soFar.meals.reduce((a, m) => a + (m.totals && m.totals.proteinG != null ? +m.totals.proteinG : totals(m.items || []).p), 0);
+  const energy = band({name: 'Energy', sub: k > soFar.top ? `${n(k - soFar.top)} kcal over the top end` : `${n(soFar.top - k)} kcal of headroom`, num: n(k), of: `of ${n(soFar.top)} kcal`, lv: k / soFar.top});
+  return `<section class="te-stack" aria-labelledby="sf-day"><div class="blk"><h2 class="heading" id="sf-day">Today so far</h2></div><div class="te-bands">${energy}${soFar.protein ? macro('Protein', p, soFar.protein) : ''}</div></section>`;
 }
 
 function captureHtml() {
   const note = S.notice ? `<section class="s1-note" aria-labelledby="lg-note"><h2 id="lg-note">${S.notice.title}</h2><p class="te-small">${S.notice.text}</p></section>` : '';
-  return head('Log a meal', 'Take a photo of your plate. The AI names the foods, you check the portions, TopEnd does the sums.') + note
-    + '<div class="viewfinder" aria-hidden="true"><div class="plate"><i class="f1"></i><i class="f2"></i><i class="f3"></i></div></div>'
-    + blk(`<input type="file" id="lg-photo" accept="image/*" hidden>${btn('Take or choose a photo', 'lg-shoot', ' te-btn--primary te-btn--block')}<p class="te-small te-soft">The photo goes to your AI provider to name the foods. Top ends for each meal: ${n(TOP_TOKENS)} tokens and ${sec(TOP_MS)} s.</p>`)
-    + `<form class="blk" id="lg-typed"><h2 class="heading">Or type the meal</h2><div class="te-field"><label for="lg-text">What you ate</label><input class="te-input" id="lg-text" type="text" autocomplete="off" maxlength="500" required value="${esc(S.typed)}" placeholder="Two eggs and a slice of toast"></div><div class="te-row"><button class="te-btn" type="submit">Send typed meal</button></div></form>`
-    + unsentHtml();
+  return head('Log a meal', 'The AI names the foods, you check the portions, TopEnd does the sums.') + note
+    + '<div class="lg-grid"><div class="te-stack"><div class="viewfinder" aria-hidden="true"><div class="plate"><i class="f1"></i><i class="f2"></i><i class="f3"></i></div></div>'
+    + blk(`<input type="file" id="lg-photo" accept="image/*" hidden>${btn('Take or choose a photo', 'lg-shoot', ' te-btn--primary te-btn--block')}<p class="te-small te-soft">The photo goes to your AI provider to name the foods.</p>`)
+    + `</div><div class="lg-side"><form class="blk" id="lg-typed"><h2 class="heading">Or type the meal</h2><div class="te-field"><label for="lg-text">What you ate</label><input class="te-input" id="lg-text" type="text" autocomplete="off" maxlength="500" required value="${esc(S.typed)}" placeholder="Two eggs and a slice of toast"></div><div class="te-row"><button class="te-btn" type="submit">Send typed meal</button></div></form>${unsentHtml()}<div id="lg-sofar">${soFarHtml()}</div></div></div>`;
 }
 
 function waitHtml() {
@@ -321,7 +374,7 @@ function itemRow(it, i) {
   const s = it.src, name = esc(s.name || 'Food'), unit = s.unit === 'ml' ? 'ml' : 'g';
   return `<li class="te-item"><div><strong>${name}</strong><br><span class="te-small te-soft">${s.fdcId ? `USDA FoodData Central ${esc(s.fdcId)}` : 'No USDA match'}</span></div>
 <label class="te-item__qty"><span class="te-sr">Portion of ${name} in ${unitWord(unit)}</span><input class="te-input te-input--num${isGuess(it) ? ' is-ai' : ''}" id="qty-${i}" type="number" inputmode="numeric" min="0" max="5000" step="5" value="${r2(it.q)}" data-in="qty" data-id="${i}"><span class="te-unit">${unit}</span></label>
-<div class="te-item__foot"><span id="st-${i}">${itemState(it)}</span>${btn('Remove', 'lg-remove', ' te-btn--small', ` data-id="${i}" aria-label="Remove ${name}"`)}</div></li>`;
+<div class="te-item__foot"><span id="st-${i}">${itemState(it)}</span><button class="te-link" type="button" data-act="lg-remove" data-id="${i}" aria-label="Remove ${name}">Remove</button></div></li>`;
 }
 
 function totalsHtml(items) {
@@ -336,16 +389,15 @@ export const checkHtml = (items, time, busy, adding = '') => `<ul>${items.map(it
 <div class="te-totals" id="p-totals">${totalsHtml(items)}</div>`;
 
 const saveLabel = () => !S.items.length ? 'Add one food first' : `${S.busy === 'save' ? 'Adding to' : 'Add to'} ${dayWord(mealDate())}`;
-const proposalLevel = () => S.day ? dayLevel('p-level', {h: 560, foot: 56, pend: totals(current()).k}) : '';
+const proposalLevel = () => S.day ? dayLevel('p-level', {h: 480, foot: WIDE.matches ? 0 : 80, merge: true, pend: totals(current()).k}) : '';
 
 function proposalHtml() {
   const p = S.proposal, count = S.items.length, any = count > 0;
-  return head('Check the proposal', 'The AI named the foods and guessed the grams. Correct a portion, remove what is wrong, add what is missing. TopEnd does the sums.')
-    + proposalLevel()
-    + `<section class="te-sheet${S.day ? ' te-sheet--dock' : ''}" aria-label="AI proposal"><p class="te-small te-soft">${esc(p.provider || 'The AI')} found ${p.items.length} ${p.items.length === 1 ? 'food' : 'foods'}. Nothing is counted until you add it.</p>
+  return head('Check the proposal', 'Correct a portion, remove what is wrong, add what is missing. TopEnd does the sums.')
+    + `<div class="lg-grid${S.day ? '' : ' lg-grid--one'}"><div class="lg-energy">${proposalLevel()}</div><section class="te-sheet lg-sheet${S.day ? ' te-sheet--dock' : ''}" aria-label="AI proposal"><p class="te-small te-soft">${esc(p.provider || 'The AI')} found ${p.items.length} ${p.items.length === 1 ? 'food' : 'foods'}. Nothing is counted until you add it.</p>
 ${checkHtml(S.items, S.time, S.busy, S.adding)}
 <div class="te-row">${btn(saveLabel(), 'lg-save', ' te-btn--primary', any && !S.busy ? '' : ' disabled')}${btn('Discard', 'lg-reject', '', S.busy ? ' disabled' : '')}</div>
-${costLink(p)}</section>`;
+<div>${costLink(p)}</div></section></div>`;
 }
 
 function mealRow(m) {
@@ -359,11 +411,19 @@ ${p ? costLink(p) : ''}</article>`;
 function savedHtml() {
   const m = S.meal, day = dayWord(dateOf(m.eatenAt));
   return head(`Added to ${day}`, `${n(totals(m.items || []).k)} kcal now counts toward ${day}.`)
-    + (S.day ? dayLevel('s-day', {h: 420}) : '')
-    + blk(mealRow(m) + `<div class="te-row">${btn('Done', 'lg-done', ' te-btn--primary')}${btn('Log another', 'lg-again')}</div>`);
+    + `<div class="lg-grid${S.day ? '' : ' lg-grid--one'}"><div class="lg-energy">${S.day ? dayLevel('s-day', {h: 420}) : ''}</div>`
+    + blk(mealRow(m) + `<div class="te-row">${btn('Done', 'lg-done', ' te-btn--primary')}${btn('Log another', 'lg-again')}</div>`) + '</div>';
 }
 
 const SCREENS = {capture: captureHtml, wait: waitHtml, failed: failedHtml, proposal: proposalHtml, saved: savedHtml};
+
+// Finds the same control again after a redraw. '' when there is none, or when it is outside `within`.
+export function keyOf(el, within = document) {
+  if (!el || !within || !within.contains(el)) return '';
+  if (el.id) return '#' + CSS.escape(el.id);
+  if (!el.dataset || !el.dataset.act) return '';
+  return `[data-act="${el.dataset.act}"]${el.dataset.id != null ? `[data-id="${CSS.escape(el.dataset.id)}"]` : ''}`;
+}
 
 export function applyVars(el) {
   for (const node of el.querySelectorAll('[data-v]')) {
@@ -377,9 +437,7 @@ export function applyVars(el) {
 function render({focus = false, keep = ''} = {}) {
   if (!root || !root.isConnected) return;
   const was = document.activeElement, wasId = was && root.contains(was) ? was.id || '' : '';
-  const typing = root.querySelector('#lg-text');
-  if (typing) S.typed = typing.value;
-  root.innerHTML = SCREENS[S.stage]();
+  root.innerHTML = `<div class="nu-part">${SCREENS[S.stage]()}</div>`;
   applyVars(root);
   tick();
   const target = keep ? root.querySelector(keep) : null;
@@ -401,6 +459,7 @@ function go(stage, say, keep = '') {
   if (stage !== 'wait') { clearInterval(ticker); ticker = 0; }
   render({focus: true, keep});
   root.scrollTop = 0;
+  if (stage === 'capture') loadSoFar();
   if (say) ctx.say(say);
 }
 
@@ -420,7 +479,7 @@ async function keepUnsent() {
   await keepCapture();
   const text = S.unsent.some(u => u.unstored) ? `No connection. ${keptWhere(S.unsent)}` : NO_CONNECTION;
   S.notice = {title: 'No connection.', text};
-  S.typed = '';
+  if (S.capture.text === S.typed) S.typed = '';
   go('capture', text);
 }
 
@@ -632,7 +691,7 @@ const ACTS = {
   'lg-remove': el => removeFood(checking(), +el.dataset.id),
   'lg-save': save,
   'lg-reject': reject,
-  'lg-cost': () => { const box = ctx.openSheet('Working and cost', costHtml(S.proposal)); applyVars(box); },
+  'lg-cost': openCost,
   'lg-done': () => { S = fresh({unsent: S.unsent}); ctx.home(); },
   'lg-again': () => { S = fresh({unsent: S.unsent}); go('capture'); },
   'lg-send': el => sendUnsent(el.dataset.id),
@@ -646,6 +705,7 @@ function onClick(e) {
 
 function onInput(e) {
   const el = e.target;
+  if (el.id === 'lg-text') { S.typed = el.value; return; }
   if (el.id === 'p-add') { S.adding = el.value; return; }
   if (el.dataset.in === 'time') { S.time = el.value; followDay(); return; }
   if (el.dataset.in !== 'qty') return;
@@ -657,12 +717,14 @@ function onInput(e) {
 function drawDay() {
   const sheet = root.querySelector('.te-sheet'), button = root.querySelector('[data-act="lg-save"]');
   if (S.stage !== 'proposal' || !sheet) return;
-  root.querySelector('#p-level')?.remove();
-  sheet.insertAdjacentHTML('beforebegin', proposalLevel());
+  root.querySelector('.lg-energy').innerHTML = proposalLevel();
+  root.querySelector('.lg-grid').classList.toggle('lg-grid--one', !S.day);
   sheet.classList.toggle('te-sheet--dock', !!S.day);
   applyVars(root);
   button.textContent = saveLabel();
 }
+
+WIDE.addEventListener('change', () => { if (root && root.isConnected) drawDay(); });
 
 async function followDay() {
   const date = mealDate();
@@ -706,7 +768,9 @@ export async function mount(el, shellCtx, {focus = false} = {}) {
   const hadZone = zoneAsked, had = S.unsent.length;
   await loadZone();
   await refreshUnsent();
-  if (root === el && S.stage === 'capture' && (S.unsent.length !== had || !hadZone)) render();
+  if (root !== el || S.stage !== 'capture') return;
+  if (S.unsent.length !== had || !hadZone) render();
+  loadSoFar();
 }
 
 // A failed capture is under "Not sent yet" by now. A note on Log a meal belongs to the visit that caused it.
@@ -717,6 +781,7 @@ export function again() {
 
 // After an erase that covers meals: the open proposal is gone from the store. What waits on the device stays.
 export function forget() {
+  soFar = null;
   if (!S.proposal) return;
   S = fresh({unsent: S.unsent});
   if (root && root.isConnected) go('capture');

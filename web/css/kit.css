@@ -319,3 +319,106 @@ button.te-band { width: auto; border: 0; font: inherit; text-align: left; cursor
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .te-toast { background-color: var(--sheet-solid); } }
 .se-dialog { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: var(--ink); }
 .se-dialog::backdrop { background: none; }
+
+/* Laptop and phone layouts (docs/design/2026-12-23-laptop-layouts). Phone first: one column in reading order; the columns are placed from 1200 px. */
+.te-input::placeholder { color: var(--ink-soft); opacity: 1; }
+.te-macros { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); font-size: 14px; line-height: 20px; }
+.te-macros b { font-weight: 600; }
+.nu-part > .top { padding-top: 0; }
+.nu-grid, .lg-grid, .se-grid { display: grid; gap: var(--space-5); align-content: start; min-width: 0; }
+.nu-grid > *, .lg-grid > *, .se-grid > * { min-width: 0; }
+.s1-note .te-btn:not(.te-btn--primary), .te-fold .te-btn:not(.te-btn--primary) { background: var(--ground); }
+
+.nu-week { padding-inline: var(--inset); }
+.te-week { height: 128px; }
+.te-day { flex-direction: column; justify-content: flex-end; align-items: center; }
+.te-day--fast::before { content: attr(data-sum); font-size: 13px; line-height: 16px; font-weight: 500; }
+.te-topend { display: none; }
+.nu-meals { display: grid; gap: var(--space-5); align-content: start; }
+.nu-list { display: grid; align-content: start; min-width: 0; }
+.nu-list > .heading { padding-inline: var(--gutter); }
+.nu-list > .blk { padding-top: var(--space-3); }
+.nu-list .te-meal { gap: 2px; padding: var(--space-3) var(--gutter); }
+.nu-list .te-meal + .te-meal { box-shadow: inset 0 1px 0 var(--well); }
+.nu-list .te-meal .te-row { gap: var(--space-4); margin-top: 0; }
+.nu-list .te-link { font-size: 14px; }
+
+.lg-energy:empty, #lg-sofar:empty { display: none; }
+.lg-side { display: grid; gap: var(--space-5); align-content: start; }
+.lg-sheet { margin-inline: var(--inset); }
+.lg-sheet.te-sheet--dock { margin-top: -80px; }
+.sheet .te-bands { margin-inline: calc(-1 * var(--inset)); }
+.sheet h3 { font-size: 17px; line-height: 22px; font-weight: 600; margin-top: var(--space-2); }
+.te-off { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--space-3); align-items: baseline; }
+.te-off > small { grid-column: 1 / -1; font-size: 13px; line-height: 18px; color: var(--ink-soft); }
+
+.te-folds { display: grid; gap: var(--space-2); }
+.te-fold { margin-inline: var(--inset); border-radius: var(--radius-glass); background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); }
+.te-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 68px; padding: 12px 18px; border-radius: var(--radius-glass); list-style: none; cursor: pointer; }
+.te-fold > summary::-webkit-details-marker { display: none; }
+.te-fold summary b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; }
+.te-fold summary small { display: block; font-size: 13px; line-height: 17px; color: var(--ink-soft); }
+.te-fold summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4px 4px 0 0; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform var(--dur-ack); }
+.te-fold[open] summary::after { transform: rotate(225deg); margin-top: 6px; }
+.te-fold > div { --field: var(--ground); display: grid; gap: var(--space-4); padding: var(--space-1) 18px 18px; }
+.te-fold .te-hint { font-size: 14px; line-height: 20px; color: var(--ink-soft); }
+.te-fold .te-tag { height: 22px; margin-left: var(--space-1); background: var(--ground); }
+.se-target { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2) var(--space-3); align-items: center; padding: var(--space-3) 0; }
+.se-target + .se-target { box-shadow: inset 0 1px 0 var(--well); }
+.se-target h3 { font-size: 16px; line-height: 22px; font-weight: 600; }
+.se-target .te-num { grid-row: 1; grid-column: 2; }
+.se-target .te-seg, .se-target .te-macros { grid-column: 1 / -1; }
+
+@container app (min-width: 900px) {
+  .s1-main--wide { grid-template-columns: minmax(0, 760px); }
+}
+@container app (min-width: 1200px) {
+  .s1-main--wide { grid-template-columns: minmax(0, 1680px); padding: var(--space-6); }
+  .s1-main--wide > .s1-note, .nu-part > .s1-note, .nu-part > .te-bands, .nu-edit, .lg-grid--one { max-width: 760px; }
+
+  .nu-grid { grid-template-columns: minmax(200px, 0.62fr) minmax(280px, 1fr) minmax(280px, 1.1fr); grid-template-areas: "week level meals" "week macros meals"; grid-template-rows: auto 1fr; column-gap: var(--space-6); }
+  .nu-week { grid-area: week; padding: 0; } .nu-level { grid-area: level; } .nu-meals { grid-area: meals; } .nu-macros { grid-area: macros; }
+  .te-topend { display: flex; justify-content: flex-end; width: 80%; padding-bottom: 6px; font-size: 13px; line-height: 16px; font-weight: 600; }
+  .te-week { height: auto; grid-template-columns: minmax(0, 1fr); }
+  .te-week::after { display: none; }
+  .te-day { position: relative; flex-direction: row; justify-content: flex-start; min-height: 56px; padding: 0 18px; overflow: hidden; text-align: left; font-size: 16px; line-height: 23px; font-weight: 500;
+    background: linear-gradient(to right, var(--glow-1), var(--glow-3) calc(min(var(--lv), 1) * 80%), var(--over) 0 calc(min(var(--lv), 1.25) * 80%), var(--well) 0); }
+  .te-day::after { content: ""; position: absolute; inset: 0 auto 0 80%; width: 1px; background: var(--ink); }
+  .te-day span { padding: 4px 9px; margin-left: -9px; font-size: 14px; line-height: 18px; font-weight: 600; }
+  .te-day::before { content: attr(data-sum); position: absolute; left: 88px; font-size: 14px; line-height: 18px; font-weight: 600; }
+  .nu-level .te-level, .lg-energy .te-level { border-radius: 0 0 var(--radius-glass) var(--radius-glass); }
+  .nu-macros .te-band { min-height: 64px; margin-inline: 0; }
+
+  .lg-grid { grid-template-columns: minmax(300px, 0.85fr) minmax(380px, 1.15fr); column-gap: var(--space-6); }
+  .lg-grid--one { grid-template-columns: minmax(0, 1fr); }
+  .lg-grid .viewfinder { height: 360px; margin-inline: 0; }
+  .lg-sheet, .lg-sheet.te-sheet--dock { margin: 0; }
+  .lg-sheet { --field: var(--ground); background: var(--well); }
+  .lg-sheet .te-btn:not(.te-btn--primary), .lg-sheet .te-btn:disabled, .lg-sheet .te-totals { background: var(--ground); }
+  .lg-sheet .te-item { grid-template-columns: 1fr auto auto; gap: 0 var(--space-4); padding: 10px 0; }
+  .lg-sheet .te-item > div:first-child { grid-area: 1 / 1; }
+  .lg-sheet .te-item__qty { grid-area: 1 / 2 / 3 / 3; }
+  .lg-sheet .te-item__foot { display: contents; }
+  .lg-sheet .te-item__foot > span { grid-area: 2 / 1; font-size: 13px; line-height: 18px; }
+  .lg-sheet .te-item__foot > .te-link { grid-area: 1 / 3 / 3 / 4; }
+  .has-side .lg-energy { visibility: hidden; }
+  .has-side .lg-grid .te-btn, .has-side .lg-grid .te-link { opacity: 0.5; }
+
+  /* The rows of body weight and goal keep their own height: what the targets need more goes to the third. */
+  .se-grid { grid-template-columns: minmax(300px, 0.8fr) minmax(460px, 1.2fr); grid-template-rows: minmax(min-content, 0px) minmax(min-content, 0px) auto auto 1fr; column-gap: var(--space-6); }
+  .se-body { grid-area: 1 / 1; } .se-goal { grid-area: 2 / 1; } .te-folds { grid-area: 3 / 1 / 6 / 2; align-content: start; }
+  .se-targets { grid-area: 1 / 2 / 4 / 3; align-content: start; } .se-data { grid-area: 4 / 2; }
+  .se-target { grid-template-columns: 128px minmax(0, 1fr) auto; padding: var(--space-2) 0; }
+  .se-target .te-seg { grid-row: 1; grid-column: 2; } .se-target .te-num { grid-column: 3; } .se-target .te-macros { grid-column: 2 / -1; }
+}
+@container app (min-width: 1400px) {
+  .se-target { grid-template-columns: 128px minmax(210px, 260px) minmax(0, 1fr) auto; }
+  .se-target .te-macros { grid-row: 1; grid-column: 3; } .se-target .te-num { grid-column: 4; }
+}
+
+/* The sheet stands outside the app's frame, which fills the window. */
+@media (min-width: 1200px) {
+  .sheet-wrap--side { background: transparent; }
+  .sheet-wrap--side .sheet { left: calc(264px + var(--space-6)); right: auto; top: 108px; bottom: auto; width: 460px; max-height: calc(100% - 108px - var(--inset)); background: var(--sheet-solid); box-shadow: inset 0 0 0 1px var(--rim), 20px 0 80px var(--scrim); animation-name: sheet-side; }
+  @keyframes sheet-side { from { transform: translateX(-40%); opacity: 0; } }
+}

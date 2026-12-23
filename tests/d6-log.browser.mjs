@@ -14,14 +14,10 @@ const WIDTHS = [375, 1440];
 const SCHEMES = ['dark', 'light'];
 const PROPS = ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'min-height', 'border-radius', 'padding-left'];
 
-// What each designed state is built from. The wait (decision 29) and the typed meal (decision 35) are recorded deviations and are not compared.
+// Only Added to today: Log a meal, Check the proposal and Working and cost follow docs/design/2026-12-23-laptop-layouts (tests/d1-laptop-layouts.browser.mjs).
 const STATES = {
-  capture: {title: 'Log a meal', parts: ['.top', '.top .title', '.top p', '.viewfinder', '.plate', '.blk .te-btn--primary.te-btn--block', '.blk > p.te-small']},
-  proposal: {title: 'Check the proposal', parts: ['.top .title', '.top p', '.te-level', '.te-top', '.te-light', '.te-layer', '.te-mist', '.te-sheet--dock', '.te-sheet--dock > p.te-small', '.te-item', '.te-item strong', '.te-input--num', '.te-unit', '.te-item__foot', '.te-item__foot .te-btn--small', '.te-field > label', '.te-totals', '.te-lines dt', '.te-lines .is-sum dd', '.te-sheet--dock .te-row .te-btn--primary', '.te-sheet--dock .te-row .te-btn:not(.te-btn--primary)', '.te-sheet--dock > .te-link']},
-  cost: {title: 'Working and cost', parts: ['.sheet h2', '.sheet > p', '.te-tubes', '.te-tube__glass', '.te-tube figcaption span', '.sheet .te-lines dt', '.sheet .te-lines dd']},
-  saved: {title: 'Added to today', parts: ['.top .title', '.top p', '.te-level', '.te-top', '.te-meal', '.te-meal__top h3', '.te-meal .te-num', '.te-meal p.te-small', '.te-meal .te-link', '.blk .te-row .te-btn--primary']},
+  saved: {title: 'Added to today', parts: ['.top .title', '.top p', '.te-top', '.te-meal', '.te-meal__top h3', '.te-meal .te-num', '.te-meal p.te-small', '.te-meal .te-link', '.blk .te-row .te-btn--primary']},
 };
-const VARIES = {'.te-level': ['min-height'], '.te-layer': []};
 
 const ITEMS = [
   {name: 'Eggs, whole, cooked', fdcId: 173424, quantity: 100, unit: 'g', liquid: false, kcal: 155, macros: {fat: {totalG: 10.6, saturatedG: 3.3, monoG: 4.1, polyG: 1.4}, carbs: {totalG: 1.1, sugarsG: 1.1, fiberG: 0, starchG: 0}, proteinG: 12.6}, micros: [], confidence: 0.9},
@@ -60,14 +56,9 @@ async function kitStates(browser, width, scheme) {
   const page = await browser.newPage({viewport: {width, height: 900}, colorScheme: scheme, reducedMotion: 'reduce'});
   await page.goto(KIT);
   await page.waitForSelector('.top .title');
-  const sig = {capture: await grab(page, 'capture')};
+  const sig = {};
   await page.locator('#screen button[data-act="shoot"]').click();
   await page.getByRole('heading', {level: 1, name: 'Check the proposal'}).waitFor({timeout: 30000});
-  sig.proposal = await grab(page, 'proposal');
-  await page.locator('.te-sheet--dock > .te-link').click();
-  await page.waitForSelector('.sheet .te-tubes');
-  sig.cost = await grab(page, 'cost');
-  await page.locator('#sheet-x').click();
   await page.locator('button[data-act="p-save"]').click();
   await page.getByRole('heading', {level: 1, name: 'Added to today'}).waitFor();
   sig.saved = await grab(page, 'saved');
@@ -91,16 +82,11 @@ async function appStates(browser, width, scheme) {
   await page.locator('.tab-log').filter({visible: true}).click();
   await page.getByRole('heading', {level: 1, name: 'Log a meal'}).waitFor();
   await page.evaluate(() => document.fonts.ready);
-  const sig = {capture: await grab(page, 'capture')};
+  const sig = {};
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', {name: 'Take or choose a photo'}).click();
   await (await chooser).setFiles(PHOTO);
   await page.getByRole('heading', {level: 1, name: 'Check the proposal'}).waitFor();
-  sig.proposal = await grab(page, 'proposal');
-  await page.locator('.te-sheet--dock > .te-link').click();
-  await page.waitForSelector('.sheet .te-tubes');
-  sig.cost = await grab(page, 'cost');
-  await page.locator('#sheet-x').click();
   await page.getByRole('button', {name: 'Add to today'}).click();
   await page.getByRole('heading', {level: 1, name: 'Added to today'}).waitFor();
   sig.saved = await grab(page, 'saved');
@@ -118,7 +104,6 @@ function diff(kit, app, state, where) {
     const k = kit.out[sel], a = app.out[sel];
     if (!k || !a) { out.push(`${where} ${sel}: missing (kit ${!!k}, app ${!!a})`); continue; }
     for (const p of PROPS) {
-      if ((VARIES[sel] || []).includes(p)) continue;
       if (!same(k[p], a[p])) out.push(`${where} ${sel}: ${p} kit=${k[p]} app=${a[p]}`);
     }
   }
