@@ -17,3 +17,4 @@ The five share one page of the kit, `docs/design/kit/step3/`, so each folder nam
 
 | D-ID | what the code does instead | authorised by | kit |
 |---|---|---|---|
+| D5 | The undo question also says how many meals were logged since the erase, and that they stay. | 2026-12-23, operator's answer | after 2026-12-23-002-feat-medication-care-plan |
