@@ -73,8 +73,10 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 | 34 | Goal phases are "Lose fat", "Get stronger" and "Stay steady". | Owner, 2026-12-22, as in the kit. |
 | 35 | A typed meal goes through the same stored proposal; the AI-error average is shown apart for photo and typed meals. | Owner, 2026-12-22. |
 | 36 | FR-NUT-5 in the functional spec is reworded to decision 25. | Owner, 2026-12-22. |
+| 37 | Meal proposals run on Claude Sonnet 5.6 instead of Haiku 4.5. | Owner, 2026-12-23. Haiku 4.5 mixed up foods that look alike. Accepted: about 1.2 US cents a meal, twice as much. Measured for one-food photos on production: 4.6 s and 3,370 tokens; Haiku 4.5 took 3.0 s and 5,483 tokens. In development a full plate took 7.8 to 10.4 s and 8,755 to 17,012 tokens, so it can go over the top ends of R17, which the app shows as over. |
+| 38 | Step 2 is accepted on production. Step 3 also makes Home and More fill a wide window and fixes the four open review findings of PR #34. | Owner, 2026-12-23. Step 3 changes Home anyway. Accepted: these flaws stay visible until step 3 is live (P1×I1 = 1). |
 
-Decisions 24 to 36 are detailed in `docs/plans/2026-12-22-001-feat-first-release-step2-meals-plan.md`.
+Decisions 24 to 37 are built; `docs/specs/topend.md` describes the result. The step 2 plan was removed when it merged (PR #25).
 
 ### Actors
 
@@ -201,6 +203,12 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - R34. The owner shall be able to mark each due item done or skipped, for today or an earlier day. The app shall save the day the mark applies to and the time it was made. An item left unmarked shall stay "not marked" and shall never count as skipped.
 - R82. The today list shall offer yesterday's unmarked items for marking, labelled as yesterday and not as due.
 - R35. The app shall send no reminders and no notifications.
+- R88. On a wide window, Home and More shall fill the window as Nutrition and Settings do (decision 38).
+- R89. Step 3 shall fix the four open review findings of PR #34 (decision 38):
+  - A lost connection during onboarding drops the focus and the scroll position (`web/js/shell.js`).
+  - Buttons without an id, such as "Send typed meal", lose the focus on a reconnect (`web/js/shell.js`, `web/js/log.js`).
+  - Two stacked messages cover the last 8 px of the "Your data" buttons (`web/css/kit.css`).
+  - Working and cost rounds the overrun and the total apart, so 5,150 ms reads "0.1 s over" beside "5.2 s" (`web/js/log.js`).
 - R72. Step 3 shall import the prototype's medication plans, supplement plans, care routines and past intake records, where the prototype's files hold them.
 
 **Step 4: Garmin sleep and training**
