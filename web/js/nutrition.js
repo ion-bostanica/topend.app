@@ -393,7 +393,7 @@ function onSubmit(e) {
 WIDE.addEventListener('change', () => { if (S.loaded && !S.edit) render(); });
 
 // ---------- the shell's side ----------
-export async function mount(el, shellCtx, {focus = false, state = 'home', opened = false} = {}) {
+export async function mount(el, shellCtx, {focus = false, state = 'home', opened = false, reload = false} = {}) {
   ctx = shellCtx;
   shellState = state;
   if (root !== el) {
@@ -406,7 +406,7 @@ export async function mount(el, shellCtx, {focus = false, state = 'home', opened
   render({focus});
   const had = S.unsent.length;
   await refreshUnsent().catch(() => {});
-  if (state === 'home' && (focus || !S.loaded || S.failed)) {
+  if (state === 'home' && (focus || reload || !S.loaded || S.failed)) {
     const drawn = await load();
     if (drawn !== false && !S.edit) render();
   } else if (root === el && S.unsent.length !== had) {
