@@ -1,8 +1,8 @@
 import * as pending from './pending.js';
-import {toWall, fromWall, deviceZone, totals, scaled, toItem, mealName, checkHtml, badPortion, changePortion, removeFood, addFood, level, figSize, applyVars, keptWhere, esc, n, r4, btn, blk, line} from './log.js';
+import {toWall, fromWall, deviceZone, totals, scaled, toItem, mealName, checkHtml, badPortion, changePortion, removeFood, addFood, level, figSize, macro, macroLine, applyVars, keyOf, keptWhere, WIDE, esc, n, r4, btn, blk, line} from './log.js';
 
-export const FEW = 3;
 const DAYS = 7;
+const DAY_TYPE = {hard: 'Hard day', easy: 'Easy day', rest: 'Rest day'};
 
 let ctx = null;
 let root = null;
@@ -12,10 +12,8 @@ let zoneAsked = false;
 let S = fresh();
 
 function fresh() {
-  return {loaded: false, failed: false, sel: DAYS - 1, dates: [], days: {}, targets: {}, avg: null, unsent: [], edit: null, adding: '', busy: ''};
+  return {loaded: false, failed: false, sel: DAYS - 1, dates: [], days: {}, targets: {}, unsent: [], edit: null, adding: '', busy: ''};
 }
-
-const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
 
 // ---------- dates and times in the owner's zone (R10) ----------
 const tz = () => zone || deviceZone();
@@ -47,16 +45,10 @@ const topOf = date => { const t = targetOf(date), k = t ? +t.kcal : 0; return k 
 
 // ---------- kit parts ----------
 
-function band(o) {
-  const lv = r4(o.lv);
-  return `<div class="te-band${lv > 1 ? ' te-band--over' : ''}" data-v="--lv:${lv}"><span><b>${o.name}</b><small>${o.sub}</small></span><span>${o.num !== '' ? `<i>${o.num}</i>` : ''}<small>${o.of || ''}</small></span></div>`;
-}
-const macro = (label, v, max) => band({name: label, sub: v > max ? `${n(v - max)} g over the top end` : `${n(max - v)} g of headroom`, num: n(v), of: `of ${n(max)} g`, lv: max ? v / max : 0});
-
 const sourceWord = m => m.source === 'typed' ? 'typed' : 'from a photo';
 function dayLevel(date) {
   const top = topOf(date), k = dayTotals(date).k;
-  return level('n-day', {h: 380, fit: true, lv: k / top, top: ['Top end', n(top) + ' kcal'], fig: n(Math.max(0, top - k)), cap: 'kcal of headroom', over: ['+' + n(k - top), 'kcal over the top end'],
+  return level('n-day', {h: WIDE.matches ? 380 : 360, fit: true, lv: k / top, top: ['Top end', n(top) + ' kcal'], fig: n(Math.max(0, top - k)), cap: 'kcal of headroom', over: ['+' + n(k - top), 'kcal over the top end'],
     layers: dayOf(date).meals.map(m => ({w: mealTotals(m).k, name: esc(mealName(m.items)), sub: `${hhmm(m.eatenAt)}, ${sourceWord(m)}`, num: n(mealTotals(m).k)})),
     label: `Energy: ${n(k)} of ${n(top)} kilocalories counted`});
 }
@@ -64,62 +56,52 @@ function dayLevel(date) {
 // ---------- screens ----------
 const head = (title, sub) => `<header class="top"><h1 class="title" id="s1-h" tabindex="-1">${title}</h1>${sub ? `<div class="nu-sub te-small te-soft">${sub}</div>` : ''}</header>`;
 
+// One row of seven buttons: bars side by side on a phone, lying down as rows on a laptop (kit.css). The day's
+// figure is drawn from data-sum: the button's name already says it.
 function weekHtml() {
   const bars = S.dates.map((date, i) => {
-    const top = topOf(date), k = dayTotals(date).k, fast = isFast(date), meals = dayOf(date).meals.length;
-    const what = fast && !meals ? 'fast' : top ? `${n(k)} of ${n(top)} kcal` : `${n(k)} kcal`;
-    return `<button type="button" class="te-day" data-act="n-day" data-id="${i}" aria-pressed="${i === S.sel}" aria-label="${dayName(date)}: ${what}" data-v="--lv:${top ? r4(k / top) : 0}"><span>${dayName(date, {weekday: 'short'})}</span></button>`;
+    const top = topOf(date), k = dayTotals(date).k, fast = isFast(date) && !dayOf(date).meals.length;
+    const what = fast ? 'fast' : top ? `${n(k)} of ${n(top)} kcal` : `${n(k)} kcal`;
+    return `<button type="button" class="te-day${fast ? ' te-day--fast' : ''}" data-act="n-day" data-id="${i}" data-sum="${fast ? 'Fast' : n(k)}" aria-pressed="${i === S.sel}" aria-label="${dayName(date)}: ${what}" data-v="--lv:${top ? r4(k / top) : 0}"><span>${dayName(date, {weekday: 'short'})}</span></button>`;
   }).join('');
-  return blk(`<div class="te-week" role="group" aria-label="Energy per day, last 7 days">${bars}</div>`, ' aria-label="Last 7 days"');
+  return `<section class="nu-week" aria-label="Last 7 days"><p class="te-topend">Top end</p><div class="te-week" role="group" aria-label="Energy per day, last 7 days">${bars}</div></section>`;
 }
 
-function dayHtml(date) {
-  const meals = dayOf(date).meals, fast = isFast(date), top = topOf(date), t = targetOf(date), sum = dayTotals(date);
-  if (fast && !meals.length) {
+const fastDay = date => isFast(date) && !dayOf(date).meals.length;
+
+function energyHtml(date) {
+  if (fastDay(date)) {
     return `<div class="te-empty" id="n-fast"><b class="te-fig" aria-hidden="true" data-v="--fs:${figSize('0')}px">0</b><h2>Fast</h2><p>A fasting window covers this whole day. An empty log is not a shortfall.</p></div>`;
   }
-  if (!top) {
-    return blk(`<h2 class="heading">Totals</h2><dl class="te-lines">${line('Energy', n(sum.k) + ' kcal', 'is-sum')}${line('Protein', n(sum.p) + ' g')}${line('Carbohydrate', n(sum.c) + ' g')}${line('Fat', n(sum.f) + ' g')}</dl><p class="te-small te-soft">No target for this day yet.</p>`);
-  }
-  return dayLevel(date) + `<div class="te-bands">${macro('Protein', sum.p, +t.proteinG || 0)}${macro('Carbohydrate', sum.c, +t.carbsG || 0)}${macro('Fat', sum.f, +t.fatG || 0)}</div>`;
+  if (topOf(date)) return dayLevel(date);
+  const sum = dayTotals(date);
+  return blk(`<h2 class="heading">Totals</h2><dl class="te-lines">${line('Energy', n(sum.k) + ' kcal', 'is-sum')}${line('Protein', n(sum.p) + ' g')}${line('Carbohydrate', n(sum.c) + ' g')}${line('Fat', n(sum.f) + ' g')}</dl><p class="te-small te-soft">No target for this day yet.</p>`);
+}
+
+function macrosHtml(date) {
+  if (fastDay(date) || !topOf(date)) return '';
+  const t = targetOf(date), sum = dayTotals(date);
+  return `<div class="nu-macros te-bands">${macro('Protein', sum.p, +t.proteinG || 0)}${macro('Carbohydrate', sum.c, +t.carbsG || 0)}${macro('Fat', sum.f, +t.fatG || 0)}</div>`;
 }
 
 function aiLine(m) {
   const e = m.aiError;
   if (!e || e.kcal == null) return '';
   const k = Math.round(+e.kcal);
-  return `<p class="te-small">${k === 0 ? 'AI proposal: spot on.' : `AI proposal: ${n(Math.abs(k))} kcal ${k < 0 ? 'under' : 'over'}.`}</p>`;
+  return k === 0 ? 'AI guess was right' : `AI guessed ${n(Math.abs(k))} kcal too ${k < 0 ? 'low' : 'high'}`;
 }
 
 function mealRow(m) {
-  const t = mealTotals(m), name = esc(mealName(m.items));
+  const t = mealTotals(m), name = esc(mealName(m.items)), link = (label, act) => `<button class="te-link" type="button" data-act="${act}" data-id="${esc(m.id)}" aria-label="${label} ${name}">${label}</button>`;
+  const facts = [`${hhmm(m.eatenAt)}, ${sourceWord(m)}`, aiLine(m), m.changedAt ? `Changed on ${onDate(m.changedAt)}` : ''].filter(Boolean).join('. ');
   return `<article class="te-meal"><div class="te-meal__top"><h3>${name}</h3><span class="te-num">${n(t.k)} <small>kcal</small></span></div>
-<p class="te-small">Protein ${n(t.p)} g, carbs ${n(t.c)} g, fat ${n(t.f)} g</p>
-<p class="te-small te-soft">${hhmm(m.eatenAt)}, ${m.source === 'typed' ? 'typed by you, checked by you' : 'from a photo, checked by you'}.${m.changedAt ? ` Changed on ${onDate(m.changedAt)}.` : ''}</p>
-${aiLine(m)}<div class="te-row">${btn('Change', 'n-edit', ' te-btn--small', ` data-id="${esc(m.id)}" aria-label="Change ${name}"`)}${btn('Delete', 'n-delete', ' te-btn--small', ` data-id="${esc(m.id)}" aria-label="Delete ${name}"`)}</div></article>`;
+${macroLine(t.p, t.c, t.f)}<p class="te-small te-soft">${facts}</p><div class="te-row">${link('Change', 'n-edit')}${link('Delete', 'n-delete')}</div></article>`;
 }
 
 function mealsHtml(date) {
-  const meals = mealsOf(date);
-  if (!meals.length && isFast(date)) return '';
-  if (!meals.length && date === today()) {
-    const top = topOf(date);
-    return `<div class="te-empty"><b class="te-fig" aria-hidden="true" data-v="--fs:${figSize(n(top))}px">${n(top)}</b><h2>No meals yet</h2><p>Tap + to log a meal.</p>${btn('Log a meal', 'log-open', ' te-btn--primary')}</div>`;
-  }
-  return `<section class="blk blk--rows" aria-labelledby="nm-h"><h2 class="heading" id="nm-h">Meals</h2>${meals.length ? meals.map(mealRow).join('') : '<p class="te-small te-soft">No meals logged.</p>'}</section>`;
-}
-
-function avgBand(kind, a) {
-  const count = a ? +a.count || 0 : 0, sub = `${kind} · ${plural(count, 'meal', 'meals')}`;
-  const name = kind === 'photo' ? 'Photo meals' : 'Typed meals';
-  if (count < FEW) return band({name, sub, num: '', of: count ? 'Too few meals for an average' : 'No meals counted yet', lv: 0});
-  const mean = +a.meanKcal || 0;
-  return band({name, sub, num: n(a.meanAbsKcal), of: `kcal off a meal${Math.round(mean) ? `, ${mean < 0 ? 'mostly under' : 'mostly over'}` : ''}`, lv: 0});
-}
-
-function averagesHtml() {
-  if (!S.avg) return '';
-  return `<section class="te-stack" aria-labelledby="ae-h"><div class="blk"><h2 class="heading" id="ae-h">How far the AI was off</h2><p class="te-small te-soft">The AI's proposal against what you confirmed, meals logged in the app only. An average needs ${FEW} meals.</p></div><div class="te-bands">${avgBand('photo', S.avg.photo)}${avgBand('typed', S.avg.typed)}</div></section>`;
+  const meals = mealsOf(date), none = (text, cls) => `<div class="blk"><p>${text}</p><div class="te-row">${btn('Log a meal', 'log-open', cls)}</div></div>`;
+  const list = meals.length ? meals.map(mealRow).join('') : isFast(date) ? none('No meals on this fast day.', '') : date === today() ? none('No meals yet. Tap + to log one.', ' te-btn--primary') : '<div class="blk"><p class="te-small te-soft">No meals logged.</p></div>';
+  return `<div class="nu-meals">${unsentHtml()}<section class="nu-list" aria-labelledby="nm-h"><h2 class="heading" id="nm-h">Meals</h2>${list}</section></div>`;
 }
 
 function unsentHtml() {
@@ -128,7 +110,7 @@ function unsentHtml() {
     const what = u.kind === 'photo' ? 'Meal photo' : `“${esc(u.text)}”`, at = madeAt(u.takenAt), name = `${u.kind === 'photo' ? 'meal photo' : esc(u.text)}, made at ${at}`;
     return `<div class="s1-row"><div><strong>${what}</strong><br><span class="te-small te-soft">Made at ${at}</span></div><div class="te-row">${btn('Send', 'n-send', ' te-btn--small te-btn--primary', ` data-id="${esc(u.id)}" aria-label="Send ${name}"`)}${btn('Discard', 'n-drop', ' te-btn--small', ` data-id="${esc(u.id)}" aria-label="Discard ${name}"`)}</div></div>`;
   }).join('');
-  return `<section class="blk blk--rows" aria-labelledby="nu-us-h"><h2 class="heading" id="nu-us-h">Not sent yet</h2><p class="te-small te-soft">${keptWhere(S.unsent)}</p>${rows}</section>`;
+  return `<section class="s1-note" aria-labelledby="nu-us-h"><h2 id="nu-us-h">Not sent yet</h2><p class="te-small te-soft">${keptWhere(S.unsent)}</p>${rows}</section>`;
 }
 
 function waitingHtml() {
@@ -140,9 +122,10 @@ function waitingHtml() {
 
 function dayScreen() {
   if (!S.loaded) return head('Nutrition', '') + waitingHtml() + unsentHtml();
-  const date = S.dates[S.sel], fast = isFast(date), meals = dayOf(date).meals.length;
-  const sub = `<span>${date === today() ? 'Today, ' : ''}${dayName(date)}</span>${fast ? `<span class="te-tag">${meals ? 'Fast day, meals logged' : 'Fast'}</span>` : ''}`;
-  return head('Nutrition', sub) + weekHtml() + dayHtml(date) + mealsHtml(date) + averagesHtml() + unsentHtml();
+  const date = S.dates[S.sel], t = targetOf(date);
+  const type = fastDay(date) ? 'Fast' : isFast(date) ? 'Fast day, meals logged' : t && DAY_TYPE[String(t.dayType).toLowerCase()];
+  const sub = `<span>${date === today() ? 'Today, ' : ''}${dayName(date)}</span>${type ? `<span class="te-tag">${type}</span>` : ''}`;
+  return head('Nutrition', sub) + `<div class="nu-grid">${weekHtml()}<div class="nu-level">${energyHtml(date)}</div>${mealsHtml(date)}${macrosHtml(date)}</div>`;
 }
 
 // ---------- change a meal: the same check as a proposal, with the meal's portions ----------
@@ -160,13 +143,6 @@ function editScreen() {
 }
 
 // ---------- drawing ----------
-function keyOf(el) {
-  if (!el || !root || !root.contains(el)) return '';
-  if (el.id) return '#' + CSS.escape(el.id);
-  if (el.dataset && el.dataset.act) return `[data-act="${el.dataset.act}"]${el.dataset.id != null ? `[data-id="${CSS.escape(el.dataset.id)}"]` : ''}`;
-  return '';
-}
-
 const control = (act, id) => `[data-act="${act}"][data-id="${CSS.escape(id)}"]`;
 const placeOf = el => el ? el.getBoundingClientRect().top : null;
 
@@ -174,7 +150,7 @@ const placeOf = el => el ? el.getBoundingClientRect().top : null;
 // had on screen: its own, or `place` when it stands in for another one or comes back after an edit.
 function render({focus = false, keep = '', place = null} = {}) {
   if (!root || !root.isConnected) return;
-  const was = keyOf(document.activeElement), held = keep || (focus ? '' : was);
+  const was = keyOf(document.activeElement, root), held = keep || (focus ? '' : was);
   const before = place ?? (held ? placeOf(root.querySelector(held)) : null);
   root.innerHTML = S.edit ? editScreen() : dayScreen();
   applyVars(root);
@@ -219,21 +195,18 @@ async function fetchWeek() {
   try {
     await loadZone();
     const end = today(), from = shift(end, -(DAYS - 1)), q = `from=${from}&to=${end}`;
-    const [days, targets, avg] = await Promise.all([
+    const [days, targets] = await Promise.all([
       ctx.api(`/api/nutrition/days?${q}&zone=${encodeURIComponent(tz())}`),
       ctx.api(`/api/nutrition/targets?${q}`).catch(e => { if (e instanceof ctx.SignedOut) throw e; return null; }),
-      ctx.api('/api/nutrition/ai-error').catch(e => { if (e instanceof ctx.SignedOut) throw e; return null; }),
     ]);
     if (!days.ok) throw new Error('days ' + days.status);
     const dayList = await days.json();
     const targetList = targets && targets.ok ? await targets.json().catch(() => []) : [];
-    const averages = avg && avg.ok ? await avg.json().catch(() => null) : null;
     if (stale()) return fetchWeek();
     const wasDate = S.loaded ? S.dates[S.sel] : '';
     S.dates = Array.from({length: DAYS}, (_, i) => shift(from, i));
     S.days = Object.fromEntries((Array.isArray(dayList) ? dayList : []).map(d => [d.date, {date: d.date, meals: (d.meals || []).filter(m => !m.deleted)}]));
     S.targets = Object.fromEntries((Array.isArray(targetList) ? targetList : []).map(t => [t.date, t]));
-    S.avg = averages;
     const keepAt = S.dates.indexOf(wasDate);
     S.sel = keepAt >= 0 ? keepAt : DAYS - 1;
     S.loaded = true;
@@ -415,6 +388,9 @@ function onSubmit(e) {
   const text = root.querySelector('#p-add').value.trim();
   if (text) addFood(checking(), text);
 }
+
+// The level's height differs between the phone and the columns.
+WIDE.addEventListener('change', () => { if (S.loaded && !S.edit) render(); });
 
 // ---------- the shell's side ----------
 export async function mount(el, shellCtx, {focus = false, state = 'home', opened = false} = {}) {

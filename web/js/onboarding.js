@@ -24,7 +24,7 @@ export function todayIn(zone) {
 }
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const radios = (name, opts, val) => opts.map(([v, l]) => `<label><input type="radio" name="${name}" id="${name}-${v}" value="${v}" data-in="${name}"${v === val ? ' checked' : ''}><span>${l}</span></label>`).join('');
+export const radios = (name, opts, val) => opts.map(([v, l]) => `<label><input type="radio" name="${name}" id="${name}-${v}" value="${v}" data-in="${name}"${v === val ? ' checked' : ''}><span>${l}</span></label>`).join('');
 export const seg = (name, legend, opts, val) => `<div class="te-field"><span class="te-legend" id="${name}-l">${legend}</span><div class="te-seg" role="radiogroup" aria-labelledby="${name}-l">${radios(name, opts, val)}</div></div>`;
 export const numField = (id, label, val, unit, attrs = '', hint = '') => `<div class="te-field"><label for="${id}">${label}</label><div class="te-row te-row--nowrap"><input class="te-input te-input--num" id="${id}" type="number" inputmode="decimal" value="${esc(val)}" data-in="${id}" ${attrs}><span class="te-unit">${unit}</span></div>${hint ? `<p class="te-hint">${hint}</p>` : ''}</div>`;
 export const dateField = (id, label, val, attrs = '') => `<div class="te-field"><label for="${id}">${label}</label><input class="te-input" id="${id}" type="date" value="${esc(val)}" data-in="${id}" ${attrs}></div>`;

@@ -1,4 +1,5 @@
-import {GOALS, seg, numField, dateField, todayIn, deviceZone} from './onboarding.js';
+import {GOALS, seg, radios, numField, dateField, todayIn, deviceZone} from './onboarding.js';
+import {keyOf} from './log.js';
 
 export const WEEKDAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 export const DAY_TYPES = [['hard', 'Hard'], ['easy', 'Easy'], ['rest', 'Rest']];
@@ -12,7 +13,7 @@ let shellState = 'home';
 let S = fresh();
 
 function fresh() {
-  return {loaded: false, failed: false, noProfile: false, profile: null, current: null, defaults: [], history: [], targets: [], busy: false, queue: [], last: '', saves: 0, body: {}, fw: {day: 'SUNDAY', time: '20:00', hours: '36'}};
+  return {loaded: false, failed: false, noProfile: false, profile: null, current: null, defaults: [], history: [], targets: [], busy: false, queue: [], last: '', saves: 0, body: {}, draft: {}, folds: {}, fw: {day: 'SUNDAY', time: '20:00', hours: '36'}};
 }
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -29,7 +30,6 @@ function savedAt(iso) {
 }
 const btn = (label, act, cls = '', extra = '') => `<button class="te-btn${cls}" type="button" data-act="${act}"${extra}>${label}</button>`;
 const blk = (html, attrs = '') => `<section class="blk"${attrs}>${html}</section>`;
-const line = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
 const isDefault = key => S.defaults.includes(key);
 const tag = key => isDefault(key) ? ' <span class="te-tag">default</span>' : '';
 const hhmm = t => String(t || '').slice(0, 5);
@@ -51,35 +51,37 @@ function head() {
 
 function bodyHtml() {
   const p = S.profile;
-  return blk(`<h2 class="heading" id="sb-h">Body</h2><div class="set2">${numField('se-weight', 'Body weight', S.body.weight ?? kg(p.weightKg), 'kg', 'step="0.1" min="30" max="300" required')}${dateField('se-wdate', 'Weighed on', S.body.date ?? p.weightDate, `max="${todayIn(zone())}" required`)}</div>`
-    + `<p class="te-hint">For a new weigh-in, change both. A weight saved with the same date replaces the one from that date.</p><div class="te-row">${btn('Save the weight', 'se-weigh', ' te-btn--small')}</div>`
-    + `<p class="te-hint">Height ${n(p.heightCm)} cm, born ${onDate(p.birthDate)}, ${esc(p.sex)}. Times in ${esc(String(p.zone).replace(/_/g, ' '))}.</p>`, ' aria-labelledby="sb-h"');
+  return `<section class="blk se-body"><h2 class="heading">Body weight</h2><div class="set2">${numField('se-weight', 'Body weight', S.body.weight ?? kg(p.weightKg), 'kg', 'step="0.1" min="30" max="300" required')}${dateField('se-wdate', 'Weighed on', S.body.date ?? p.weightDate, `max="${todayIn(zone())}" required`)}</div>`
+    + `<p class="te-small te-soft">For a new weigh-in, change both. A weight saved with the same date replaces the one from that date.</p>`
+    + `<div class="te-row te-row--between">${btn('Save the weight', 'se-weigh', ' te-btn--small')}<span class="te-small te-soft">${n(p.heightCm)} cm, born ${onDate(p.birthDate)}, ${esc(p.sex)}. Times in ${esc(String(p.zone).replace(/_/g, ' '))}.</span></div></section>`;
 }
 
-function phaseHtml() {
-  return blk(seg('se-phase', `Goal phase${tag('goalPhase')}`, GOALS, S.current.goalPhase));
+const phaseHtml = () => `<div class="blk se-goal">${seg('se-phase', `Goal phase${tag('goalPhase')}`, GOALS, S.current.goalPhase)}</div>`;
+
+const fold = (id, name, now, html) => `<details class="te-fold" data-fold="${id}"${S.folds[id] ? ' open' : ''}><summary id="se-fold-${id}"><span><b>${name}</b><small>${now}</small></span></summary><div>${html}</div></details>`;
+const figure = x => (+x || 0).toLocaleString('en-US', {minimumFractionDigits: 1, maximumFractionDigits: 2});
+function range(field) {
+  const all = DAY_TYPES.map(([type]) => +S.current[type][field] || 0), low = figure(Math.min(...all)), high = figure(Math.max(...all));
+  return low === high ? low : `${low} to ${high}`;
 }
 
-function weekHtml() {
-  const days = WEEKDAYS.map((d, i) => seg(`se-day-${i}`, cap(d), DAY_TYPES, S.current.week[i])).join('');
-  return blk(`<h3 class="heading" id="sw-h">Day type per weekday${tag('week')}</h3><p class="te-small te-soft">Hard and easy days plan more activity energy than rest days.</p>${days}`, ' aria-labelledby="sw-h"');
-}
-
+const windowText = w => `${cap(w.startDay)} ${hhmm(w.startTime)} for ${n(w.hours)} h`;
 function windowRow(w) {
-  const what = `${cap(w.startDay)} ${hhmm(w.startTime)} for ${n(w.hours)} h`;
+  const what = windowText(w);
   return `<div class="s1-row"><div><strong>${what}</strong><br><span class="te-small te-soft">${coversText(w)}</span></div>${btn('Remove', 'se-fw-remove', ' te-btn--small', ` data-id="${esc(JSON.stringify(w))}" aria-label="Remove ${what}"`)}</div>`;
 }
 
 function fastingHtml() {
-  const list = S.current.fastingWindows || [], f = S.fw;
+  const list = windows(S.current), f = S.fw;
   const opts = WEEKDAYS.map(d => `<option value="${d}"${d === f.day ? ' selected' : ''}>${cap(d)}</option>`).join('');
-  return `<section class="blk blk--rows" aria-labelledby="sf-h"><h3 class="heading" id="sf-h">Fasting windows${tag('fastingWindows')}</h3><p class="te-small te-soft">A window repeats every week. A day it covers from start to end is a fast day.</p>`
-    + (list.length ? windows(S.current).map(windowRow).join('') : '<p class="te-small te-soft se-none">No fasting windows.</p>')
-    + `<div class="se-fw"><div class="te-field"><label for="se-fw-day">Starts on</label><select class="te-input" id="se-fw-day" data-in="fw-day">${opts}</select></div>`
+  const now = !list.length ? 'No windows' : list.length === 1 ? `${windowText(list[0])}, ${coversText(list[0]).replace(/^C/, 'c')}` : `${windowText(list[0])}, and ${list.length - 1} more`;
+  return fold('fasting', `Fasting windows${tag('fastingWindows')}`, now, `<p class="te-small te-soft">A window repeats every week. A day it covers from start to end is a fast day.</p>`
+    + `<div id="se-fw-list">${list.length ? list.map(windowRow).join('') : '<p class="te-small te-soft">No fasting windows.</p>'}</div>`
+    + `<div class="set3"><div class="te-field"><label for="se-fw-day">Starts on</label><select class="te-input" id="se-fw-day" data-in="fw-day">${opts}</select></div>`
     + `<div class="te-field"><label for="se-fw-time">At</label><input class="te-input" id="se-fw-time" type="time" required value="${esc(f.time)}" data-in="fw-time"></div>`
-    + numField('se-fw-hours', 'Lasts', f.hours, 'h', 'step="1" min="1" max="168" required')
+    + `${numField('se-fw-hours', 'Lasts', f.hours, 'h', 'step="1" min="1" max="168" required')}</div>`
     + `<p class="te-small" id="se-fw-covers">${coversText({startDay: f.day, startTime: f.time, hours: f.hours})}</p>`
-    + `<div class="te-row">${btn('Add the window', 'se-fw-add', ' te-btn--small')}</div></div></section>`;
+    + `<div>${btn('Add the window', 'se-fw-add', ' te-btn--small')}</div>`);
 }
 
 function factorsHtml() {
@@ -89,22 +91,25 @@ function factorsHtml() {
     return `<div class="te-field"><span class="te-legend">${label} days${tag(type)}</span><div class="set3">${numField(`se-${type}-act`, 'Planned activity', Math.round(+f.plannedActivityKcal || 0), 'kcal', 'step="50" min="0" max="3000" required')}${numField(`se-${type}-p`, 'Protein', f.proteinGPerKg, 'g/kg', 'step="0.1" min="0" max="5" required')}${numField(`se-${type}-f`, 'Fat', f.fatGPerKg, 'g/kg', 'step="0.1" min="0" max="5" required')}</div></div>`;
   };
   const share = ([key, label]) => numField(`se-share-${key}`, label, Math.round((c.phaseShares[key] || 0) * 100), '%', 'step="1" min="-50" max="50" required');
-  return blk(`<h3 class="heading" id="sx-h">Factors</h3><p class="te-small te-soft">Marked default until you change them.</p>`
+  return fold('factors', 'Factors', `Daily living ${figure(c.dailyLivingFactor)}, protein ${range('proteinGPerKg')} and fat ${range('fatGPerKg')} g/kg`, `<p class="te-small te-soft">Marked default until you change them. A change applies from today; earlier days keep the targets they had.</p>`
     + numField('se-dlf', `Daily living factor${tag('dailyLivingFactor')}`, c.dailyLivingFactor, '×', 'step="0.05" min="1" max="2.5" required', 'Resting energy times this is the energy of a day without training.')
     + DAY_TYPES.map(day).join('')
-    + `<div class="te-field"><span class="te-legend">Energy per goal phase${tag('phaseShares')}</span><div class="set3">${GOALS.map(share).join('')}</div></div>`, ' aria-labelledby="sx-h"');
+    + `<div class="te-field"><span class="te-legend">Energy per goal phase${tag('phaseShares')}</span><div class="set3">${GOALS.map(share).join('')}</div></div>`);
 }
 
-function targetRow(t) {
-  const kcal = +t.kcal || 0, type = DAY_TYPES.find(([v]) => v === String(t.dayType).toLowerCase());
-  return `<article class="te-meal"><div class="te-meal__top"><h4>${onDate(t.date, {weekday: 'short', day: 'numeric', month: 'short'})}, ${type ? type[1] : esc(t.dayType)}${t.fast ? ' <span class="te-tag">Fast</span>' : ''}</h4><span class="te-num">${n(kcal)} <small>kcal</small></span></div>`
-    + `<p class="te-small">Protein ${n(t.proteinG)} g, carbs ${n(t.carbsG)} g, fat ${n(t.fatG)} g</p>`
-    + `<p class="te-small te-soft">From ${kg(t.weightKg)} kg, weighed ${onDate(t.weightDate)}.</p></article>`;
+// A weekday's type counts every week, so the row's choice carries the weekday, not the date.
+function targetRow(date, t) {
+  const i = (new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7, name = `se-day-${i}`;
+  return `<article class="se-target"><h3>${onDate(date, {weekday: 'short', day: 'numeric', month: 'short'})}${t && t.fast ? ' <span class="te-tag">Fast</span>' : ''}</h3>`
+    + `<div class="te-seg" role="radiogroup" aria-label="Day type, every ${cap(WEEKDAYS[i])}">${radios(name, DAY_TYPES, S.current.week[i])}</div>`
+    + (t ? `<span class="te-num">${n(t.kcal)} <small>kcal</small></span><p class="te-macros te-soft"><span>Protein <b>${n(t.proteinG)} g</b></span><span>Carbs <b>${n(t.carbsG)} g</b></span><span>Fat <b>${n(t.fatG)} g</b></span></p>` : '') + '</article>';
 }
 
 function targetsHtml() {
-  const rows = S.targets.length ? S.targets.map(targetRow).join('') : '<p class="te-small te-soft">No targets yet.</p>';
-  return `<section class="blk blk--rows" aria-labelledby="st-h" aria-live="polite"><h3 class="heading" id="st-h">Your targets, the next ${DAYS_AHEAD} days</h3>${rows}</section>`;
+  const first = S.targets[0], from = first ? first.date : todayIn(zone());
+  const rows = Array.from({length: DAYS_AHEAD}, (_, i) => shift(from, i)).map(date => targetRow(date, S.targets.find(t => t.date === date))).join('');
+  const basis = first ? `From ${kg(first.weightKg)} kg, weighed ${onDate(first.weightDate)}.` : 'No targets yet.';
+  return `<section class="blk blk--rows se-targets" aria-labelledby="st-h"><h2 class="heading" id="st-h">Your next ${DAYS_AHEAD} days${tag('week')}</h2><p class="te-small te-soft">${basis} A day type applies to that weekday every week. On a fast day the target counts only if you eat.</p>${rows}</section>`;
 }
 
 function changed(v, was) {
@@ -117,8 +122,9 @@ function changed(v, was) {
 function historyHtml() {
   const list = [...S.history].sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
   const rows = list.map((v, i) => `<tr><td>${savedAt(v.savedAt)}</td><td>${v.effectiveFrom ? onDate(v.effectiveFrom) : ''}</td><td>${esc(changed(v, list[i + 1]))}</td></tr>`).join('');
-  return blk(`<h3 class="heading" id="sh-h">History</h3><p class="te-small te-soft">Every saved version, newest first. Each is in effect from its date until the next.</p>`
-    + (rows ? `<table class="history"><thead><tr><th scope="col">Saved</th><th scope="col">In effect from</th><th scope="col">Change</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="te-small te-soft">Nothing saved yet. The defaults are in effect.</p>'), ' aria-labelledby="sh-h"');
+  const now = list.length ? `${n(list.length)} ${list.length === 1 ? 'version' : 'versions'}, last saved ${savedAt(list[0].savedAt).replace(/ \d\d:\d\d$/, '')}` : 'Nothing saved yet';
+  return fold('history', 'History', now, `<p class="te-small te-soft">Every saved version, newest first. Each is in effect from its date until the next.</p>`
+    + (rows ? `<table class="history"><thead><tr><th scope="col">Saved</th><th scope="col">In effect from</th><th scope="col">Change</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="te-small te-soft">Nothing saved yet. The defaults are in effect.</p>'));
 }
 
 function waitingHtml() {
@@ -129,25 +135,31 @@ function waitingHtml() {
 }
 
 function privacyHtml() {
-  return `<section class="te-stack" aria-labelledby="pr-h"><div class="blk"><h2 class="heading" id="pr-h">Privacy</h2></div>`
-    + blk(`<h3 class="heading" id="pd-h">Your data</h3><p class="te-small te-soft">Export gives you every meal and target record in one zip, with your meal photos. Erase removes meals, targets or both from TopEnd and its backups.</p><p class="te-small te-soft">${AI_COPIES}</p>`
-      + `<div class="te-row">${btn('Export my data', 'se-export')}${btn('Erase my data', 'se-erase', ' te-btn--danger')}</div>`, ' aria-labelledby="pd-h"')
-    + '</section>';
+  return `<section class="blk se-data" aria-labelledby="pd-h"><h2 class="heading" id="pd-h">Your data</h2><p class="te-small te-soft">Export every record and photo in one zip, or erase meals, targets or both, from the backups too. ${AI_COPIES}</p>`
+    + `<div class="te-row">${btn('Export my data', 'se-export')}${btn('Erase my data', 'se-erase', ' te-btn--danger')}</div></section>`;
 }
 
 function screen() {
   if (S.noProfile) return head() + `<section class="s1-note" aria-labelledby="np-h"><h2 id="np-h">No body data or targets.</h2><p class="te-small">Set up TopEnd again to get targets.</p><div class="te-row">${btn('Set up', 'se-setup', ' te-btn--primary te-btn--small')}</div></section>` + privacyHtml();
   if (!S.loaded) return head() + waitingHtml() + (S.failed && shellState === 'home' ? privacyHtml() : '');
-  return head() + bodyHtml()
-    + `<section class="te-stack" aria-labelledby="tg-h"><div class="blk"><h2 class="heading" id="tg-h">Targets</h2><p class="te-small te-soft">A change applies from today. Earlier days keep the targets they had.</p></div>`
-    + phaseHtml() + weekHtml() + fastingHtml() + factorsHtml() + targetsHtml() + historyHtml() + '</section>' + privacyHtml();
+  return head() + `<div class="se-grid">${bodyHtml()}${phaseHtml()}${targetsHtml()}<section class="te-folds" aria-label="Set once">${fastingHtml()}${factorsHtml()}${historyHtml()}</section>${privacyHtml()}</div>`;
 }
 
+let drawing = false;
+function keepFolds() {
+  for (const el of root ? root.querySelectorAll('details[data-fold]') : []) S.folds[el.dataset.fold] = el.open;
+}
+
+// The control in focus keeps it, wherever it moved while a save ran; `keep` stands in when that control is gone.
 function render({focus = false, keep = ''} = {}) {
   if (!root || !root.isConnected) return;
-  const was = document.activeElement && root.contains(document.activeElement) && document.activeElement.id ? '#' + CSS.escape(document.activeElement.id) : '';
+  const was = keyOf(document.activeElement, root);
+  keepFolds();
+  drawing = true;
   root.innerHTML = screen();
-  const target = (keep && root.querySelector(keep)) || (!focus && was && root.querySelector(was));
+  drawing = false;
+  for (const [id, value] of Object.entries(S.draft)) { const el = root.querySelector('#' + CSS.escape(id)); if (el) el.value = value; }
+  const target = !focus && ((was && root.querySelector(was)) || (keep && root.querySelector(keep)));
   if (target) target.focus({preventScroll: true});
   else if (focus) root.querySelector('#s1-h').focus({preventScroll: true});
 }
@@ -413,7 +425,10 @@ function onClick(e) {
   if (b && ACTS[b.dataset.act] && !b.disabled) ACTS[b.dataset.act](b);
 }
 
+const isFactor = el => /^se-(dlf$|share-|(hard|easy|rest)-)/.test(el.dataset.in || '');
+
 function onDraft(e) {
+  if (e.type === 'input' && isFactor(e.target)) { S.draft[e.target.id] = e.target.value; return; }
   const el = e.target, b = {'se-weight': 'weight', 'se-wdate': 'date'}[el.dataset.in];
   if (b) { S.body[b] = el.value; return; }
   const k = {'fw-day': 'day', 'fw-time': 'time', 'se-fw-hours': 'hours'}[el.dataset.in];
@@ -426,8 +441,10 @@ function onDraft(e) {
 function onChange(e) {
   const el = e.target, id = el.dataset.in || '', value = el.value;
   if (!S.loaded || !id || id === 'se-weight' || id === 'se-wdate' || id.startsWith('fw-') || id.startsWith('se-fw-')) return;
+  if (drawing) return;
   const keep = '#' + CSS.escape(el.id);
   if (el.type !== 'radio' && !el.checkValidity()) { ctx.say(el.validationMessage || 'Check this field.'); return; }
+  delete S.draft[el.id];
   if (id === 'se-phase') { save(() => ({goalPhase: value}), keep); return; }
   const day = /^se-day-(\d)$/.exec(id);
   if (day) { save(settings => ({week: settings.week.map((type, i) => i === +day[1] ? value : type)}), keep); return; }
@@ -442,18 +459,25 @@ function onChange(e) {
   if (s) save(settings => ({phaseShares: {...settings.phaseShares, [s[1]]: +value / 100}}), keep);
 }
 
+// A redraw puts a half-typed factor back by script, and the browser fires no change for that value on its own.
+function onLeave(e) {
+  if (!drawing && isFactor(e.target) && S.draft[e.target.id] != null && e.target.checkValidity()) onChange(e);
+}
+
 // ---------- the shell's side ----------
-export async function mount(el, shellCtx, {focus = false, state = 'home'} = {}) {
+export async function mount(el, shellCtx, {focus = false, state = 'home', opened = false} = {}) {
   ctx = shellCtx;
   shellState = state;
   if (root !== el) {
+    keepFolds();
     root = el;
+    el.addEventListener('focusout', onLeave);
     el.addEventListener('click', onClick);
     el.addEventListener('input', onDraft);
     el.addEventListener('change', onDraft);
     el.addEventListener('change', onChange);
   }
-  if (focus) S.body = {};
+  if (opened) { S.body = {}; S.draft = {}; }
   render({focus});
   if (state === 'home' && (focus || !S.loaded || S.failed)) {
     const drawn = await load();

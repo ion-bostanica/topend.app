@@ -2,11 +2,13 @@ import {wordmark, dayRing} from './signin.js';
 import * as nutrition from './nutrition.js';
 import * as onboarding from './onboarding.js';
 import * as settings from './settings.js';
+import {keyOf} from './log.js';
 
 export const STEPS = ['Foundation', 'Meals and targets', 'Medication, supplements and care', 'Sleep and training', 'Goals, habits and dependencies', 'Training and day plans', 'Dashboards'];
 const LIVE_STEPS = 2;
 export const PARTS = [['home', 'Home'], ['nutrition', 'Nutrition'], ['more', 'More']];
 const UNDER = {settings: 'more'};
+const COLUMNS = ['nutrition', 'log', 'settings'];
 export const OPENS_ON = 'nutrition';
 export const OFFLINE = 'No connection. Nothing is sent until you’re back online.';
 export const UNREACHABLE = 'TopEnd can’t reach its server.';
@@ -95,7 +97,7 @@ function frameHtml(draw) {
   return `${state === 'offline' ? `<p class="s1-off"><span>${OFFLINE}</span></p>` : ''}`
     + `<header class="s1-bar">${wordmark('gwBar')}<button class="s1-who" type="button" data-act="acct" aria-haspopup="dialog" aria-label="${name}">${init}</button></header>`
     + `<nav class="s1-side" aria-label="Main">${wordmark('gwSide')}<ul class="s1-nav">${nav}</ul>${plus}<button class="s1-who" type="button" data-act="acct" aria-haspopup="dialog"><i aria-hidden="true">${init}</i><span>${email ? `<span class="te-sr">Account, signed in as </span>${wbr(email)}` : 'Account'}</span></button></nav>`
-    + `<div class="s1-main" tabindex="0">${mainHtml(draw)}</div>`
+    + `<div class="s1-main${COLUMNS.includes(view) ? ' s1-main--wide' : ''}" tabindex="0">${mainHtml(draw)}</div>`
     + `<nav class="te-nav s1-tabs" aria-label="Main">${tabs.join('')}</nav>`;
 }
 
@@ -119,13 +121,14 @@ function onboarded() {
 
 function render({focus = false, opened = false} = {}) {
   if (view === 'onboarding') { renderOnboarding({focus}); return; }
-  const was = document.activeElement;
-  const key = was && was.dataset && was.dataset.act ? `[data-act="${was.dataset.act}"]` : '';
+  const was = document.activeElement, key = keyOf(was);
+  const old = live(), scroll = !focus && old && old.dataset.view === view ? old.querySelector('.s1-main').scrollTop : 0;
   const draw = view === 'home' && !arrived;
   if (view === 'home') arrived = true;
   const app = document.createElement('div');
   app.className = 's1 s1-app';
   app.dataset.state = state;
+  app.dataset.view = view;
   app.innerHTML = frameHtml(draw);
   for (const band of app.querySelectorAll('.te-band')) {
     band.style.setProperty('--lv', band.dataset.lv);
@@ -139,12 +142,15 @@ function render({focus = false, opened = false} = {}) {
   const part = app.querySelector('#nu-part');
   if (part) nutrition.mount(part, nutritionCtx(), {focus, state, opened});
   const set = app.querySelector('#se-part');
-  if (set) settings.mount(set, {api: ctx.api, SignedOut: ctx.SignedOut, say: ctx.say, more: () => go('more'), erased}, {focus, state});
+  if (set) settings.mount(set, {api: ctx.api, SignedOut: ctx.SignedOut, say: ctx.say, more: () => go('more'), erased}, {focus, state, opened});
   const heading = app.querySelector('#s1-h, #lg-h') || app.querySelector('.s1-main');
-  const same = key ? [...app.querySelectorAll(key)].find(b => b.getClientRects().length) : null;
+  const same = seen(app, key);
   if (focus) { if (view !== 'log') heading.focus({preventScroll: true}); }
   else if (was && !was.isConnected) (same || heading).focus({preventScroll: true});
+  if (scroll) app.querySelector('.s1-main').scrollTop = scroll;
 }
+
+const seen = (el, key) => key ? [...el.querySelectorAll(key)].find(b => b.getClientRects().length) : null;
 
 // opened: the owner went to this part. Without it a redraw, such as a reconnect, keeps an open edit.
 function show(next, {focus = true, opened = false} = {}) {
@@ -154,7 +160,7 @@ function show(next, {focus = true, opened = false} = {}) {
 }
 
 function logCtx() {
-  return {api: ctx.api, SignedOut: ctx.SignedOut, TimedOut: ctx.TimedOut, say: ctx.say, openSheet, home: () => { view = OPENS_ON; show(state === 'loading' ? 'home' : state, {opened: true}); }, wrote: nutrition.wrote};
+  return {api: ctx.api, SignedOut: ctx.SignedOut, TimedOut: ctx.TimedOut, say: ctx.say, openSheet, closeSheet: closeAccount, home: () => { view = OPENS_ON; show(state === 'loading' ? 'home' : state, {opened: true}); }, wrote: nutrition.wrote};
 }
 
 function erased(part) {
@@ -219,11 +225,15 @@ function remember(me) {
 }
 
 let lastFocus = null;
+let lastKey = '';
 const sheet = () => document.getElementById('sheet');
 
-function openSheet(title, body) {
+// side: on a laptop the sheet stands beside the page's right column instead of over the page (kit.css).
+function openSheet(title, body, {side = false} = {}) {
   const wrap = sheet();
-  if (wrap.hidden) lastFocus = document.activeElement;
+  if (wrap.hidden) { lastFocus = document.activeElement; lastKey = keyOf(lastFocus); }
+  wrap.classList.toggle('sheet-wrap--side', side);
+  root.classList.toggle('has-side', side);
   wrap.innerHTML = `<div class="sheet te-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t"><div class="te-row te-row--between"><h2 class="heading" id="sheet-t">${title}</h2><button class="te-btn te-btn--small" type="button" id="sheet-x" data-act="close">Close</button></div>${body}</div>`;
   wrap.hidden = false;
   root.inert = true;
@@ -243,8 +253,10 @@ function closeAccount({restore = true} = {}) {
   wrap.hidden = true;
   wrap.innerHTML = '';
   root.inert = false;
+  root.classList.remove('has-side');
   if (!restore) return;
-  if (lastFocus && lastFocus.isConnected) lastFocus.focus(); else root.querySelector('#s1-h, #lg-h')?.focus({preventScroll: true});
+  const back = lastFocus && lastFocus.isConnected ? lastFocus : seen(root, lastKey);
+  if (back) back.focus(); else root.querySelector('#s1-h, #lg-h')?.focus({preventScroll: true});
 }
 
 async function signOut() {

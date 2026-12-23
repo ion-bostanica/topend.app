@@ -13,17 +13,14 @@ const WIDTHS = [375, 1440];
 const SCHEMES = ['dark', 'light'];
 const PROPS = ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'min-height', 'border-radius', 'padding-left'];
 
-// What each designed state is built from. The onboarding's body fields and the Targets section are recorded deviations (decisions 25, 31) and are not compared.
+// What each designed state is built from. The onboarding's body fields are a recorded deviation (decision 25) and are not compared; Settings follows docs/design/2026-12-23-laptop-layouts (tests/d1-laptop-layouts.browser.mjs).
 const STATES = {
   welcome: {title: '', parts: ['.ob', '.ob-mark', '.ob .display', '.ob > p:not(.display)', '.ob .te-btn--primary']},
   goal: {title: 'What are you working toward?', parts: ['.ob', '.ob-step', '.ob .title', '.ob header .te-small', '.ob .te-legend', '.ob .te-seg', '.ob .te-seg input:not(:checked) + span', '.ob .te-seg input:checked + span', '.ob .te-row .te-btn--primary', '.ob .te-row .te-btn:not(.te-btn--primary)']},
   more: {title: 'More', parts: ['.top', '.top .title', '.top p', '.te-bands', '.te-band', '.te-band b', '.te-band small']},
-  settings: {title: 'Settings', parts: ['.top', '.top .te-link', '.top .title', '.blk', '.blk .heading', '.blk .te-legend', '.blk .te-seg', '.blk .te-seg input:not(:checked) + span', '.blk .te-seg input:checked + span', '.te-field > label', '.te-input--num', '.te-unit', '.set2']},
 };
 
 const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: 'Europe/Berlin', author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
-const CURRENT = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: {plannedActivityKcal: 600, proteinGPerKg: 2, fatGPerKg: 1}, easy: {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 1},
-  rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 1}, week: ['hard', 'easy', 'hard', 'easy', 'rest', 'hard', 'rest'], goalPhase: 'staySteady', phaseShares: {loseFat: -0.2, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
 
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], {cwd: web, stdio: 'ignore'});
 const stopServer = () => { if (!server.killed) server.kill(); };
@@ -64,9 +61,6 @@ async function kitStates(browser, width, scheme) {
   await page.goto(KIT + '#more');
   await page.getByRole('heading', {level: 1, name: 'More'}).waitFor();
   sig.more = await grab(page, 'more');
-  await page.goto(KIT + '#app-settings');
-  await page.getByRole('heading', {level: 1, name: 'Settings'}).waitFor();
-  sig.settings = await grab(page, 'settings');
   await page.close();
   return sig;
 }
@@ -78,8 +72,6 @@ async function appStates(browser, width, scheme) {
   let profile = null;
   await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => profile ? json(route, 200, profile) : json(route, 404, {}));
-  await page.route('**/api/nutrition/settings', route => json(route, 200, {current: CURRENT, defaults: ['dailyLivingFactor', 'hard', 'easy', 'rest', 'week', 'goalPhase', 'phaseShares', 'fastingWindows']}));
-  await page.route('**/api/nutrition/settings/history', route => json(route, 200, [CURRENT]));
   await page.route('**/api/nutrition/targets?*', route => json(route, 200, []));
   await page.route('**/api/nutrition/days?*', route => json(route, 200, []));
   await page.route('**/api/nutrition/ai-error', route => json(route, 200, {photo: {count: 0}, typed: {count: 0}}));
@@ -97,10 +89,6 @@ async function appStates(browser, width, scheme) {
   await page.locator('nav[aria-label="Main"]').filter({visible: true}).getByRole('button', {name: 'More'}).click();
   await page.getByRole('heading', {level: 1, name: 'More'}).waitFor();
   sig.more = await grab(page, 'more');
-  await page.getByRole('button', {name: /^Settings/}).click();
-  await page.getByRole('heading', {level: 1, name: 'Settings'}).waitFor();
-  await page.waitForSelector('#se-part .te-seg');
-  sig.settings = await grab(page, 'settings');
   await context.close();
   return sig;
 }
