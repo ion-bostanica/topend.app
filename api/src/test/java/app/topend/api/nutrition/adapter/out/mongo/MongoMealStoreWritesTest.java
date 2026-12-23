@@ -7,6 +7,10 @@ import java.util.TreeMap;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
+import app.topend.api.nutrition.application.ConsumptionService;
+import app.topend.api.nutrition.application.port.out.PhotoStore;
+import app.topend.api.nutrition.application.port.out.ProposalStore;
+import app.topend.api.nutrition.application.port.out.VisionExtractionPort;
 import app.topend.api.nutrition.domain.Meal;
 import app.topend.api.nutrition.domain.MealProposal;
 import app.topend.api.nutrition.domain.MealVersion;
@@ -89,6 +93,26 @@ class MongoMealStoreWritesTest {
 			assertThat(this.versions.values()).filteredOn(version -> version.totals().kcal() == 600)
 				.hasSize(current.version() - 1);
 			assertThat(failed || failing == 2).isTrue();
+		}
+	}
+
+	@Test
+	void aDeleteSucceedsAfterAnyOfItsWritesFailedOnce() {
+		ConsumptionService service = new ConsumptionService(Mockito.mock(VisionExtractionPort.class),
+				Mockito.mock(ProposalStore.class), this.store, Mockito.mock(PhotoStore.class));
+		for (int failing = 0; failing < 3; failing++) {
+			this.latest.clear();
+			this.versions.clear();
+			this.store.save(this.first).block();
+			this.writesUntilFailure = failing;
+			assertThatThrownBy(() -> service.delete(this.first.id(), "owner-sub").block()).hasMessage("write failed");
+			this.writesUntilFailure = -1;
+
+			service.delete(this.first.id(), "owner-sub").block();
+
+			assertThat(this.latest.get(this.first.id()).deleted()).isTrue();
+			assertThat(this.versions.values()).extracting(MealVersion::version, MealVersion::deleted)
+				.containsExactly(tuple(1, false), tuple(2, true));
 		}
 	}
 

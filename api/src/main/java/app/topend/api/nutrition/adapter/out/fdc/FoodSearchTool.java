@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -38,6 +40,10 @@ public class FoodSearchTool {
 
 	private final Map<Long, FoodCandidate> returned = new ConcurrentHashMap<>();
 
+	private final AtomicInteger searches = new AtomicInteger();
+
+	private final AtomicLong searchNanos = new AtomicLong();
+
 	public FoodSearchTool(FdcClient fdcClient) {
 		this(fdcClient, SEARCH_LIMIT);
 	}
@@ -51,7 +57,24 @@ public class FoodSearchTool {
 			+ "up to 3 candidate foods with their fdcId, description and per-100 g/ml nutrient values.")
 	public List<FoodMatches> searchFoods(@ToolParam(
 			description = "Plain food names, one per food, e.g. ['red apple', 'grilled chicken breast']") List<String> queries) {
-		return Flux.fromIterable(queries).flatMapSequential(this::search, CONCURRENT_SEARCHES).collectList().block();
+		long start = System.nanoTime();
+		try {
+			return Flux.fromIterable(queries).flatMapSequential(this::search, CONCURRENT_SEARCHES).collectList().block();
+		}
+		finally {
+			this.searches.addAndGet(queries.size());
+			this.searchNanos.addAndGet(System.nanoTime() - start);
+		}
+	}
+
+	/** How many foods were searched during the extraction. */
+	public int searches() {
+		return this.searches.get();
+	}
+
+	/** How long the extraction waited for its searches. */
+	public Duration searchTime() {
+		return Duration.ofNanos(this.searchNanos.get());
 	}
 
 	private Mono<FoodMatches> search(String query) {
