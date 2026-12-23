@@ -47,6 +47,7 @@ management:
 
 topend:
   owner-sub: ${TOPEND_OWNER_SUB:}  # the owner's Google `sub`; the service refuses to start without it
+  warm-up: ${TOPEND_WARM_UP:false}  # one extraction after each start, about 3,000 tokens; on in docker-compose.prod.yml
 
 fdc:
   api-key: ${FDC_API_KEY:}       # https://fdc.nal.usda.gov/api-key-signup

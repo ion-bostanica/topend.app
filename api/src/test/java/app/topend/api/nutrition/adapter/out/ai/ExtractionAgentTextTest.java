@@ -5,6 +5,7 @@ import java.util.List;
 import app.topend.api.nutrition.adapter.out.fdc.FdcClient;
 import app.topend.api.nutrition.application.port.out.VisionExtractionPort;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.BDDMockito;
 import org.mockito.Mockito;
@@ -20,10 +21,14 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** A typed meal runs the same agent on both providers and reports the model and summed tokens (R15, R17, R24). */
+@ExtendWith(OutputCaptureExtension.class)
 class ExtractionAgentTextTest {
 
 	static final String MEAL_JSON = """
@@ -126,6 +131,36 @@ class ExtractionAgentTextTest {
 
 		Mockito.verify(model, Mockito.times(2)).call(BDDMockito.any(Prompt.class));
 		assertThat(extraction.tokens()).isEqualTo(8500 + 9700);
+	}
+
+	@Test
+	void oneLineOfNumbersPerExtractionNeverTheMeal(CapturedOutput output) {
+		AnthropicChatModel model = Mockito.mock(AnthropicChatModel.class);
+		BDDMockito.given(model.getOptions()).willReturn(AnthropicChatOptions.builder().build());
+		searchesThenAnswers(model);
+
+		new AnthropicExtractionAdapter(model, fdcClient).extractFromText("two boiled eggs").block();
+
+		assertThat(output.getAll().lines().filter(line -> line.contains("Extraction:"))).singleElement()
+			.asString()
+			.containsPattern("Extraction: rounds \\[\\d+ ms 8500 tokens, \\d+ ms 9700 tokens\\], "
+					+ "searches 1 in \\d+ ms, total \\d+ ms 18200 tokens$")
+			.doesNotContain("egg");
+		assertThat(output.getAll()).doesNotContain("boiled");
+	}
+
+	@Test
+	void aFailedExtractionLogsItsNumbersToo(CapturedOutput output) {
+		AnthropicChatModel model = Mockito.mock(AnthropicChatModel.class);
+		BDDMockito.given(model.getOptions()).willReturn(AnthropicChatOptions.builder().build());
+		BDDMockito.given(model.call(BDDMockito.any(Prompt.class))).willThrow(new IllegalStateException("no eggs"));
+
+		assertThatThrownBy(() -> new AnthropicExtractionAdapter(model, fdcClient).extractFromText("eggs").block())
+			.isInstanceOf(IllegalStateException.class);
+
+		assertThat(output.getAll().lines().filter(line -> line.contains("Extraction:"))).singleElement()
+			.asString()
+			.containsPattern("Extraction: rounds \\[\\d+ ms 0 tokens\\], searches 0 in 0 ms, total \\d+ ms 0 tokens$");
 	}
 
 	@Test

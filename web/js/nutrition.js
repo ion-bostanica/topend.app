@@ -1,5 +1,5 @@
 import * as pending from './pending.js';
-import {toWall, fromWall, deviceZone, totals, scaled, toItem, mealName, checkHtml, badPortion, changePortion, removeFood, addFood, level, figSize, applyVars, esc, n, r4, btn, blk, line} from './log.js';
+import {toWall, fromWall, deviceZone, totals, scaled, toItem, mealName, checkHtml, badPortion, changePortion, removeFood, addFood, level, figSize, applyVars, keptWhere, esc, n, r4, btn, blk, line} from './log.js';
 
 export const FEW = 3;
 const DAYS = 7;
@@ -41,6 +41,7 @@ function dayTotals(date) {
   for (const m of dayOf(date).meals) { const x = mealTotals(m); t.k += x.k; t.p += x.p; t.c += x.c; t.f += x.f; }
   return t;
 }
+const mealsOf = date => [...dayOf(date).meals].sort((a, b) => String(a.eatenAt).localeCompare(String(b.eatenAt)));
 const isFast = date => !!(targetOf(date) && targetOf(date).fast);
 const topOf = date => { const t = targetOf(date), k = t ? +t.kcal : 0; return k > 0 ? k : 0; };
 
@@ -55,7 +56,7 @@ const macro = (label, v, max) => band({name: label, sub: v > max ? `${n(v - max)
 const sourceWord = m => m.source === 'typed' ? 'typed' : 'from a photo';
 function dayLevel(date) {
   const top = topOf(date), k = dayTotals(date).k;
-  return level('n-day', {h: 380, lv: k / top, top: ['Top end', n(top) + ' kcal'], fig: n(Math.max(0, top - k)), cap: 'kcal of headroom', over: ['+' + n(k - top), 'kcal over the top end'],
+  return level('n-day', {h: 380, fit: true, lv: k / top, top: ['Top end', n(top) + ' kcal'], fig: n(Math.max(0, top - k)), cap: 'kcal of headroom', over: ['+' + n(k - top), 'kcal over the top end'],
     layers: dayOf(date).meals.map(m => ({w: mealTotals(m).k, name: esc(mealName(m.items)), sub: `${hhmm(m.eatenAt)}, ${sourceWord(m)}`, num: n(mealTotals(m).k)})),
     label: `Energy: ${n(k)} of ${n(top)} kilocalories counted`});
 }
@@ -99,7 +100,7 @@ ${aiLine(m)}<div class="te-row">${btn('Change', 'n-edit', ' te-btn--small', ` da
 }
 
 function mealsHtml(date) {
-  const meals = [...dayOf(date).meals].sort((a, b) => String(a.eatenAt).localeCompare(String(b.eatenAt)));
+  const meals = mealsOf(date);
   if (!meals.length && isFast(date)) return '';
   if (!meals.length && date === today()) {
     const top = topOf(date);
@@ -127,7 +128,7 @@ function unsentHtml() {
     const what = u.kind === 'photo' ? 'Meal photo' : `“${esc(u.text)}”`, at = madeAt(u.takenAt), name = `${u.kind === 'photo' ? 'meal photo' : esc(u.text)}, made at ${at}`;
     return `<div class="s1-row"><div><strong>${what}</strong><br><span class="te-small te-soft">Made at ${at}</span></div><div class="te-row">${btn('Send', 'n-send', ' te-btn--small te-btn--primary', ` data-id="${esc(u.id)}" aria-label="Send ${name}"`)}${btn('Discard', 'n-drop', ' te-btn--small', ` data-id="${esc(u.id)}" aria-label="Discard ${name}"`)}</div></div>`;
   }).join('');
-  return `<section class="blk blk--rows" aria-labelledby="nu-us-h"><h2 class="heading" id="nu-us-h">Not sent yet</h2><p class="te-small te-soft">Kept on this device until you send or discard it.</p>${rows}</section>`;
+  return `<section class="blk blk--rows" aria-labelledby="nu-us-h"><h2 class="heading" id="nu-us-h">Not sent yet</h2><p class="te-small te-soft">${keptWhere(S.unsent)}</p>${rows}</section>`;
 }
 
 function waitingHtml() {
@@ -166,14 +167,26 @@ function keyOf(el) {
   return '';
 }
 
-function render({focus = false, keep = ''} = {}) {
+const control = (act, id) => `[data-act="${act}"][data-id="${CSS.escape(id)}"]`;
+const placeOf = el => el ? el.getBoundingClientRect().top : null;
+
+// The day's height follows what is eaten, so the control that gets the focus is put back at the place it
+// had on screen: its own, or `place` when it stands in for another one or comes back after an edit.
+function render({focus = false, keep = '', place = null} = {}) {
   if (!root || !root.isConnected) return;
-  const was = keyOf(document.activeElement);
+  const was = keyOf(document.activeElement), held = keep || (focus ? '' : was);
+  const before = place ?? (held ? placeOf(root.querySelector(held)) : null);
   root.innerHTML = S.edit ? editScreen() : dayScreen();
   applyVars(root);
   const target = (keep && root.querySelector(keep)) || (!focus && was && root.querySelector(was));
-  if (target) target.focus({preventScroll: true});
-  else if (focus) root.querySelector('#s1-h').focus({preventScroll: true});
+  const main = root.closest('.s1-main');
+  if (target) {
+    target.focus({preventScroll: true});
+    if (before !== null) main.scrollTop += placeOf(target) - before;
+  } else if (focus) {
+    root.querySelector('#s1-h').focus({preventScroll: true});
+    main.scrollTop = 0;
+  }
 }
 
 // ---------- the calls ----------
@@ -263,21 +276,33 @@ function startEdit(id) {
   if (!m) return;
   S.busy = '';
   S.adding = '';
-  S.edit = {id, name: mealName(m.items), items: (m.items || []).map(it => toItem(it, 'confirmed')), time: toWall(Date.parse(m.eatenAt), tz()), from: id};
+  const place = placeOf(root.querySelector(control('n-edit', id)));
+  S.edit = {id, place, name: mealName(m.items), items: (m.items || []).map(it => toItem(it, 'confirmed')), time: toWall(Date.parse(m.eatenAt), tz()), from: id};
   render({focus: true});
-  root.closest('.s1-main').scrollTop = 0;
   ctx.say('Change the meal');
 }
 
 function endEdit(say) {
-  const id = S.edit && S.edit.from;
+  const {from, place} = S.edit;
   S.edit = null;
-  render({keep: id ? `[data-act="n-edit"][data-id="${CSS.escape(id)}"]` : '#s1-h'});
+  render({focus: true, keep: control('n-edit', from), place});
   if (say) ctx.say(say);
 }
 
+// 409: another write changed or deleted the meal first. 404: it is no longer stored. The day is read again.
+const outdated = res => !!res && (res.status === 409 || res.status === 404);
+
+async function refused(res, id, what, where) {
+  const known = S.days;
+  if (await load() === false) return;
+  const read = S.days !== known;
+  if (res.status === 404) putMeal(id, null);
+  render({focus: true, ...where});
+  ctx.say(`${what} This meal ${res.status === 404 ? 'is no longer stored' : 'was changed or deleted meanwhile'}. ${read ? 'The day is up to date now.' : 'Open Nutrition again to see the day.'}`);
+}
+
 async function saveEdit() {
-  const edit = S.edit;
+  const edit = S.edit, id = edit.id;
   const eaten = fromWall(S.edit.time, tz());
   if (!eaten) { ctx.say('Enter the meal time.'); root.querySelector('#p-time')?.focus(); return; }
   if (badPortion(checking())) return;
@@ -292,16 +317,20 @@ async function saveEdit() {
   wrote();
   if (S.edit !== edit) { if (S.loaded) reload(); return; }
   S.busy = '';
+  if (outdated(res)) {
+    S.edit = null;
+    return refused(res, id, 'Not changed.', {keep: control('n-edit', id), place: edit.place});
+  }
   if (!res || !res.ok) {
     render({keep: '[data-act="n-ed-save"]'});
     ctx.say('Not changed. TopEnd can’t reach its server. Try again.');
     return;
   }
-  const id = S.edit.id, meal = await res.json().catch(() => null);
+  const meal = await res.json().catch(() => null);
   if (meal) putMeal(id, meal);
   S.edit = null;
   await load();
-  render({keep: `[data-act="n-edit"][data-id="${CSS.escape(id)}"]`});
+  render({focus: true, keep: control('n-edit', id), place: edit.place});
   ctx.say('Changed. The earlier version is kept.');
 }
 
@@ -321,15 +350,18 @@ async function deleteMeal(id) {
     if (e instanceof ctx.SignedOut) return;
   }
   wrote();
+  if (outdated(res)) return refused(res, id, 'Not deleted.', {keep: control('n-delete', id)});
   if (!res || !res.ok) {
-    render();
-    root.querySelector(`[data-act="n-delete"][data-id="${CSS.escape(id)}"]`)?.focus();
+    render({keep: control('n-delete', id)});
     ctx.say('Not deleted. TopEnd can’t reach its server. Try again.');
     return;
   }
+  const at = mealsOf(S.dates[S.sel]).findIndex(m => m.id === id);
   putMeal(id, null);
   await load();
-  render({focus: true});
+  const left = mealsOf(S.dates[S.sel]), next = left[Math.min(Math.max(at, 0), left.length - 1)];
+  const place = placeOf(root.querySelector(control('n-delete', id)));
+  render({focus: true, keep: next ? control('n-delete', next.id) : '', place});
   ctx.say('Deleted. It no longer counts.');
 }
 

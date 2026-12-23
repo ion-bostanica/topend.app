@@ -15,6 +15,9 @@ public interface MealStore {
 	 */
 	Mono<Meal> save(Meal meal);
 
+	/** Puts this latest version into the history when a write that failed half-way left it out. */
+	Mono<Void> completeHistory(Meal latest);
+
 	Mono<Meal> findById(String id);
 
 	/** Latest versions, not deleted, of meals with a proposal, eaten in [from, to). */
