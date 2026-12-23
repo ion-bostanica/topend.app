@@ -361,13 +361,82 @@ test('a save that ends while the next field is being typed in keeps its focus, i
   expect(calls.settings.at(-1)).toEqual({hard: {plannedActivityKcal: 700, proteinGPerKg: 2.4, fatGPerKg: 1}});
 });
 
+test('a factor typed and put back to its old value is not saved, and keeps "default" (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  await unfold(page);
+  for (const [id, typed, old] of [['#se-dlf', '1.3', '1.2'], ['#se-hard-act', '700', '600'], ['#se-easy-p', '2', '1.8'], ['#se-share-loseFat', '-20', '-15']]) {
+    await page.locator(id).fill(typed);
+    await page.locator(id).fill(old);
+    await page.locator(id).press('Tab');
+  }
+  await page.locator('#se-rest-f').fill('0.9');
+  await page.locator('#se-rest-f').press('Tab');
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  expect(calls.settings).toEqual([{rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 0.9}}]);
+  await expect(page.locator('.te-tag', {hasText: 'default'})).toHaveCount(DEFAULTS.length - 1);
+  await expect(page.locator('.history tbody tr')).toHaveCount(2);
+});
+
+test('a factor put back while its change is still being saved is saved too', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  await unfold(page);
+  await slowSaves(page);
+  const factor = page.locator('#se-dlf');
+  await factor.fill('1.3');
+  await factor.press('Enter');
+  await factor.fill('1.2');
+  await factor.press('Enter');
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  expect(calls.settings).toEqual([{dailyLivingFactor: 1.3}, {dailyLivingFactor: 1.2}]);
+  await expect(factor).toHaveValue('1.2');
+});
+
+test('a lost connection and a reconnect save no half-typed factor: it stays in its field, in focus, and is saved on leaving it', async ({page, context}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  await unfold(page);
+  const factor = page.locator('#se-hard-act'), main = page.locator('.s1-main');
+  await factor.fill('650');
+  const before = await main.evaluate(el => el.scrollTop);
+  for (const [offline, state] of [[true, 'offline'], [false, 'home']]) {
+    await context.setOffline(offline);
+    await expect(page.locator('.s1-app')).toHaveAttribute('data-state', state);
+    await expect(factor).toBeFocused();
+    await expect(factor).toHaveValue('650');
+  }
+  await page.waitForTimeout(300);
+  await expect(factor).toBeFocused();
+  expect(await main.evaluate(el => el.scrollTop)).toBe(before);
+  expect(calls.settings).toEqual([]);
+  await factor.press('Tab');
+  await expect.poll(() => calls.settings).toEqual([{hard: {plannedActivityKcal: 650, proteinGPerKg: 2, fatGPerKg: 1}}]);
+});
+
+test('a weight typed while the one before it is being saved stays in the field and can be saved next (R80)', async ({page}) => {
+  const calls = await setup(page);
+  await openSettings(page);
+  await slowSaves(page);
+  const weight = page.getByLabel('Body weight');
+  await weight.fill('78.4');
+  await page.getByRole('button', {name: 'Save the weight'}).click();
+  await weight.fill('79.1');
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  await expect(weight).toHaveValue('79.1');
+  await page.getByRole('button', {name: 'Save the weight'}).click();
+  await expect.poll(() => calls.profile.map(p => p.weightKg)).toEqual([78.4, 79.1]);
+  await expect(page.locator('.se-targets')).toContainText('From 79.1 kg');
+  await expect(weight).toHaveValue('79.1');
+});
+
 test('no sideways overflow at any width; the columns stand side by side from 1200 px, and below it weight, goal, targets, folds and data follow each other', async ({page}) => {
   await setup(page);
   await openSettings(page);
   const read = () => page.evaluate(() => ['.se-body', '.se-goal', '.se-targets', '.te-folds', '.se-data'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return {x: Math.round(r.x), y: Math.round(r.y), right: Math.round(r.right), bottom: Math.round(r.bottom)}; }));
   for (const open of [false, true]) {
     if (open) await unfold(page);
-    for (const width of [375, 900, 1199, 1200, 1440, 2046]) {
+    for (const width of [375, 900, 1199, 1200, 1440, 2046, 2550]) {
       await page.setViewportSize({width, height: 900});
       expect(await page.evaluate(() => { const m = document.querySelector('.s1-main'); return [document.documentElement.scrollWidth - innerWidth, m.scrollWidth - m.clientWidth]; }), `at ${width}`).toEqual([0, 0]);
       const [body, goal, next, folds, data] = await read();

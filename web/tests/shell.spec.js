@@ -168,6 +168,43 @@ test('going offline while the shell is open shows the no-connection notice; comi
   expect(asked).toBe(1);
 });
 
+test('a reconnect keeps the control in focus and the scroll position, on Home and on More', async ({page, context}) => {
+  await page.setViewportSize({width: 375, height: 400});
+  await openHome(page);
+  const main = page.locator('.s1-main'), reconnect = async () => {
+    await context.setOffline(true);
+    await expect(shell(page)).toHaveAttribute('data-state', 'offline');
+    await context.setOffline(false);
+    await expect(shell(page)).toHaveAttribute('data-state', 'home');
+  };
+  await main.focus();
+  await main.evaluate(el => { el.scrollTop = 300; });
+  await reconnect();
+  await expect(main).toBeFocused();
+  expect(await main.evaluate(el => el.scrollTop)).toBe(300);
+  await page.getByRole('button', {name: 'More', exact: true}).filter({visible: true}).click();
+  const settings = page.getByRole('button', {name: /^Settings/});
+  await settings.focus();
+  await reconnect();
+  await expect(settings).toBeFocused();
+});
+
+test('a reconnect reads the week again and keeps the control in focus and the scroll position on Nutrition', async ({page, context}) => {
+  await page.setViewportSize({width: 375, height: 400});
+  await openApp(page);
+  const main = page.locator('.s1-main'), day = page.locator('.te-day').nth(2);
+  await day.focus();
+  await main.evaluate(el => { el.scrollTop = 120; });
+  await context.setOffline(true);
+  await expect(shell(page)).toHaveAttribute('data-state', 'offline');
+  const read = page.waitForResponse(/nutrition\/days/);
+  await context.setOffline(false);
+  await read;
+  await expect(shell(page)).toHaveAttribute('data-state', 'home');
+  await expect(day).toBeFocused();
+  expect(await main.evaluate(el => el.scrollTop)).toBe(120);
+});
+
 test('a 502 from the service counts as the service not answering', async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('topend.signedIn', '1'));
   await mockMe(page, {status: 502});

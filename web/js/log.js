@@ -198,13 +198,17 @@ function tokensOf(p) {
 }
 export const isOver = p => tokensOf(p).total > TOP_TOKENS || (+p.durationMs || 0) > TOP_MS;
 
+const PROVIDERS = {anthropic: 'Anthropic', openai: 'OpenAI'};
+const providerName = p => PROVIDERS[p.provider] || p.provider || '';
+
+// Over by less than the tenth of a second that shows still reads as over.
 function costHtml(p) {
-  const tok = tokensOf(p), ms = +p.durationMs || 0, late = ms - TOP_MS, extra = tok.total - TOP_TOKENS;
+  const tok = tokensOf(p), past = (+p.durationMs || 0) - TOP_MS, late = past > 0 ? Math.max(past, 100) : past, ms = TOP_MS + late, extra = tok.total - TOP_TOKENS;
   const time = `Time is over its top end by ${sec(late)} s`, tokens = `okens are over their top end by ${n(extra)}`;
   const verdict = late > 0 && extra > 0 ? `${time}, and t${tokens}.` : late > 0 ? `${time}.` : extra > 0 ? `T${tokens}.` : 'Inside both top ends.';
   return `<p><strong>${verdict}</strong> ${p.source === 'typed' ? 'Typed meal' : 'Meal photo'}${p.createdAt ? `, ${hhmm(p.createdAt)}` : ''}.</p>
 <div class="te-bands">${band({name: 'Time', sub: late > 0 ? `${sec(late)} s over the top end` : `${sec(-late)} s of headroom`, num: `${sec(ms)} s`, of: `of ${sec(TOP_MS)} s`, lv: ms / TOP_MS})}${band({name: 'Tokens', sub: extra > 0 ? `${n(extra)} over the top end` : `${n(-extra)} of headroom`, num: n(tok.total), of: `of ${n(TOP_TOKENS)}`, lv: tok.total / TOP_TOKENS})}</div>
-<dl class="te-lines">${line('Provider', esc(p.provider || 'Unknown'))}${p.model ? line('Model', esc(p.model)) : ''}${tok.i != null ? line('Tokens sent', n(tok.i)) + line('Tokens in the answer', n(tok.o)) : ''}</dl>
+<dl class="te-lines">${line('Provider', esc(providerName(p) || 'Unknown'))}${p.model ? line('Model', esc(p.model)) : ''}${tok.i != null ? line('Tokens sent', n(tok.i)) + line('Tokens in the answer', n(tok.o)) : ''}</dl>
 <section class="te-stack" aria-labelledby="ae-h"><h3 id="ae-h">How far the AI was off</h3><p class="te-small te-soft">Its proposal against what you confirmed, on average, over every meal logged in TopEnd.</p><div class="te-stack" id="ae-rows" aria-busy="true"><p class="te-small te-soft">Loading the averages.</p></div></section>`;
 }
 
@@ -394,7 +398,7 @@ const proposalLevel = () => S.day ? dayLevel('p-level', {h: 480, foot: WIDE.matc
 function proposalHtml() {
   const p = S.proposal, count = S.items.length, any = count > 0;
   return head('Check the proposal', 'Correct a portion, remove what is wrong, add what is missing. TopEnd does the sums.')
-    + `<div class="lg-grid${S.day ? '' : ' lg-grid--one'}"><div class="lg-energy">${proposalLevel()}</div><section class="te-sheet lg-sheet${S.day ? ' te-sheet--dock' : ''}" aria-label="AI proposal"><p class="te-small te-soft">${esc(p.provider || 'The AI')} found ${p.items.length} ${p.items.length === 1 ? 'food' : 'foods'}. Nothing is counted until you add it.</p>
+    + `<div class="lg-grid${S.day ? '' : ' lg-grid--one'}"><div class="lg-energy">${proposalLevel()}</div><section class="te-sheet lg-sheet${S.day ? ' te-sheet--dock' : ''}" aria-label="AI proposal"><p class="te-small te-soft">${esc(providerName(p) || 'The AI')} found ${p.items.length} ${p.items.length === 1 ? 'food' : 'foods'}. Nothing is counted until you add it.</p>
 ${checkHtml(S.items, S.time, S.busy, S.adding)}
 <div class="te-row">${btn(saveLabel(), 'lg-save', ' te-btn--primary', any && !S.busy ? '' : ' disabled')}${btn('Discard', 'lg-reject', '', S.busy ? ' disabled' : '')}</div>
 <div>${costLink(p)}</div></section></div>`;

@@ -488,7 +488,7 @@ const places = (page, selectors) => page.evaluate(list => list.map(s => { const 
 test('no sideways overflow at any width; week, level and meals stand side by side from 1200 px and stack below it', async ({page}) => {
   await setup(page, {fast: ['2026-12-21'], meals: [meal('a', TODAY, '07:00', 1200, {name: 'Oats with yogurt, blueberries, almonds and honey'}), meal('b', TODAY, '11:30', 600, {name: 'Chicken salad'})]});
   await open(page);
-  for (const width of [375, 900, 1199, 1200, 1440, 2046]) {
+  for (const width of [375, 900, 1199, 1200, 1440, 2046, 2550]) {
     await page.setViewportSize({width, height: 900});
     expect(await page.evaluate(() => { const m = document.querySelector('.s1-main'); return [document.documentElement.scrollWidth - innerWidth, m.scrollWidth - m.clientWidth]; }), `at ${width}`).toEqual([0, 0]);
     const [week, level, meals, macros] = await places(page, ['.nu-week', '.nu-level', '.nu-meals', '.nu-macros']);

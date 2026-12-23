@@ -109,7 +109,7 @@ function renderOnboarding({focus}) {
   app.className = 's1 s1-app s1-app--ob';
   app.dataset.state = state;
   app.innerHTML = `${state === 'offline' ? `<p class="s1-off"><span>${OFFLINE}</span></p>` : ''}<div class="ob-wrap" id="ob-part"></div>`;
-  root.replaceChildren(app);
+  settings.redraw(() => root.replaceChildren(app));
   onboarding.mount(app.querySelector('#ob-part'), {api: ctx.api, SignedOut: ctx.SignedOut, say: ctx.say, done: onboarded}, {focus});
 }
 
@@ -119,7 +119,7 @@ function onboarded() {
   show('home');
 }
 
-function render({focus = false, opened = false} = {}) {
+function render({focus = false, opened = false, reload = false} = {}) {
   if (view === 'onboarding') { renderOnboarding({focus}); return; }
   const was = document.activeElement, key = keyOf(was);
   const old = live(), scroll = !focus && old && old.dataset.view === view ? old.querySelector('.s1-main').scrollTop : 0;
@@ -137,14 +137,14 @@ function render({focus = false, opened = false} = {}) {
     band.style.setProperty('--pfrom', '0');
   }
   app.addEventListener('click', onClick);
-  root.replaceChildren(app);
+  settings.redraw(() => root.replaceChildren(app));
   if (view === 'log' && log) logMounted = log.mount(app.querySelector('.s1-main'), logCtx(), {focus});
   const part = app.querySelector('#nu-part');
-  if (part) nutrition.mount(part, nutritionCtx(), {focus, state, opened});
+  if (part) nutrition.mount(part, nutritionCtx(), {focus, state, opened, reload});
   const set = app.querySelector('#se-part');
-  if (set) settings.mount(set, {api: ctx.api, SignedOut: ctx.SignedOut, say: ctx.say, more: () => go('more'), erased}, {focus, state, opened});
+  if (set) settings.mount(set, {api: ctx.api, SignedOut: ctx.SignedOut, say: ctx.say, more: () => go('more'), erased}, {focus, state, opened, reload});
   const heading = app.querySelector('#s1-h, #lg-h') || app.querySelector('.s1-main');
-  const same = seen(app, key);
+  const same = was && was.matches('.s1-main') ? app.querySelector('.s1-main') : seen(app, key);
   if (focus) { if (view !== 'log') heading.focus({preventScroll: true}); }
   else if (was && !was.isConnected) (same || heading).focus({preventScroll: true});
   if (scroll) app.querySelector('.s1-main').scrollTop = scroll;
@@ -153,9 +153,9 @@ function render({focus = false, opened = false} = {}) {
 const seen = (el, key) => key ? [...el.querySelectorAll(key)].find(b => b.getClientRects().length) : null;
 
 // opened: the owner went to this part. Without it a redraw, such as a reconnect, keeps an open edit.
-function show(next, {focus = true, opened = false} = {}) {
+function show(next, {focus = true, opened = false, reload = false} = {}) {
   state = next;
-  render({focus, opened});
+  render({focus, opened, reload});
   if (view !== 'log' || ANNOUNCE[state]) ctx.say(ANNOUNCE[state] || SAY[view] || greeting());
 }
 
@@ -191,13 +191,15 @@ async function openLog() {
   render({focus: true});
 }
 
-async function ask() {
-  show('loading');
+// quiet: the connection came back by itself, so the screen stays, with its focus and scroll, until the answer.
+async function ask({quiet = false} = {}) {
+  if (!quiet) show('loading');
   const answer = await ctx.askMe();
   if (answer.state === 'signedout') return;
   if (answer.me) remember(answer.me);
+  const settingUp = view === 'onboarding';
   if (answer.state === 'home' && !(await gate())) return;
-  show(answer.state);
+  show(answer.state, {focus: !quiet || settingUp !== (view === 'onboarding'), reload: true});
 }
 
 // R84: no profile yet, so onboarding comes before the first screen. Any other answer leaves the shell as it is.
@@ -282,7 +284,7 @@ const ACTIONS = {
   acct: openAccount,
   part: b => go(b.dataset.id),
   'log-open': openLog,
-  retry: ask,
+  retry: () => ask(),
   install: onInstall,
   notnow: () => { store.set(DISMISSED, '1'); show('home'); },
 };
@@ -307,7 +309,7 @@ function wire() {
   wired = true;
   sheet().addEventListener('click', onSheetClick);
   addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet().hidden) closeAccount(); });
-  addEventListener('online', () => { if (live() && (state === 'offline' || state === 'unreachable')) ask(); });
+  addEventListener('online', () => { if (live() && (state === 'offline' || state === 'unreachable')) ask({quiet: true}); });
   addEventListener('offline', () => { if (live() && state !== 'offline') show('offline', {focus: false}); });
   ctx.install.listeners.add(() => { if (live() && state === 'home' && view !== 'onboarding') render(); });
 }

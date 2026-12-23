@@ -65,6 +65,16 @@ function range(field) {
   return low === high ? low : `${low} to ${high}`;
 }
 
+// Each factor's field: the value it shows, and the change that a new value makes.
+const dayFactor = (type, field, shown = x => x) => ({shown: c => shown(c[type][field]), change: value => c => ({[type]: {...c[type], [field]: value}})});
+const FACTOR = {'se-dlf': {shown: c => c.dailyLivingFactor, change: value => () => ({dailyLivingFactor: value})}};
+for (const [type] of DAY_TYPES) {
+  FACTOR[`se-${type}-act`] = dayFactor(type, 'plannedActivityKcal', x => Math.round(+x || 0));
+  FACTOR[`se-${type}-p`] = dayFactor(type, 'proteinGPerKg');
+  FACTOR[`se-${type}-f`] = dayFactor(type, 'fatGPerKg');
+}
+for (const [key] of GOALS) FACTOR[`se-share-${key}`] = {shown: c => Math.round((c.phaseShares[key] || 0) * 100), change: value => c => ({phaseShares: {...c.phaseShares, [key]: value / 100}})};
+
 const windowText = w => `${cap(w.startDay)} ${hhmm(w.startTime)} for ${n(w.hours)} h`;
 function windowRow(w) {
   const what = windowText(w);
@@ -87,10 +97,10 @@ function fastingHtml() {
 function factorsHtml() {
   const c = S.current;
   const day = ([type, label]) => {
-    const f = c[type];
-    return `<div class="te-field"><span class="te-legend">${label} days${tag(type)}</span><div class="set3">${numField(`se-${type}-act`, 'Planned activity', Math.round(+f.plannedActivityKcal || 0), 'kcal', 'step="50" min="0" max="3000" required')}${numField(`se-${type}-p`, 'Protein', f.proteinGPerKg, 'g/kg', 'step="0.1" min="0" max="5" required')}${numField(`se-${type}-f`, 'Fat', f.fatGPerKg, 'g/kg', 'step="0.1" min="0" max="5" required')}</div></div>`;
+    const f = field => FACTOR[`se-${type}-${field}`].shown(c);
+    return `<div class="te-field"><span class="te-legend">${label} days${tag(type)}</span><div class="set3">${numField(`se-${type}-act`, 'Planned activity', f('act'), 'kcal', 'step="50" min="0" max="3000" required')}${numField(`se-${type}-p`, 'Protein', f('p'), 'g/kg', 'step="0.1" min="0" max="5" required')}${numField(`se-${type}-f`, 'Fat', f('f'), 'g/kg', 'step="0.1" min="0" max="5" required')}</div></div>`;
   };
-  const share = ([key, label]) => numField(`se-share-${key}`, label, Math.round((c.phaseShares[key] || 0) * 100), '%', 'step="1" min="-50" max="50" required');
+  const share = ([key, label]) => numField(`se-share-${key}`, label, FACTOR[`se-share-${key}`].shown(c), '%', 'step="1" min="-50" max="50" required');
   return fold('factors', 'Factors', `Daily living ${figure(c.dailyLivingFactor)}, protein ${range('proteinGPerKg')} and fat ${range('fatGPerKg')} g/kg`, `<p class="te-small te-soft">Marked default until you change them. A change applies from today; earlier days keep the targets they had.</p>`
     + numField('se-dlf', `Daily living factor${tag('dailyLivingFactor')}`, c.dailyLivingFactor, '×', 'step="0.05" min="1" max="2.5" required', 'Resting energy times this is the energy of a day without training.')
     + DAY_TYPES.map(day).join('')
@@ -146,6 +156,12 @@ function screen() {
 }
 
 let drawing = false;
+// A field taken off the page by a redraw was not left by the owner, so nothing in it is saved.
+export function redraw(draw) {
+  drawing = true;
+  try { draw(); } finally { drawing = false; }
+}
+
 function keepFolds() {
   for (const el of root ? root.querySelectorAll('details[data-fold]') : []) S.folds[el.dataset.fold] = el.open;
 }
@@ -155,9 +171,7 @@ function render({focus = false, keep = ''} = {}) {
   if (!root || !root.isConnected) return;
   const was = keyOf(document.activeElement, root);
   keepFolds();
-  drawing = true;
-  root.innerHTML = screen();
-  drawing = false;
+  redraw(() => { root.innerHTML = screen(); });
   for (const [id, value] of Object.entries(S.draft)) { const el = root.querySelector('#' + CSS.escape(id)); if (el) el.value = value; }
   const target = !focus && ((was && root.querySelector(was)) || (keep && root.querySelector(keep)));
   if (target) target.focus({preventScroll: true});
@@ -213,6 +227,7 @@ async function drain() {
   while (s.queue.length) {
     while (s.queue.length) {
       const job = s.queue[0];
+      if (job.same && job.same()) { s.queue.shift(); continue; }
       let res = null;
       keep = job.keep;
       try {
@@ -237,13 +252,15 @@ async function drain() {
   }
   s.busy = false;
   s.last = '';
+  if (!saved && !failed) return;
   render({keep});
   ctx.say(!failed ? 'Saved. Your targets are updated.' : `${saved ? 'Not every change is saved.' : 'Not saved.'} ${failed}`);
 }
 
-function save(change, keep, key = '') {
+// same: asked when the change's turn comes, so a value put back while the first change is being saved is sent.
+function save(change, keep, {key = '', same} = {}) {
   enqueue({
-    key, keep,
+    key, keep, same,
     send: () => put('/api/nutrition/settings', change(S.current)),
     take: settings => { S.current = settings.current; S.defaults = settings.defaults || []; },
   });
@@ -252,11 +269,14 @@ function save(change, keep, key = '') {
 function saveWeight() {
   const weight = root.querySelector('#se-weight'), date = root.querySelector('#se-wdate');
   for (const el of [weight, date]) if (!el.checkValidity()) { el.focus(); ctx.say(el.validationMessage || 'Check this field.'); return; }
-  const weightKg = +weight.value, weightDate = date.value;
+  const weightKg = +weight.value, weightDate = date.value, sent = {weight: weight.value, date: date.value};
   enqueue({
     key: `weight ${weightKg} ${weightDate}`, keep: '[data-act="se-weigh"]',
     send: () => { const p = S.profile; return put('/api/nutrition/profile', {heightCm: p.heightCm, birthDate: p.birthDate, sex: p.sex, weightKg, weightDate, zone: p.zone}); },
-    take: profile => { S.profile = profile; S.body = {}; },
+    take: profile => {
+      S.profile = profile;
+      for (const field of ['weight', 'date']) if (S.body[field] === sent[field]) delete S.body[field];
+    },
   });
 }
 
@@ -410,13 +430,13 @@ const ACTS = {
     save(settings => {
       const list = windows(settings), at = list.findIndex(w => JSON.stringify(w) === gone);
       return {fastingWindows: list.filter((w, i) => i !== at)};
-    }, '#se-fw-day', `remove ${gone}`);
+    }, '#se-fw-day', {key: `remove ${gone}`});
   },
   'se-fw-add': () => {
     const hours = root.querySelector('#se-fw-hours'), time = root.querySelector('#se-fw-time');
     for (const el of [time, hours]) if (!el.checkValidity()) { el.focus(); ctx.say(el.validationMessage || 'Check this field.'); return; }
     const added = {startDay: S.fw.day, startTime: S.fw.time, hours: +S.fw.hours};
-    save(settings => ({fastingWindows: [...windows(settings), added]}), '[data-act="se-fw-add"]', `add ${JSON.stringify(added)}`);
+    save(settings => ({fastingWindows: [...windows(settings), added]}), '[data-act="se-fw-add"]', {key: `add ${JSON.stringify(added)}`});
   },
 };
 
@@ -425,7 +445,7 @@ function onClick(e) {
   if (b && ACTS[b.dataset.act] && !b.disabled) ACTS[b.dataset.act](b);
 }
 
-const isFactor = el => /^se-(dlf$|share-|(hard|easy|rest)-)/.test(el.dataset.in || '');
+const isFactor = el => (el.dataset.in || '') in FACTOR;
 
 function onDraft(e) {
   if (e.type === 'input' && isFactor(e.target)) { S.draft[e.target.id] = e.target.value; return; }
@@ -448,15 +468,8 @@ function onChange(e) {
   if (id === 'se-phase') { save(() => ({goalPhase: value}), keep); return; }
   const day = /^se-day-(\d)$/.exec(id);
   if (day) { save(settings => ({week: settings.week.map((type, i) => i === +day[1] ? value : type)}), keep); return; }
-  if (id === 'se-dlf') { save(() => ({dailyLivingFactor: +value}), keep); return; }
-  const f = /^se-(hard|easy|rest)-(act|p|f)$/.exec(id);
-  if (f) {
-    const field = {act: 'plannedActivityKcal', p: 'proteinGPerKg', f: 'fatGPerKg'}[f[2]];
-    save(settings => ({[f[1]]: {...settings[f[1]], [field]: +value}}), keep);
-    return;
-  }
-  const s = /^se-share-(\w+)$/.exec(id);
-  if (s) save(settings => ({phaseShares: {...settings.phaseShares, [s[1]]: +value / 100}}), keep);
+  const factor = FACTOR[id];
+  if (factor) save(factor.change(+value), keep, {same: () => +factor.shown(S.current) === +value});
 }
 
 // A redraw puts a half-typed factor back by script, and the browser fires no change for that value on its own.
@@ -465,7 +478,7 @@ function onLeave(e) {
 }
 
 // ---------- the shell's side ----------
-export async function mount(el, shellCtx, {focus = false, state = 'home', opened = false} = {}) {
+export async function mount(el, shellCtx, {focus = false, state = 'home', opened = false, reload = false} = {}) {
   ctx = shellCtx;
   shellState = state;
   if (root !== el) {
@@ -479,7 +492,7 @@ export async function mount(el, shellCtx, {focus = false, state = 'home', opened
   }
   if (opened) { S.body = {}; S.draft = {}; }
   render({focus});
-  if (state === 'home' && (focus || !S.loaded || S.failed)) {
+  if (state === 'home' && (focus || reload || !S.loaded || S.failed)) {
     const drawn = await load();
     if (drawn !== false) render();
   }

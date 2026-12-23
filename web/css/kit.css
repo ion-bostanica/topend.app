@@ -25,6 +25,8 @@ button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 h1[tabindex="-1"]:focus-visible { outline: none; }
 .te-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* At the end of the page it would stand one pixel below the window, and the document would scroll. */
+body > .te-sr { top: 0; left: 0; }
 .te-soft { color: var(--ink-soft); }
 .te-small { font-size: 14px; line-height: 20px; }
 .te-label { font-size: 13px; line-height: 16px; font-weight: 600; }
@@ -122,7 +124,7 @@ html, body { height: 100%; }
 .s1-bar svg { width: 112px; display: block; }
 .s1-who { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); font-weight: 700; cursor: pointer; }
 .s1-side { display: none; }
-.s1-main { overflow-y: auto; min-height: 0; display: grid; gap: var(--space-5); align-content: start; padding: var(--space-3) 0 calc(var(--space-6) + env(safe-area-inset-bottom)); }
+.s1-main { position: relative; overflow-y: auto; min-height: 0; display: grid; gap: var(--space-5); align-content: start; padding: var(--space-3) 0 calc(var(--space-6) + env(safe-area-inset-bottom)); }
 .s1-main > .blk { max-width: 760px; }
 .s1-hello { display: grid; gap: var(--space-2); }
 .s1-off { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3) var(--gutter); background: var(--over); color: var(--over-ink); font-size: 14px; line-height: 20px; font-weight: 600; }
@@ -153,12 +155,12 @@ html, body { height: 100%; }
   .s1-hello .display { font-size: 64px; line-height: 64px; }
 }
 
-/* D6: Log a meal. Kit pieces the log screens use: the screen head, the level, tubes, fields, the proposal rows and the + . */
+/* D6: Log a meal. Kit pieces the log screens use: the screen head, the level, fields, the proposal rows and the + . */
 .title { font-family: var(--font-sans); font-size: 24px; line-height: 28px; font-weight: 700; letter-spacing: -0.02em; }
 .top { display: grid; gap: var(--space-1); padding: var(--space-5) var(--gutter) 0; }
 .top + .te-level { margin-top: calc(var(--space-2) - var(--space-5)); }
 .blk--rows { gap: 0; }
-.te-layer, .te-tube__glass { -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); box-shadow: inset 0 0 0 1px var(--rim); background: var(--glass); }
+.te-layer { -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); box-shadow: inset 0 0 0 1px var(--rim); background: var(--glass); }
 .te-level { --cap: 52px; --gut: var(--gutter); --at: min(var(--lv) + var(--pv), 1); position: relative; height: var(--h, 480px); overflow: hidden; background: var(--ground); color: var(--ink);
   transition: --lv var(--dur-rise) var(--ease-settle), --pv var(--dur-rise) var(--ease-settle); }
 .te-level--over { --cap: 150px; }
@@ -194,13 +196,6 @@ html, body { height: 100%; }
 @keyframes te-past { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
 .te-past .te-fig { font-size: var(--sfs, 64px); font-weight: 700; }
 .te-past span { display: block; margin-top: 8px; font-size: 14px; line-height: 18px; font-weight: 600; }
-.te-tubes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); padding-top: var(--space-5); }
-.te-tube { --at: min(var(--lv), 1); display: grid; gap: var(--space-4); align-content: start; transition: --lv var(--dur-rise) var(--ease-settle); }
-.te-tube__glass { position: relative; height: 300px; border-radius: var(--radius-pill); overflow: hidden; }
-.te-tube__glass i { position: absolute; inset: auto 0 0; height: calc(var(--at) * 100%); background: linear-gradient(to top, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); }
-.te-tube--over .te-tube__glass { box-shadow: inset 0 0 0 1px var(--rim), var(--glow-over); }
-.te-tube--over .te-tube__glass i { background: linear-gradient(to top, var(--glow-1), var(--glow-3) 60%, var(--over)); }
-.te-tube figcaption span { display: block; margin-top: 8px; font-size: 13px; line-height: 16px; font-weight: 600; }
 .te-field { display: grid; gap: var(--space-2); }
 .te-field > label { font-size: 13px; line-height: 16px; font-weight: 600; }
 .te-input { width: 100%; height: 52px; padding: 0 16px; border: 0; border-radius: var(--radius-field); background: var(--field, var(--well)); color: var(--ink); font-size: 17px; font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--ink-soft); }
@@ -296,7 +291,6 @@ input.te-input[type="date"], input.te-input[type="time"] { min-width: 0; }
 .history td { vertical-align: top; padding: var(--space-2) var(--space-2) var(--space-2) 0; }
 .history td:last-child { font-weight: 600; }
 .te-meal__top h4 { font-size: 17px; line-height: 22px; font-weight: 600; }
-.se-fw { display: grid; gap: var(--space-3); padding-top: var(--space-3); }
 button.te-band { width: auto; border: 0; font: inherit; text-align: left; cursor: pointer; }
 .s1-app--ob { display: block; overflow-y: auto; }
 .ob-wrap { position: relative; isolation: isolate; min-height: 100%; display: grid; align-content: start; }
@@ -323,6 +317,7 @@ button.te-band { width: auto; border: 0; font: inherit; text-align: left; cursor
 /* Laptop and phone layouts (docs/design/2026-12-23-laptop-layouts). Phone first: one column in reading order; the columns are placed from 1200 px. */
 .te-input::placeholder { color: var(--ink-soft); opacity: 1; }
 .te-macros { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); font-size: 14px; line-height: 20px; }
+.te-macros span { white-space: nowrap; }
 .te-macros b { font-weight: 600; }
 .nu-part > .top { padding-top: 0; }
 .nu-grid, .lg-grid, .se-grid { display: grid; gap: var(--space-5); align-content: start; min-width: 0; }
@@ -373,7 +368,7 @@ button.te-band { width: auto; border: 0; font: inherit; text-align: left; cursor
   .s1-main--wide { grid-template-columns: minmax(0, 760px); }
 }
 @container app (min-width: 1200px) {
-  .s1-main--wide { grid-template-columns: minmax(0, 1680px); padding: var(--space-6); }
+  .s1-main--wide { grid-template-columns: minmax(0, 1fr); padding: var(--space-6); }
   .s1-main--wide > .s1-note, .nu-part > .s1-note, .nu-part > .te-bands, .nu-edit, .lg-grid--one { max-width: 760px; }
 
   .nu-grid { grid-template-columns: minmax(200px, 0.62fr) minmax(280px, 1fr) minmax(280px, 1.1fr); grid-template-areas: "week level meals" "week macros meals"; grid-template-rows: auto 1fr; column-gap: var(--space-6); }
@@ -412,13 +407,25 @@ button.te-band { width: auto; border: 0; font: inherit; text-align: left; cursor
   .se-target .te-seg { grid-row: 1; grid-column: 2; } .se-target .te-num { grid-column: 3; } .se-target .te-macros { grid-column: 2 / -1; }
 }
 @container app (min-width: 1400px) {
-  .se-target { grid-template-columns: 128px minmax(210px, 260px) minmax(0, 1fr) auto; }
+  .se-target { grid-template-columns: 128px minmax(170px, 260px) minmax(min-content, 1fr) auto; }
   .se-target .te-macros { grid-row: 1; grid-column: 3; } .se-target .te-num { grid-column: 4; }
 }
 
 /* The sheet stands outside the app's frame, which fills the window. */
 @media (min-width: 1200px) {
   .sheet-wrap--side { background: transparent; }
-  .sheet-wrap--side .sheet { left: calc(264px + var(--space-6)); right: auto; top: 108px; bottom: auto; width: 460px; max-height: calc(100% - 108px - var(--inset)); background: var(--sheet-solid); box-shadow: inset 0 0 0 1px var(--rim), 20px 0 80px var(--scrim); animation-name: sheet-side; }
+  /* The energy column of .lg-grid, and a little of the gap beside it: never the food names. */
+  .sheet-wrap--side .sheet { left: calc(264px + var(--space-6)); right: auto; top: 108px; bottom: auto; width: min(460px, (100% - 264px - 3 * var(--space-6)) * 0.425 + var(--space-2)); max-height: calc(100% - 108px - var(--inset)); background: var(--sheet-solid); box-shadow: inset 0 0 0 1px var(--rim), 20px 0 80px var(--scrim); animation-name: sheet-side; }
+  /* No energy column: right of the proposal's 760 px, or as far right as the window goes. */
+  .app:has(.lg-grid--one) + .sheet-wrap--side .sheet { left: min(100% - 460px - var(--inset), 264px + 2 * var(--space-6) + 760px); width: 460px; }
   @keyframes sheet-side { from { transform: translateX(-40%); opacity: 0; } }
+}
+/* Beside the side rail a message stands at the bottom, clear of the menu and the heading; what it covers can be scrolled out from under it. */
+@media (min-width: 900px) {
+  .toasts { top: auto; bottom: calc(var(--inset) + env(safe-area-inset-bottom)); left: calc(264px + var(--inset)); }
+  body:has(.te-toast) .s1-main { padding-bottom: 240px; }
+}
+@media (min-width: 1200px) {
+  .toasts { left: auto; right: var(--space-6); width: 460px; }
+  .se-dialog .sheet { inset: var(--inset) 0; width: 460px; height: fit-content; max-height: calc(100% - 2 * var(--inset)); margin: auto; }
 }

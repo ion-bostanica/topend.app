@@ -384,8 +384,8 @@ const food = (name, kcal, quantity = 100) => ({...EGGS, name, kcal, quantity});
 const plus = page => page.locator('.tab-log').filter({visible: true}).click();
 const tab = (page, name) => page.getByRole('button', {name, exact: true}).filter({visible: true}).click();
 
-async function typedProposal(page, o = {}, items = [EGGS, TOAST]) {
-  const calls = await setup(page, {answers: [{status: 201, body: proposal({source: 'typed', items})}], ...o});
+async function typedProposal(page, o = {}, items = [EGGS, TOAST], more = {}) {
+  const calls = await setup(page, {answers: [{status: 201, body: proposal({source: 'typed', items, ...more})}], ...o});
   await openLog(page);
   await typeMeal(page, 'lunch');
   await expect(page.getByRole('heading', {level: 1, name: 'Check the proposal'})).toBeFocused();
@@ -626,7 +626,7 @@ test('no sideways overflow at any width; the columns of Log a meal and of the ch
   await openLog(page);
   await expect(page.getByRole('region', {name: 'Today so far'})).toContainText('1,800 kcal of headroom');
   const walk = async (left, right) => {
-    for (const width of [375, 900, 1199, 1200, 1440, 2046]) {
+    for (const width of [375, 900, 1199, 1200, 1440, 2046, 2550]) {
       await page.setViewportSize({width, height: 900});
       expect(await page.evaluate(() => { const m = document.querySelector('.s1-main'); return [document.documentElement.scrollWidth - innerWidth, m.scrollWidth - m.clientWidth]; }), `at ${width}`).toEqual([0, 0]);
       const [a, b] = [await at(page.locator(left)), await at(page.locator(right))];
@@ -669,6 +669,26 @@ for (const width of [375, 1440]) {
       await expect(page.locator('[data-act="lg-save"]')).toHaveCSS('opacity', '1');
     }
     expect(calls.ai).toBe(2);
+  });
+}
+
+for (const [late, over, total] of [[1, '0.1', '5.1'], [30, '0.1', '5.1'], [70, '0.1', '5.1'], [340, '0.3', '5.3']]) {
+  test(`a time ${late} ms over its top end reads ${over} s over, never 0.0`, async ({page}) => {
+    await typedProposal(page, {}, [EGGS], {durationMs: 5000 + late});
+    await page.getByRole('button', {name: 'Working and cost: over its top end'}).click();
+    const panel = page.getByRole('dialog');
+    await expect(panel).toContainText(`Time is over its top end by ${over} s.`);
+    await expect(panel.locator('.te-band', {hasText: 'Time'})).toContainText(`${over} s over the top end`);
+    await expect(panel.locator('.te-band', {hasText: 'Time'})).toContainText(`${total} s`);
+  });
+}
+
+for (const [provider, shown] of [['anthropic', 'Anthropic'], ['openai', 'OpenAI']]) {
+  test(`the provider ${provider} reads ${shown}, on the proposal and in Working and cost`, async ({page}) => {
+    await typedProposal(page, {}, [EGGS], {provider});
+    await expect(page.getByRole('region', {name: 'AI proposal'})).toContainText(`${shown} found 1 food.`);
+    await page.locator('[data-act="lg-cost"]').click();
+    await expect(page.getByRole('dialog').locator('.te-lines')).toContainText(`Provider${shown}`);
   });
 }
 

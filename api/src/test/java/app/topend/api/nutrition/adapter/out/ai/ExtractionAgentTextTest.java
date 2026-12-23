@@ -1,11 +1,15 @@
 package app.topend.api.nutrition.adapter.out.ai;
 
+import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 
 import app.topend.api.nutrition.adapter.out.fdc.FdcClient;
 import app.topend.api.nutrition.application.port.out.VisionExtractionPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.BDDMockito;
 import org.mockito.Mockito;
@@ -21,8 +25,10 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.io.FileSystemResource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -131,6 +137,75 @@ class ExtractionAgentTextTest {
 
 		Mockito.verify(model, Mockito.times(2)).call(BDDMockito.any(Prompt.class));
 		assertThat(extraction.tokens()).isEqualTo(8500 + 9700);
+	}
+
+	private static Generation thinking(String key) {
+		return new Generation(AssistantMessage.builder().content("").properties(Map.of(key, "s-1")).build());
+	}
+
+	private static AnthropicChatModel sonnet() {
+		AnthropicChatModel model = Mockito.mock(AnthropicChatModel.class);
+		BDDMockito.given(model.getOptions()).willReturn(AnthropicChatOptions.builder().build());
+		return model;
+	}
+
+	private static ChatResponse round(DefaultUsage usage, Generation... generations) {
+		return new ChatResponse(List.of(generations),
+				ChatResponseMetadata.builder().model("a-model").usage(usage).build());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "signature", "data" })
+	void thinkingBeforeTheAnswerIsDropped(String key) {
+		AnthropicChatModel model = sonnet();
+		BDDMockito.given(model.call(BDDMockito.any(Prompt.class)))
+			.willReturn(round(new DefaultUsage(9000, 1200), thinking(key),
+					new Generation(new AssistantMessage(MEAL_JSON))));
+
+		VisionExtractionPort.Extraction extraction = new AnthropicExtractionAdapter(model, fdcClient)
+			.extractFromText("two boiled eggs")
+			.block();
+
+		assertThat(extraction.proposal().items()).singleElement()
+			.satisfies(item -> assertThat(item.name()).isEqualTo("boiled egg"));
+		assertThat(extraction.model()).isEqualTo("a-model");
+		assertThat(extraction.tokens()).isEqualTo(10200);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "signature", "data" })
+	void thinkingBesideAToolCallKeepsTheSearchAndTheAnswer(String key) {
+		AnthropicChatModel model = sonnet();
+		AssistantMessage search = AssistantMessage.builder()
+			.toolCalls(List.of(new AssistantMessage.ToolCall("c-1", "function", "searchFoods", SEARCH_JSON)))
+			.build();
+		BDDMockito.given(model.call(BDDMockito.any(Prompt.class)))
+			.willReturn(round(new DefaultUsage(8000, 500), thinking(key), new Generation(search)))
+			.willReturn(round(new DefaultUsage(9000, 700), thinking(key),
+					new Generation(new AssistantMessage(MEAL_JSON))));
+
+		VisionExtractionPort.Extraction extraction = new AnthropicExtractionAdapter(model, fdcClient)
+			.extractFromText("two boiled eggs")
+			.block();
+
+		Mockito.verify(model, Mockito.times(2)).call(BDDMockito.any(Prompt.class));
+		assertThat(extraction.proposal().items()).hasSize(1);
+		assertThat(extraction.tokens()).isEqualTo(8500 + 9700);
+	}
+
+	@Test
+	void anAnswerOfThinkingAloneStaysAsItWas() {
+		ChatResponse only = round(new DefaultUsage(9000, 1200), thinking("signature"));
+
+		assertThat(ExtractionAgent.withoutThinking(only)).isSameAs(only);
+	}
+
+	@Test
+	void theShippedConfigurationReadsMealsWithSonnet() throws IOException {
+		assertThat(new YamlPropertySourceLoader().load("shipped", new FileSystemResource("src/main/resources/application.yaml")))
+			.singleElement()
+			.satisfies(shipped -> assertThat(shipped.getProperty("spring.ai.anthropic.chat.model"))
+				.hasToString("claude-sonnet-5-6"));
 	}
 
 	@Test
