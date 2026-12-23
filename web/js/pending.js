@@ -1,5 +1,7 @@
 const DB = 'topend';
 const STORE = 'unsent';
+// With device storage off a capture is kept here, until the app closes.
+const unstored = new Map();
 
 function open() {
   return new Promise((ok, no) => {
@@ -36,25 +38,26 @@ export async function keep(capture) {
     takenAt: capture.takenAt,
     keptAt: new Date().toISOString(),
   };
-  await run('readwrite', s => s.put(record));
+  try {
+    await run('readwrite', s => s.put(record));
+    unstored.delete(record.id);
+  } catch {
+    unstored.set(record.id, {...record, unstored: true});
+  }
   return record;
 }
 
 export async function list() {
-  try {
-    const all = await run('readonly', s => s.getAll());
-    return (all || []).sort((a, b) => a.keptAt.localeCompare(b.keptAt));
-  } catch {
-    return [];
-  }
+  const stored = await run('readonly', s => s.getAll()).catch(() => []);
+  return [...(stored || []), ...unstored.values()].sort((a, b) => a.keptAt.localeCompare(b.keptAt));
 }
 
 export async function get(id) {
-  return run('readonly', s => s.get(id));
+  return unstored.get(id) || run('readonly', s => s.get(id));
 }
 
 export async function discard(id) {
-  await run('readwrite', s => s.delete(id));
+  if (!unstored.delete(id)) await run('readwrite', s => s.delete(id));
 }
 
 export async function resend(id, send) {

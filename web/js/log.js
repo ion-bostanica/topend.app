@@ -277,13 +277,15 @@ async function loadZone() {
 }
 
 // ---------- screens ----------
+export const keptWhere = unsent => unsent.some(u => u.unstored) ? 'This device does not store it: send it before you close TopEnd.' : 'Kept on this device until you send or discard it.';
+
 function unsentHtml() {
   if (!S.unsent.length) return '';
   const rows = S.unsent.map(u => {
     const what = u.kind === 'photo' ? 'Meal photo' : `“${esc(u.text)}”`, at = madeAt(u.takenAt), name = `${u.kind === 'photo' ? 'meal photo' : esc(u.text)}, made at ${at}`;
     return `<div class="s1-row"><div><strong>${what}</strong><br><span class="te-small te-soft">Made at ${at}</span></div><div class="te-row">${btn('Send', 'lg-send', ' te-btn--small te-btn--primary', ` data-id="${u.id}" aria-label="Send ${name}"`)}${btn('Discard', 'lg-drop', ' te-btn--small', ` data-id="${u.id}" aria-label="Discard ${name}"`)}</div></div>`;
   }).join('');
-  return `<section class="blk blk--rows" aria-labelledby="us-h"><h2 class="heading" id="us-h">Not sent yet</h2><p class="te-small te-soft">Kept on this device until you send or discard it.</p>${rows}</section>`;
+  return `<section class="blk blk--rows" aria-labelledby="us-h"><h2 class="heading" id="us-h">Not sent yet</h2><p class="te-small te-soft">${keptWhere(S.unsent)}</p>${rows}</section>`;
 }
 
 function captureHtml() {
@@ -409,22 +411,21 @@ async function refreshUnsent() {
 
 async function keepCapture() {
   const c = S.capture;
-  try {
-    const rec = await pending.keep(c);
-    c.pendingId = rec.id;
-  } catch { /* storage off: the capture stays on screen only */ }
+  const rec = await pending.keep(c);
+  c.pendingId = rec.id;
   await refreshUnsent();
 }
 
 async function keepUnsent() {
   await keepCapture();
-  S.notice = {title: 'No connection.', text: NO_CONNECTION};
+  const text = S.unsent.some(u => u.unstored) ? `No connection. ${keptWhere(S.unsent)}` : NO_CONNECTION;
+  S.notice = {title: 'No connection.', text};
   S.typed = '';
-  go('capture', NO_CONNECTION);
+  go('capture', text);
 }
 
 async function send() {
-  const c = S.capture;
+  const state = S, c = S.capture;
   S.notice = null;
   if (!navigator.onLine) return keepUnsent();
   S.started = Date.now();
@@ -461,6 +462,7 @@ async function send() {
   S.items = p.items.map(it => toItem(it, 'ai'));
   S.time = toWall(Date.parse(c.takenAt) || Date.now(), tz());
   await loadDay(mealDate());
+  if (S !== state) return;
   go('proposal', `Check the proposal. ${p.items.length} ${p.items.length === 1 ? 'food' : 'foods'} found.`);
 }
 
@@ -707,9 +709,10 @@ export async function mount(el, shellCtx, {focus = false} = {}) {
   if (root === el && S.stage === 'capture' && (S.unsent.length !== had || !hadZone)) render();
 }
 
-// A failed capture is under "Not sent yet" by now; with storage off it stays on the failed screen.
+// A failed capture is under "Not sent yet" by now. A note on Log a meal belongs to the visit that caused it.
 export function again() {
-  if (S.stage === 'saved' || (S.stage === 'failed' && S.capture.pendingId)) S = fresh({unsent: S.unsent});
+  if (S.stage === 'saved' || S.stage === 'failed') S = fresh({unsent: S.unsent});
+  if (S.stage === 'capture') S.notice = null;
 }
 
 // After an erase that covers meals: the open proposal is gone from the store. What waits on the device stays.

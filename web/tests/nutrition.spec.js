@@ -26,7 +26,7 @@ const avg = (photo, typed) => ({photo: {count: photo[0], meanKcal: photo[1], mea
 async function setup(page, {meals = [], fast = [], ai = avg([0, 0], [0, 0]), targets = true} = {}) {
   await page.clock.setFixedTime(NOW);
   const store = new Map(meals.map(m => [m.id, m]));
-  const calls = {put: [], del: [], proposals: 0, days: 0, holdDays: null, daysStatus: 200};
+  const calls = {put: [], del: [], proposals: 0, days: 0, holdDays: null, daysStatus: 200, answer: null};
   const dateOf = m => new Date(Date.parse(m.eatenAt) + 3600000).toISOString().slice(0, 10);
   await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => json(route, 200, {heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: ZONE}));
@@ -49,6 +49,8 @@ async function setup(page, {meals = [], fast = [], ai = avg([0, 0], [0, 0]), tar
   await page.route('**/api/nutrition/ai-error', route => json(route, 200, ai));
   await page.route('**/api/nutrition/meals/*', route => {
     const req = route.request(), id = decodeURIComponent(new URL(req.url()).pathname.split('/').pop()), m = store.get(id);
+    const status = calls.answer && calls.answer(req.method(), store, id);
+    if (status) return json(route, status, {});
     if (req.method() === 'DELETE') { calls.del.push(id); store.set(id, {...m, deleted: true}); return route.fulfill({status: 204}); }
     const body = req.postDataJSON();
     calls.put.push({id, body});
@@ -380,3 +382,107 @@ test('a reconnect keeps an open change; going to Nutrition again leaves it', asy
   await goTo(page, 'Nutrition');
   await expect(page.locator('.te-week')).toBeVisible();
 });
+
+for (const [status, how] of [[409, 'was changed or deleted meanwhile'], [404, 'is no longer stored']]) {
+  test(`Delete answered ${status}: says so, never "server", and reads the week again`, async ({page}) => {
+    const calls = await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Rice bowl'}), meal('b', TODAY, '07:00', 400, {name: 'Eggs'})]});
+    await open(page);
+    calls.answer = (method, store, id) => { store.delete(id); return status; };
+    await page.getByRole('button', {name: 'Delete Eggs'}).click();
+    await page.getByRole('dialog').getByRole('button', {name: 'Delete', exact: true}).click();
+    await expect(page.locator('#live')).toHaveText(`Not deleted. This meal ${how}. The day is up to date now.`);
+    await expect(page.getByRole('button', {name: 'Delete Eggs'})).toHaveCount(0);
+    await expect(page.locator('#n-day')).toHaveAccessibleName('Energy: 800 of 2,400 kilocalories counted');
+    await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeFocused();
+  });
+
+  test(`Save the change answered ${status}: says so, never "server", and shows the day as stored`, async ({page}) => {
+    const calls = await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Rice bowl'}), meal('b', TODAY, '07:00', 400, {name: 'Eggs'})]});
+    await open(page);
+    await change(page, 'Eggs');
+    calls.answer = (method, store, id) => { store.delete(id); return status; };
+    await page.getByRole('button', {name: 'Save the change'}).click();
+    await expect(page.locator('#live')).toHaveText(`Not changed. This meal ${how}. The day is up to date now.`);
+    await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeFocused();
+    await expect(page.locator('#n-day')).toHaveAccessibleName('Energy: 800 of 2,400 kilocalories counted');
+  });
+}
+
+test('after a 409 with the week out of reach the meal stays on screen and the message does not promise a fresh day', async ({page}) => {
+  const calls = await setup(page, {meals: [meal('b', TODAY, '07:00', 400, {name: 'Eggs'})]});
+  await open(page);
+  calls.answer = () => 409;
+  calls.daysStatus = 503;
+  await page.getByRole('button', {name: 'Delete Eggs'}).click();
+  await page.getByRole('dialog').getByRole('button', {name: 'Delete', exact: true}).click();
+  await expect(page.locator('#live')).toHaveText('Not deleted. This meal was changed or deleted meanwhile. Open Nutrition again to see the day.');
+  await expect(page.getByRole('button', {name: 'Delete Eggs'})).toBeVisible();
+});
+
+const edges = locator => locator.evaluate(el => { const r = el.getBoundingClientRect(); return {top: r.top, bottom: r.bottom, height: r.height}; });
+
+for (const width of [375, 1440]) {
+  for (const share of [0, 0.05, 0.25, 0.6]) {
+    test(`the day level is as tall as its content at ${width}: ${share * 100} % eaten`, async ({page}) => {
+      await page.setViewportSize({width, height: 900});
+      await setup(page, {meals: share ? [meal('a', TODAY, '07:00', 2400 * share, {name: 'Porridge'})] : []});
+      await open(page);
+      const level = page.locator('#n-day'), gap = (await edges(level.locator('.te-fig'))).top - (await edges(level.locator('.te-top'))).bottom;
+      expect(gap).toBeGreaterThanOrEqual(8);
+      expect(gap).toBeLessThanOrEqual(26);
+      expect((await edges(level)).height).toBeLessThanOrEqual(380);
+      if (share >= 0.25) {
+        const layer = await edges(level.locator('.te-layer b')), light = await edges(level.locator('.te-light'));
+        expect(layer.top).toBeGreaterThanOrEqual(light.top);
+        expect(layer.bottom).toBeLessThanOrEqual(light.bottom);
+      }
+    });
+  }
+
+  test(`the day level nearly full and over the top end keeps 380 px at ${width}`, async ({page}) => {
+    await page.setViewportSize({width, height: 900});
+    await setup(page, {meals: [meal('a', TODAY, '07:00', 2280), meal('b', '2026-12-21', '07:00', 2700)]});
+    await open(page);
+    await expect(page.locator('#n-day')).toHaveClass(/te-level--high/);
+    expect((await edges(page.locator('#n-day'))).height).toBe(380);
+    await day(page, 'Mon 21 Dec').click();
+    await expect(page.locator('#n-day')).toHaveClass(/te-level--over/);
+    expect((await edges(page.locator('#n-day'))).height).toBe(380);
+  });
+
+  test(`a delete, a change and a day switch keep the focused control where it was at ${width}`, async ({page}) => {
+    await page.setViewportSize({width, height: 600});
+    const many = ['06:00', '07:00', '08:00', '09:00', '10:00', '11:00'].map((at, i) => meal(`m${i}`, TODAY, at, 340, {name: `Dish ${i}`}));
+    await setup(page, {meals: [...many, meal('z', '2026-12-21', '12:00', 120, {name: 'Soup'})]});
+    await open(page);
+    const main = page.locator('.s1-main'), top = async locator => (await edges(locator)).top;
+    const near = async (locator, before) => expect(Math.abs(await top(locator) - before)).toBeLessThanOrEqual(1);
+
+    const monday = day(page, 'Mon 21 Dec');
+    await main.evaluate(el => { el.scrollTop = 60; });
+    let before = await top(monday);
+    await monday.click();
+    await expect(monday).toBeFocused();
+    await near(monday, before);
+    await day(page, 'Tue 22 Dec').click();
+
+    const edit = page.getByRole('button', {name: 'Change Dish 3'});
+    await edit.scrollIntoViewIfNeeded();
+    before = await top(edit);
+    await edit.click();
+    await page.getByLabel('Portion of Dish 3 in grams').fill('5');
+    await page.getByRole('button', {name: 'Save the change'}).click();
+    await expect(page.locator('#live')).toHaveText('Changed. The earlier version is kept.');
+    await expect(edit).toBeFocused();
+    await near(edit, before);
+
+    const gone = page.getByRole('button', {name: 'Delete Dish 3'});
+    before = await top(gone);
+    await gone.click();
+    await page.getByRole('dialog').getByRole('button', {name: 'Delete', exact: true}).click();
+    await expect(page.locator('#live')).toHaveText('Deleted. It no longer counts.');
+    const next = page.getByRole('button', {name: 'Delete Dish 4'});
+    await expect(next).toBeFocused();
+    await near(next, before);
+  });
+}
