@@ -1,0 +1,18 @@
+flowchart LR
+  subgraph More["More: Plans and care"]
+    A[Add plan or routine] --> B[Choose days and parts]
+    B --> C[Save the plan]
+    C --> D[Change from a day]
+  end
+  subgraph Today["Today: opening screen"]
+    E[Open the app] --> F[See what is due]
+    F --> G[Tap done or skip]
+    G --> H[Ring shows share marked]
+    F --> I[Log an as-needed use]
+  end
+  subgraph Later["Later days"]
+    J[Mark yesterday or earlier] --> K[Plan ends or stops]
+  end
+  C --> F
+  D --> F
+  H --> J

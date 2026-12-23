@@ -1,0 +1,32 @@
+flowchart LR
+  subgraph Web["Web app"]
+    T["Today screen (new)"]
+    P["Plans and care (new)"]
+    S["Settings, erase (changed)"]
+    U["Unsent list (changed)"]
+  end
+  subgraph Api["API"]
+    C["care module (new)"]
+    D["data module (new)"]
+    N["nutrition module (changed)"]
+  end
+  subgraph Data["Encrypted database (changed)"]
+    M[("Records")]
+    H[("Erased, seven days (new)")]
+  end
+  B["Encrypted backups (changed)"]
+  T --> C
+  P --> C
+  U --> C
+  U --> N
+  S --> D
+  D --> C
+  D --> N
+  C --> M
+  N --> M
+  C -->|time zone| N
+  O[("Backup copies in Oracle storage (new)")]
+  D -->|erase| H
+  H -->|undo| M
+  Data --> B
+  B --> O

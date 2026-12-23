@@ -60,6 +60,9 @@ read-write on one database.
 | 2. A LUKS volume unlocked by passphrase | 3×2 = 6: production stays down after every Oracle maintenance reboot until the owner unlocks it. |
 | 3. A customer-managed key in OCI Vault | 2×1 = 2: one more runbook section for no gain in step 1. |
 
+Amended on 2026-12-23 by [ADR 0019](0019-the-database-and-its-backups-are-encrypted.md): the
+database and its backups are encrypted with TopEnd's own key as well.
+
 Chosen: option 1, the owner's choice on 2026-12-13. The go-live runbook checks in the Oracle
 console that the boot volume uses Oracle-managed encryption. NFR-1's "separate, stricter key
 handling for clinical and dependency data" is not met by this choice; it is revisited when those

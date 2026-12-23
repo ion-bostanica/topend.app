@@ -15,7 +15,7 @@ execution: code
 
 - **Objective:** Replace the owner's Claude-driven prototype routine with one installable web app, for the owner alone, covering the whole routine in seven steps that are each usable on their own.
 - **Product authority:** The owner decides every open choice. This document records the decisions taken on 2026-12-12 and 2026-12-13.
-- **Open blockers:** None. On 2026-12-22 the owner confirmed that the prototype has no files to import (decision 33).
+- **Open blockers:** None. The prototype has no files, and no step imports anything (decisions 33 and 39).
 
 ---
 
@@ -23,7 +23,7 @@ execution: code
 
 ### Summary
 
-TopEnd's first release is the owner's whole personal routine in one app: meals and targets, medication, supplements and care routines, Garmin sleep and training, goals, habits and dependency tracking, AI-written training and day plans, and dashboards. It is built in seven steps, daily capture first, and each step imports its part of the prototype's history. The release is done when all seven steps are live and pass their checks.
+TopEnd's first release is the owner's whole personal routine in one app: meals and targets, medication, supplements and care routines, Garmin sleep and training, goals, habits and dependency tracking, AI-written training and day plans, and dashboards. It is built in seven steps, daily capture first, and history starts in the app (decision 39). The release is done when all seven steps are live and pass their checks.
 
 ### Problem Frame
 
@@ -43,7 +43,7 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 | 4 | One installable web app for phone and laptop. | One codebase and no store work. Accepted: no Apple Health link and weaker offline use. |
 | 5 | AI proposes meals from photos and writes training and day plans; the owner confirms. | Matches "AI proposes, the human confirms". No coach chat and no specialised coaches in this release. |
 | 6 | Every record, including medication and dependency records, may be sent to Claude and OpenAI. | Plans can take everything into account. Accepted risk: the most sensitive records leave the server for a hosted AI provider. This replaces the spec's default of keeping them from hosted models. |
-| 7 | Past data is imported, each part in the step that owns it. | Trends start real and the prototype can be retired. Needs the old files at hand. |
+| 7 | Dropped on 2026-12-23 (decision 39). Was: past data is imported, each part in the step that owns it. | The prototype has no files (decision 33). |
 | 8 | Garmin data comes through the owner's own Garmin sign-in, synced daily. | No partner agreement needed. Accepted: unofficial, it can break without notice. |
 | 9 | No reminders or notifications. The app shows a today list when opened. | The owner chose the simpler form. |
 | 10 | Build order: foundation; meals and targets; medication, supplements and care routines; Garmin sleep and training; goals, habits and dependency tracking; training and day plans; dashboards. | Daily capture first, so the app is used from the second step on. |
@@ -75,6 +75,11 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 | 36 | FR-NUT-5 in the functional spec is reworded to decision 25. | Owner, 2026-12-22. |
 | 37 | Meal proposals run on Claude Sonnet 5.6 instead of Haiku 4.5. | Owner, 2026-12-23. Haiku 4.5 mixed up foods that look alike. Accepted: about 1.2 US cents a meal, twice as much. Measured for one-food photos on production: 4.6 s and 3,370 tokens; Haiku 4.5 took 3.0 s and 5,483 tokens. In development a full plate took 7.8 to 10.4 s and 8,755 to 17,012 tokens, so it can go over the top ends of R17, which the app shows as over. |
 | 38 | Step 2 is accepted on production. Step 3 also makes Home and More fill a wide window and fixes the four open review findings of PR #34. | Owner, 2026-12-23. Step 3 changes Home anyway. Accepted: these flaws stay visible until step 3 is live (P1×I1 = 1). |
+| 39 | No step imports anything: R40, R59, R60, R61, R72, R74 and R76 are withdrawn. | Owner, 2026-12-23. The prototype has no files. History starts in the app; a running course is entered with its real first day, and step 4 can fetch past days from Garmin itself. |
+| 40 | Step 3's shape: schedules by day, weekday, interval or as needed; parts of the day with an optional clock time; one tap per routine; Today replaces Home; a change starts on a picked day. | Owner, 2026-12-23 (`docs/storms/2026-12-23-first-release-step3-care/`). |
+| 41 | The database and its backups are encrypted with TopEnd's own key, before the first medication record, and each backup is also copied to Oracle storage outside the server. | Owner, 2026-12-23 (ADR 0019). Accepted: the owner's one copy of the key is in the password manager (P2×I3 = 6). |
+| 42 | An erase can be undone for seven days, for every part; then the records are deleted for good. | Owner, 2026-12-23 (ADR 0020). Accepted: erased records stay on the server and in the backups for that time (P1×I2 = 2). |
+| 43 | The list kept on a device for offline use lasts until the end of the next day. | Owner, 2026-12-23. Accepted: it is deleted only when the app is opened or running (P1×I2 = 2). |
 
 Decisions 24 to 37 are built; `docs/specs/topend.md` describes the result. The step 2 plan was removed when it merged (PR #25).
 
@@ -98,13 +103,13 @@ Decisions 24 to 37 are built; `docs/specs/topend.md` describes the result. The s
   - **Actors:** A1
   - **Steps:** The app lists what is due today from medication plans, supplement plans and care routines; the owner marks each item done or skipped.
   - **Outcome:** The day's adherence is saved.
-  - **Covered by:** R30 to R35, R77, R78, R82
+  - **Covered by:** R30 to R35, R77, R78, R82, R90 to R100
 - F3. Garmin daily sync
   - **Trigger:** Once a day, and when the owner asks.
   - **Actors:** A3
   - **Steps:** The app signs in to Garmin as the owner, fetches the days it does not have yet and today and yesterday again, and saves sleep and training records.
   - **Outcome:** Sleep and training are on the same timeline as meals and intake.
-  - **Covered by:** R36 to R40, R73
+  - **Covered by:** R36 to R39, R73
 - F4. Goals, habits and dependency tracking
   - **Trigger:** The owner sets or reviews a goal, a habit or a dependency track, or logs a value.
   - **Actors:** A1
@@ -123,12 +128,7 @@ Decisions 24 to 37 are built; `docs/specs/topend.md` describes the result. The s
   - **Steps:** Open the main view; drill into one area; overlay measures on one time axis.
   - **Outcome:** The owner sees whether they are on track and why.
   - **Covered by:** R53 to R58
-- F7. Import
-  - **Trigger:** A step is built and the prototype's files for its part are at hand.
-  - **Actors:** A1
-  - **Steps:** The step's import reads the old files and saves them as records marked as imported.
-  - **Outcome:** History starts before the app did.
-  - **Covered by:** R29, R40, R59 to R61, R72, R74, R76
+- F7. Import: withdrawn on 2026-12-23 (decision 39).
 
 ### Requirements
 
@@ -146,14 +146,22 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 **Saved data**
 
 - R6. The app shall keep every confirmed record across restarts and deploys.
-- R7. The app shall save with every record its source (typed, AI proposal, Garmin or import), its time and who wrote it.
+- R7. The app shall save with every record its source (typed, AI proposal or Garmin), its time and who wrote it.
 - R8. The owner shall be able to export all of their data in an open format at any time, from the first saved record.
-- R9. The owner shall be able to erase their data, as a whole or one part at a time, from the first saved record. Erasure shall cover the database, the logs and the backups, and the app shall state that copies already sent to the AI providers are outside its reach.
+- R9. The owner shall be able to erase their data, as a whole or one part at a time, from the first saved record. Erasure shall cover the database, the logs and the backups after the seven days of R105, and the app shall state that copies already sent to the AI providers are outside its reach.
+- R105. When the owner erases meals, targets, medication and care, or everything, the app shall take the records off every screen and out of the export at once, and shall delete them for good after seven days, from the backups too.
+- R106. While an erase is waiting, the app shall name its deletion day under "Your data", and where it asks for the body data again after targets were erased, with Undo; each erase shall be undone alone. An undo shall bring back every record of that erase and keep what was added since, with the newest value counting where only one can; if something was added since, the app shall say so and ask first. Under "Your data" the app shall also offer Delete now, which deletes for good after one more question.
 - R66. Before erasing, the app shall name what will be erased, offer the export in R8, and ask the owner to confirm twice.
 - R10. The app shall show times in the owner's time zone and amounts in metric units.
 - R11. The repository, its test data and its articles shall hold no real personal or health data.
 - R12. The Garmin sign-in and the AI providers' keys shall be kept in a secret store, never in a repository file and never shown or logged.
 - R67. The database shall require a sign-in of its own and shall be reachable only by the TopEnd service. Its data and its backups shall be encrypted at rest.
+- R101. The production database shall encrypt its own files, and every backup shall be encrypted before it is written, with a key of TopEnd's own that is kept out of the database, the backups, the logs and the repository.
+- R102. When the data moves to the encrypted database, the move shall compare the number of records in every collection, and the service shall accept no new records until they match. If they do not match, then the move shall go back to the old database by itself.
+- R103. When a browser asks for TopEnd over plain http, topend.app shall redirect it to https, and topend.app shall accept TLS 1.2 or later only.
+- R107. The service shall copy every encrypted backup to storage outside the server, shall keep the seven newest there, and shall replace those copies too when records are deleted for good. If no copy has reached that storage for two days, then the app shall say so under "Your data".
+- R108. The old database and the readable backups shall stay, apart from the daily rotation, until the owner's saved key has opened an encrypted backup, seven days have passed and the owner has agreed to their deletion; if records are deleted for good before that, then the service shall delete both at once.
+- R109. When a backup is restored, every waiting erase shall get a new seven days, and the owner shall be told to repeat the erases made since that backup.
 - R79. Withdrawn on 2026-12-22 (decision 33).
 - R68. R6 to R9, R12 and R67 shall hold from the first step that saves or sends a record. Each step shall deliver saving, source marking, export and erasure for its own records.
 
@@ -171,8 +179,8 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 
 - R20. When step 1 is live, the owner shall be able to sign in at the production address on a phone and on a laptop, install the app and see its shell.
 - R21. The app's menu shall show only the parts that are built.
-- R77. Until step 3 is live, the app shall open on the newest built part. From step 3 it shall open on the today list. From step 7 it shall open on the main view, with the whole today list as its first block, before any status block on a phone.
-- R78. If there is no connection or the service cannot be reached when the owner captures a meal or marks an item, then the app shall say so, keep the photo, typed text or mark on the device with the time it was made, and list unsent captures on the opening screen until the owner resends or discards them. With no connection the installed app shall show its shell and say there is no connection.
+- R77. While step 3 is not live, the app shall open on the newest built part. From step 3 it shall open on the today list. From step 7 it shall open on the main view, with the whole today list as its first block, before any status block on a phone.
+- R78. If there is no connection or the service cannot be reached when the owner captures a meal, marks an item or logs a use, then the app shall say so, keep the photo, typed text, mark or use on the device with the time it was made, and list unsent captures on the opening screen until the owner resends or discards them. With no connection the installed app shall show its shell and say there is no connection.
 - R22. The live service shall answer a health check, and every pull request shall run the project's checks before merge.
 - R69. Step 1 shall update `STRATEGY.md` to match decisions 1 and 13: an owner-only first release, one article per step, and the three measures as confirmed.
 
@@ -196,28 +204,36 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 
 **Step 3: medication, supplements and care routines**
 
-- R30. The owner shall be able to define a medication or supplement plan with substance, dose, unit, schedule, start date, end date and purpose.
-- R31. A plan shall support a dose that changes over time and a course that ends on a date.
-- R32. The owner shall be able to define a care routine (skin, teeth or other) with its steps and its schedule.
-- R33. When the owner opens the app, the app shall list everything due today from the plans and routines.
-- R34. The owner shall be able to mark each due item done or skipped, for today or an earlier day. The app shall save the day the mark applies to and the time it was made. An item left unmarked shall stay "not marked" and shall never count as skipped.
-- R82. The today list shall offer yesterday's unmarked items for marking, labelled as yesterday and not as due.
+- R30. The app shall let the owner save a plan for a medication or a supplement with its name, amount, unit, schedule, first day, optional last day, purpose and note.
+- R31. The app shall let a plan carry dose steps, each an amount and the day it starts, and shall stop listing the plan after its last day.
+- R32. The app shall let the owner save a care routine with a name, its steps in order, a schedule and a note.
+- R33. When the owner opens the app, the app shall list everything due today from the plans and routines, grouped by Morning, Midday, Evening and Bedtime.
+- R34. When the owner marks a due item done or skipped, for today or an earlier day, the app shall save the day the mark applies to and the time it was made.
+- R82. While an item of yesterday is not marked, Today shall offer it under Yesterday, apart from what is due.
 - R35. The app shall send no reminders and no notifications.
-- R88. On a wide window, Home and More shall fill the window as Nutrition and Settings do (decision 38).
-- R89. Step 3 shall fix the four open review findings of PR #34 (decision 38):
-  - A lost connection during onboarding drops the focus and the scroll position (`web/js/shell.js`).
-  - Buttons without an id, such as "Send typed meal", lose the focus on a reconnect (`web/js/shell.js`, `web/js/log.js`).
-  - Two stacked messages cover the last 8 px of the "Your data" buttons (`web/css/kit.css`).
-  - Working and cost rounds the overrun and the total apart, so 5,150 ms reads "0.1 s over" beside "5.2 s" (`web/js/log.js`).
-- R72. Step 3 shall import the prototype's medication plans, supplement plans, care routines and past intake records, where the prototype's files hold them.
+- R88. Where the window is wide, Today and More shall fill it as Nutrition and Settings do.
+- R89. The app shall no longer show the four open review findings of PR #34: the focus and scroll lost on a lost connection during onboarding, the focus lost by buttons without an id on a reconnect, the stacked messages over the "Your data" buttons, and the overrun rounded apart from the total.
+- R72. Withdrawn on 2026-12-23 (decision 39).
+- R90. The app shall offer these schedules: every day, chosen weekdays, every so many days, and as needed; a schedule other than as needed shall name one or more parts of the day, each with an optional clock time. The app shall count every so many days from the plan's first day, and from the day of a change that sets another number of days.
+- R91. When the owner changes a plan or a routine, the app shall apply the change from the day the owner picks, today by default, and shall keep every earlier version, the name included; an item already marked shall keep the name, dose and part of the day it was marked with; a plan that has not started yet shall be changed as a whole, its first day included.
+- R92. When the owner stops a plan, the app shall list it as due until its last day and then under Ended, with its marks; when the owner removes a plan, the app shall take it and its marks off every screen and keep both saved until erased.
+- R93. When the owner logs a use of an as-needed plan or routine, the app shall save its day and time, and for a medication or supplement its amount and unit, and shall let the owner change or remove it; an as-needed plan shall never be due, and a routine's use shall be logged as a whole.
+- R94. The app shall let the owner change or clear a mark at any time and shall keep the earlier marks in the saved history; an unmarked item shall stay "not marked" and shall never count as skipped.
+- R95. The app shall include plans, routines, their versions, marks and logged uses in the export, and shall erase them as the part "Medication and care" or with everything, together with this device's unsent marks and its stored list.
+- R96. If the app is opened without a connection, then the app shall show the last list it read under that list's own day, and a mark made there shall count for that day; the app shall remove the list from the device when the owner signs out, when the sign-in is found to have ended, and as soon as it is opened, brought back or still open after the end of the day that follows the list's day, before anything is shown.
+- R97. When the owner opens a routine, the app shall let single steps be marked, and a partly marked routine shall read as its number of steps done, such as "2 of 3 done".
+- R98. Today shall show the share of the day's items marked on the ring and for each of the last seven days, and shall open any earlier day back to the first plan's start.
+- R99. The service shall send no plan, routine, mark or logged use to an AI provider in step 3, and the Settings text shall say so for as long as that holds.
+- R100. If the service receives a mark for a day ahead or for an item not due on that day, then the service shall refuse it, and the app shall show that mark as not accepted, with Discard.
+- R104. More shall show the first release step by step, and the app shall no longer have a Home screen.
 
 **Step 4: Garmin sleep and training**
 
 - R36. The app shall sign in to Garmin with the owner's account and sync sleep and training data once a day and on request.
 - R37. The app shall save sleep sessions with their stages and recovery measures, and training activities with their load and readiness measures.
-- R38. On every sync the app shall fetch today and yesterday again and replace what it saved for them. It shall not fetch an earlier day it has already saved, except to fill in what an imported day lacks. A repeated sync shall create no duplicates.
+- R38. On every sync the app shall fetch today and yesterday again and replace what it saved for them. It shall not fetch an earlier day it has already saved. A repeated sync shall create no duplicates.
 - R39. If a sync fails or Garmin refuses the sign-in, then the app shall keep showing the last saved data and shall say when the last sync worked.
-- R40. Step 4 shall import the prototype's Garmin archive.
+- R40. Withdrawn on 2026-12-23 (decision 39).
 - R73. The app shall show the saved sleep sessions and training activities by day, with the date of the last sync that worked.
 
 **Step 5: goals, habits and dependency tracking**
@@ -229,7 +245,7 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - R45. Where a habit's condition can be checked from saved data, the app shall check it without the owner ticking it, and shall show "not enough data yet" where the saved data does not cover the period.
 - R46. The owner shall be able to keep a dependency track as abstinence (time elapsed and milestones) or as reduction (a target per period and the trend against it).
 - R47. The app shall present dependency tracking as measurement only and shall point to professional support, offering no treatment and no crisis help.
-- R74. Step 5 shall import the prototype's body-weight history, goals, habits and dependency tracks with their start dates, where the prototype's files hold them.
+- R74. Withdrawn on 2026-12-23 (decision 39).
 
 **Step 6: training and day plans**
 
@@ -240,7 +256,7 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - R52. The owner shall be able to confirm, edit or reject a plan, and only a confirmed plan shall be saved as the plan.
 - R83. If the owner's edit to a plan breaks a hard rule, then the app shall name the rule and still let the owner confirm, and the saved plan shall keep which rule was overridden and when.
 - R75. A day plan shall schedule only the sessions it proposes and the items already in the owner's plans and routines. It shall add no substance and change no dose, and the check in R50 shall reject a plan whose medication or supplement items differ from the saved plans.
-- R76. Step 6 shall import the owner's priority order and hard rules from the prototype, where its files hold them.
+- R76. Withdrawn on 2026-12-23 (decision 39).
 
 **Step 7: dashboards**
 
@@ -248,14 +264,14 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - R54. Each area shall have its own view with its goals, trends and habits.
 - R55. The owner shall be able to overlay two or more measures on one time axis.
 - R56. The app shall show measured, confirmed and AI-estimated values so that they can be told apart.
-- R57. The app shall show the measured AI error: the difference between proposed and confirmed meals over time, counting only meals captured in the app, not imported ones.
+- R57. The app shall show the measured AI error: the difference between proposed and confirmed meals over time.
 - R58. Each goal shall have a roadmap view with its milestones and its projected landing date.
 
 **Import**
 
-- R59. Each import shall mark its records as imported.
-- R60. A repeated import shall create no duplicates.
-- R61. The prototype's journal shall not be imported.
+- R59. Withdrawn on 2026-12-23 (decision 39).
+- R60. Withdrawn on 2026-12-23 (decision 39).
+- R61. Withdrawn on 2026-12-23 (decision 39).
 
 **Design and building in public**
 
@@ -314,7 +330,7 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - TopEnd signs in with Google directly in this release (decision 11), so nothing in it depends on Sport Hub at run time and `docs/adr/0008-standalone-connector-to-sport-hub.md` stands as written. Step 1 records the sign-in choice in a new ADR.
 - Decisions 4, 6 and 15 replace parts of `docs/FUNCTIONAL_SPEC.md` for this release: local-first storage and offline use (P1, P5, the local-first clause of NFR-1, NFR-3), keeping dependency and clinical data from hosted models by default (FR-ADD-2, NFR-2), and the phone as a separate capture surface (NFR-10). NFR-1's encryption at rest stays in force (R67). Step 1 records the amendment in the spec.
 - Assumption: TopEnd runs on the Oracle machine that also hosts Sport Hub. The go-live work is an open pull request and is not merged.
-- The prototype has no files (owner, 2026-12-22, decision 33).
+- The prototype has no files (owner, 2026-12-22, decision 33), so nothing is imported (decision 39).
 - Step 2's planning starts by measuring the present photo proposal on both providers against the limits in R17 (5,000 ms, 15,000 tokens), and cuts what the food database sends back if it is over.
 - Garmin's unofficial sign-in can stop working without notice; step 4 can then only show saved data.
 - `docs/adr/0007-mongodb-persistence.md` already decides the database and requires export and erasure from the first saved record.
@@ -328,10 +344,9 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 
 **Deferred to Planning**
 
-- [Affects R23 to R58][Product] Per-step detail is settled when that step is planned, with the prototype's files at hand: one-tap repeat of an earlier meal, logging sessions the watch does not record (taekwondo, mobility), urge and trigger logging, streak policies, which areas the main view shows.
+- [Affects R23 to R58][Product] Per-step detail is settled when that step is planned: one-tap repeat of an earlier meal, logging sessions the watch does not record (taekwondo, mobility), urge and trigger logging, streak policies, which areas the main view shows.
 - [Affects R6, R7][Product] Whether a correction keeps the earlier version of a record (the spec's append-only principle) in this release.
 - [Affects R12, R36][Technical] Where the Garmin sign-in is stored and how it is renewed.
-- [Affects R29, R40, R72, R74, R76][Needs research] The import formats, and which of these records the prototype's files hold, once the files arrive.
 - [Affects R1][Technical] How the web app is built and served beside the service.
 - [Affects R3, R4, R65][Technical] How the service checks that a Google sign-in was issued for TopEnd and carries the owner's account identifier.
 - [Affects R15, R17][Technical] How both providers are exercised in the checks without spending on every run.

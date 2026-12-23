@@ -5,6 +5,7 @@
 **Deciders:** unknown
 **Supersedes:** none
 **Amends:** none
+**Amended by:** ADR 0018 (export and erase are a module of their own)
 
 ## Decision
 
