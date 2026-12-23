@@ -216,3 +216,6 @@ session: 1217903d-2aa4-4151-920e-b39d482d76aa
 item: 2026-12-22-001-feat-first-release-step2-meals-plan
 item: first-meal-cold-start
 item: pr-30
+
+## 📌 2026-12-23T07:50Z — CLAIM — Ion Bostanica (Europe/Chisinau)
+- released: fix/first-meal-cold-start — branch fix/first-meal-cold-start — done
