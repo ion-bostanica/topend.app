@@ -124,8 +124,7 @@ public class ConsumptionService implements ConsumptionUseCase {
 
 	@Override
 	public Mono<Void> delete(String mealId, String author) {
-		return stored(mealId).flatMap(meal -> meal.deleted() ? this.meals.completeHistory(meal)
-				: next(meal.delete(author, this.clock.instant())).then());
+		return live(mealId).flatMap(meal -> next(meal.delete(author, this.clock.instant()))).then();
 	}
 
 	private Mono<Meal> next(Meal version) {
@@ -179,13 +178,10 @@ public class ConsumptionService implements ConsumptionUseCase {
 	}
 
 	private Mono<Meal> live(String mealId) {
-		return stored(mealId)
+		return this.meals.findById(mealId)
+			.switchIfEmpty(Mono.error(() -> new NotFound("meal " + mealId)))
 			.flatMap(meal -> meal.deleted() ? Mono.error(new Conflict("meal " + mealId + " is deleted"))
 					: Mono.just(meal));
-	}
-
-	private Mono<Meal> stored(String mealId) {
-		return this.meals.findById(mealId).switchIfEmpty(Mono.error(() -> new NotFound("meal " + mealId)));
 	}
 
 	private Mono<Timed> timed(Mono<VisionExtractionPort.Extraction> call) {

@@ -1,6 +1,6 @@
 # Meal photo to nutrition proposal
 
-One photo becomes a proposal, stored as unconfirmed; it counts as a meal only once the owner confirms it (ADR 0011). Both are kept in MongoDB (ADR 0007). The food search is an in-process tool the model calls once for the whole plate (ADR 0002), and the answer comes back as provider-native structured output (ADR 0012).
+One photo becomes a proposal; nothing is stored until the owner posts the confirmed meal (ADR 0011). The food search is an in-process tool the model calls once for the whole plate (ADR 0002), and the answer comes back as provider-native structured output (ADR 0012).
 
 ```mermaid
 sequenceDiagram
@@ -11,9 +11,8 @@ sequenceDiagram
     participant M as Claude or OpenAI
     participant T as FoodSearchTool
     participant F as USDA FoodData Central
-    participant D as MongoDB
-    O->>C: POST /api/nutrition/proposals (photo, at most 10 MB)
-    C->>S: proposeFromPhoto(photo, mimeType, takenAt, author)
+    O->>C: POST /nutrition/consumptions/extracts (photo, at most 10 MB)
+    C->>S: extractFromPhoto(bytes, mimeType)
     S->>A: extract(image, mimeType)
     A->>M: system prompt + photo + searchFoods tool + output schema
     M->>A: tool call searchFoods(all food names)
@@ -24,13 +23,11 @@ sequenceDiagram
     A->>M: tool result
     M-->>A: picks (name, fdcId, quantity, unit, confidence)
     A->>A: totals = per-100 g value × quantity / 100
-    A-->>S: extraction (proposal, model, tokens)
-    S->>D: reduced photo, proposal (unconfirmed)
+    A-->>S: ConsumptionProposal
     S-->>C: proposal
-    C-->>O: 201 proposal
-    O->>C: POST /api/nutrition/meals (proposalId, eatenAt, confirmed items)
-    C->>S: confirm(proposalId, eatenAt, items, author)
-    S->>D: meal with the proposal's id, version 1, proposal confirmed
-    S-->>C: meal
-    C-->>O: 201 meal
+    C-->>O: 200 proposal
+    O->>C: POST /nutrition/consumptions (confirmed items)
+    C->>S: log(consumption)
+    S-->>C: stored with a new id (in memory, ADR 0003)
+    C-->>O: 201 consumption
 ```
