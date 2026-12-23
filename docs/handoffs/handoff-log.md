@@ -200,3 +200,7 @@ item: 2026-12-22-001-feat-first-release-step2-meals-plan
 ## 💓 2026-12-23T04:51Z — HEARTBEAT — Ion Bostanica (Europe/Chisinau)
 session: 1217903d-2aa4-4151-920e-b39d482d76aa
 item: 2026-12-22-001-feat-first-release-step2-meals-plan
+
+## 📌 2026-12-23T05:02Z — CLAIM — Ion Bostanica (Europe/Chisinau)
+session: 1217903d-2aa4-4151-920e-b39d482d76aa
+- claimed: fix/first-meal-cold-start — branch fix/first-meal-cold-start — the first meal after a restart takes 9 to 20 s; empty space on the Nutrition day; leftover findings of PR #27
