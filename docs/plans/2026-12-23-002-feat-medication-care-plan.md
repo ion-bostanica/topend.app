@@ -17,7 +17,7 @@ design_manifest: docs/design/2026-12-23-first-release-step3/README.md
 - **Means:** a `care` module beside `nutrition` (AD1), a `data` module for export and erase (AD2, AD4), and the five approved screens D1 to D5.
 - **Authority:** the approved folder `docs/storms/2026-12-23-first-release-step3-care/` with its design, then this plan, then the code.
 - **Stop when:** an existing export or erase test has to be changed for a reason other than AD4, or a screen cannot be built as drawn.
-- **Execution profile:** one PR. The wave starts from a `main` that holds `docs/plans/2026-12-23-001-feat-encrypted-database-plan.md`; the PR merges after that plan's deploy is green, so no medication record is ever stored unencrypted.
+- **Execution profile:** one PR. The wave starts from a `main` that holds the encrypted database (pull request #38, merged as 9883cd0 and deployed green in run 51512369744 on 2026-12-24; its requirements are in `docs/specs/topend.md`), so no medication record is ever stored unencrypted.
 
 ## Product Contract
 
