@@ -8,17 +8,20 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * A throwaway MongoDB 8 for adapter tests, the image production runs. Import it beside a
+ * A throwaway Percona Server for MongoDB 8.0 for adapter tests, the image production runs. Import it beside a
  * slice test; {@link #uri(GenericContainer)} reaches the same database from a fresh client.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class MongoContainerConfig {
 
+	static final String IMAGE = "percona/percona-server-mongodb:8.0.40-17";
+
 	static final int PORT = 27017;
 
 	@Bean
 	public GenericContainer<?> mongoContainer() {
-		return new GenericContainer<>(DockerImageName.parse("mongo:8")).withExposedPorts(PORT)
+		return new GenericContainer<>(DockerImageName.parse(IMAGE)).withExposedPorts(PORT)
+			.withEnv("PERCONA_TELEMETRY_DISABLE", "1")
 			.waitingFor(Wait.forLogMessage(".*Waiting for connections.*", 1));
 	}
 

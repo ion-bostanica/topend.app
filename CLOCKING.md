@@ -33,7 +33,7 @@ Full reference: docs/CLOCKING.md in the claude-workflow repo.
 | `code_graph` | `on` |
 | `domain_model` | `docs/dbml/nutrition.dbml docs/architecture/workspace.dsl · debt ion-bostanica/topend.app tech-debt` |
 | `design_system` | none — no kit yet; one is designed in the design-kit step |
-| `design_kit` | https://claude.ai/artifact/Apixc5Z8FoqKHwtR32iRkp — the owner's prototype "TopEnd — app prototype", chosen as the kit on 2026-12-13 |
+| `design_kit` | https://claude.ai/artifact/L6eRiLGvsPF2QDHgdnBRot — "TopEnd — UI kit", private to the owner, put together by `docs/design/kit/build.sh`; since 2026-12-23 it replaces the owner's prototype "TopEnd — app prototype" (https://claude.ai/artifact/Apixc5Z8FoqKHwtR32iRkp), which stays as a frozen copy |
 | `functional_spec` | `docs/specs/topend.md` (product vision: `docs/FUNCTIONAL_SPEC.md`) |
 | `store_apple` | none |
 | `store_play` | none |

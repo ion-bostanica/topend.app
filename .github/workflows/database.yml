@@ -1,0 +1,57 @@
+name: Database steps
+
+# Started by hand, on the server's own runner (deployment/README.md):
+#   prove-key   the owner's saved key opens the newest copy outside the server; the restore drill too.
+#   delete-old  deletes the old database and the readable backups, seven days after that proof.
+#
+# The checkout must keep its `path`: without one it would clean the runner's main checkout, which is
+# the working folder of production and holds .env.prod.
+#
+# Public repo + self-hosted runner: this workflow must never get another trigger, and its logs are public.
+
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: What to run
+        type: choice
+        required: true
+        options: [prove-key, delete-old]
+      confirm:
+        description: 'For delete-old only, type: delete the old database'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-steps
+  cancel-in-progress: false
+
+jobs:
+  database:
+    name: ${{ inputs.step }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, oci]
+    environment:
+      name: Production
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: database-steps
+          persist-credentials: false
+
+      # The lock waits for a backup, an erase or the move that runs; with -o no child keeps it.
+      - name: Prove the saved key
+        if: inputs.step == 'prove-key'
+        env:
+          TOPEND_DATA_KEY_CHECK: ${{ secrets.TOPEND_DATA_KEY_CHECK }}
+        run: flock -o /srv/topend/backup.lock bash database-steps/deployment/topend-prove-key.sh
+
+      - name: Delete the old data
+        if: inputs.step == 'delete-old'
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: flock -o /srv/topend/backup.lock bash database-steps/deployment/topend-delete-old.sh "$CONFIRM"
