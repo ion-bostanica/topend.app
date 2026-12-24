@@ -1,4 +1,4 @@
-package app.topend.api.nutrition;
+package app.topend.api.data;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -16,15 +16,15 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-import app.topend.api.nutrition.adapter.out.backup.MarkerBackupEraser;
+import app.topend.api.data.adapter.out.backup.MarkerBackupEraser;
 import app.topend.api.nutrition.adapter.out.mongo.MongoMealStore;
 import app.topend.api.nutrition.adapter.out.mongo.MongoPhotoStore;
 import app.topend.api.nutrition.adapter.out.mongo.MongoProfileStore;
 import app.topend.api.nutrition.adapter.out.mongo.MongoProposalStore;
 import app.topend.api.nutrition.adapter.out.mongo.MongoSettingsStore;
-import app.topend.api.nutrition.application.NutritionDataService;
-import app.topend.api.nutrition.application.port.in.NutritionDataUseCase;
-import app.topend.api.nutrition.application.port.in.NutritionDataUseCase.Part;
+import app.topend.api.data.application.DataService;
+import app.topend.api.data.application.port.in.DataUseCase;
+import app.topend.api.data.application.port.in.DataUseCase.Part;
 import app.topend.api.nutrition.domain.ConsumptionProposal;
 import app.topend.api.nutrition.domain.Meal;
 import app.topend.api.nutrition.domain.MealProposal;
@@ -55,7 +55,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The real stores over a template that keeps its collections in memory. */
 @ExtendWith(OutputCaptureExtension.class)
-class NutritionDataServiceTest {
+class DataServiceTest {
 
 	static final Instant NOON = Instant.parse("2026-12-22T12:00:00Z");
 
@@ -84,7 +84,7 @@ class NutritionDataServiceTest {
 	@TempDir
 	Path markers;
 
-	private NutritionDataService service;
+	private DataService service;
 
 	private String photoId;
 
@@ -176,8 +176,8 @@ class NutritionDataServiceTest {
 			.block();
 	}
 
-	private NutritionDataService service(String markerFolder) {
-		return new NutritionDataService(
+	private DataService service(String markerFolder) {
+		return new DataService(
 				List.of(this.meals, this.proposals, this.photos, this.profiles, this.settings),
 				new MarkerBackupEraser(markerFolder), this.json);
 	}
@@ -261,7 +261,7 @@ class NutritionDataServiceTest {
 
 	@Test
 	void erasingMealsKeepsTargetsAndLeavesOneMarker() throws IOException {
-		NutritionDataUseCase.Erased erased = this.service.erase(Part.meals).block();
+		DataUseCase.Erased erased = this.service.erase(Part.meals).block();
 
 		assertThat(erased.erased())
 			.isEqualTo(Map.of("meals", 2L, "mealVersions", 3L, "proposals", 2L, "photos", 1L));
@@ -277,6 +277,12 @@ class NutritionDataServiceTest {
 	}
 
 	@Test
+	void erasingCareErasesNothingWhileNoFeatureHasCareRecords() {
+		assertThat(this.service.erase(Part.care).block().erased()).isEmpty();
+		assertThat(this.collections).hasSize(6);
+	}
+
+	@Test
 	void erasingAllErasesBothAndEachEraseLeavesItsOwnMarker() throws IOException {
 		assertThat(this.service.erase(Part.all).block().erased()).hasSize(6);
 		assertThat(this.collections).isEmpty();
@@ -287,10 +293,10 @@ class NutritionDataServiceTest {
 
 	@Test
 	void nothingIsErasedWhenTheBackupsCannotBeReplaced() {
-		NutritionDataService withoutFolder = service(this.markers.resolve("missing").toString());
+		DataService withoutFolder = service(this.markers.resolve("missing").toString());
 
 		assertThatThrownBy(() -> withoutFolder.erase(Part.all).block())
-			.isInstanceOf(NutritionDataUseCase.BackupsNotReplaced.class);
+			.isInstanceOf(DataUseCase.BackupsNotReplaced.class);
 		assertThat(this.collections).hasSize(6);
 	}
 

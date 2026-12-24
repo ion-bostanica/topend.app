@@ -137,7 +137,7 @@ for (const width of [375, 1440]) {
       await typeMeal(page, 'banana');
       await expect(page.getByRole('region', {name: 'Not sent yet'})).toContainText('banana');
       await addToast();
-      await tab('Home').click();
+      await tab('Today').click();
       await page.locator('.tab-log').filter({visible: true}).click();
       await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeFocused();
       await addToast();
@@ -446,7 +446,7 @@ test('a confirm whose answer was lost: the retry says the meal is already added,
   await expect(page.getByRole('heading', {level: 1, name: 'Added to today'})).toBeFocused();
   await expect(page.locator('#live')).toHaveText('This meal was already added to today. It counts once.');
   await expect(page.locator('#s-day')).toHaveAttribute('aria-label', 'Energy: 865 of 2,400 kilocalories counted');
-  await tab(page, 'Home');
+  await tab(page, 'Today');
   await plus(page);
   await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeFocused();
 });
@@ -461,7 +461,7 @@ for (const [status, title] of [[409, 'Already settled.'], [404, 'This proposal i
       await expect(page.locator('#live')).toContainText(title);
       await expect(page.locator('#live')).not.toContainText('server');
       await axe(page);
-      await tab(page, 'Home');
+      await tab(page, 'Today');
       await plus(page);
       await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeFocused();
       await expect(page.getByRole('heading', {level: 2, name: title})).toHaveCount(0);
@@ -512,7 +512,7 @@ for (const typeInstead of [false, true]) {
     await pickPhoto(page);
     await expect(page.getByRole('heading', {level: 1, name: 'The AI could not read it'})).toBeVisible();
     if (typeInstead) await page.getByRole('button', {name: 'Type it instead'}).click();
-    else { await tab(page, 'Home'); await plus(page); }
+    else { await tab(page, 'Today'); await plus(page); }
     await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeVisible();
     const list = page.getByRole('region', {name: 'Not sent yet'});
     await expect(list.getByText('Meal photo')).toBeVisible();
@@ -560,6 +560,23 @@ test('words typed and not sent stay in the field when the connection drops and r
   await expect(field).toBeFocused();
 });
 
+test('a lost connection and a reconnect keep the focus on a button without an id: Send typed meal and Add (R89)', async ({page, context}) => {
+  await setup(page);
+  await openLog(page);
+  const lose = async held => {
+    await held.focus();
+    for (const [offline, state] of [[true, 'offline'], [false, 'home']]) {
+      await context.setOffline(offline);
+      await expect(page.locator('.s1-app')).toHaveAttribute('data-state', state);
+      await expect(held).toBeFocused();
+    }
+  };
+  await lose(page.getByRole('button', {name: 'Send typed meal'}));
+  await typeMeal(page, 'two eggs');
+  await expect(page.getByRole('heading', {level: 1, name: 'Check the proposal'})).toBeFocused();
+  await lose(page.getByRole('button', {name: 'Add', exact: true}));
+});
+
 test('a capture kept without a connection clears the field only when it is the words in it', async ({page, context}) => {
   await setup(page);
   await openLog(page);
@@ -588,7 +605,7 @@ test('meals erased while the day of a new proposal is still being read: Log a me
   const answered = page.waitForResponse(/nutrition\/days/);
   release();
   await answered;
-  await tab(page, 'Home');
+  await tab(page, 'Today');
   await plus(page);
   await expect(page.getByRole('heading', {level: 1, name: 'Log a meal'})).toBeFocused();
   await expect(page.getByRole('button', {name: 'Take or choose a photo'})).toBeVisible();
@@ -672,8 +689,8 @@ for (const width of [375, 1440]) {
   });
 }
 
-for (const [late, over, total] of [[1, '0.1', '5.1'], [30, '0.1', '5.1'], [70, '0.1', '5.1'], [340, '0.3', '5.3']]) {
-  test(`a time ${late} ms over its top end reads ${over} s over, never 0.0`, async ({page}) => {
+for (const [late, over, total] of [[1, '0.1', '5.1'], [30, '0.1', '5.1'], [70, '0.1', '5.1'], [150, '0.2', '5.2'], [340, '0.3', '5.3']]) {
+  test(`a time ${late} ms over its top end reads ${over} s over and ${total} s in all, never 0.0`, async ({page}) => {
     await typedProposal(page, {}, [EGGS], {durationMs: 5000 + late});
     await page.getByRole('button', {name: 'Working and cost: over its top end'}).click();
     const panel = page.getByRole('dialog');

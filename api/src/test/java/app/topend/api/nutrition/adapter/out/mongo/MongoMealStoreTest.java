@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import app.topend.api.MongoContainerConfig;
-import app.topend.api.nutrition.application.NutritionDataService;
+import app.topend.api.data.application.port.out.Records;
 import app.topend.api.nutrition.domain.ConsumptionProposal;
 import app.topend.api.nutrition.domain.Meal;
 import app.topend.api.nutrition.domain.MealProposal;
@@ -121,7 +121,7 @@ class MongoMealStoreTest {
 		byte[] jpeg = { 1, 2, 3 };
 		String photoId = this.photos.save(jpeg).block();
 
-		assertThat(this.meals.kinds()).extracting(NutritionDataService.Kind::name)
+		assertThat(this.meals.kinds()).extracting(Records.Kind::name)
 			.containsExactly("meals", "mealVersions");
 		assertThat(exported(this.meals, 0)).isEqualTo(List.of(deleted));
 		assertThat(exported(this.meals, 1)).hasSize(2)
@@ -129,10 +129,25 @@ class MongoMealStoreTest {
 		assertThat(exported(this.proposals, 0)).isEqualTo(List.of(proposal));
 		assertThat(this.photos.kinds().get(0).photos()).isTrue();
 		assertThat(exported(this.photos, 0)).singleElement()
-			.isInstanceOfSatisfying(NutritionDataService.Photo.class, photo -> {
+			.isInstanceOfSatisfying(Records.Photo.class, photo -> {
 				assertThat(photo.id()).isEqualTo(photoId);
 				assertThat(photo.jpeg()).containsExactly(jpeg);
 			});
+	}
+
+	@Test
+	void liveCountsTheMealsThatCountAndNoDeletedOne() {
+		eraseAll();
+		assertThat(this.meals.live().block()).isEqualTo(Records.Live.NOTHING);
+		MealProposal proposal = this.proposals.save(proposal(500)).block();
+		Meal kept = Meal.confirm(UUID.randomUUID().toString(), proposal, LUNCH, List.of(rice(500)), "owner-sub", LUNCH);
+		this.meals.save(kept).block();
+		Meal gone = Meal.confirm(UUID.randomUUID().toString(), proposal, LUNCH, List.of(rice(500)), "owner-sub", LUNCH);
+		this.meals.save(gone).block();
+		this.meals.save(gone.delete("owner-sub", LUNCH.plusSeconds(5))).block();
+
+		assertThat(this.meals.live().block()).isEqualTo(Records.Live.ofMeals(1));
+		assertThat(this.proposals.live().block()).isEqualTo(Records.Live.NOTHING);
 	}
 
 	@Test
@@ -200,11 +215,11 @@ class MongoMealStoreTest {
 		List.of(this.meals, this.proposals, this.photos).forEach(MongoMealStoreTest::erase);
 	}
 
-	static List<Object> exported(NutritionDataService.Records store, int kind) {
+	static List<Object> exported(Records store, int kind) {
 		return store.kinds().get(kind).all().cast(Object.class).collectList().block();
 	}
 
-	static List<Long> erase(NutritionDataService.Records store) {
+	static List<Long> erase(Records store) {
 		return store.kinds().stream().map(kind -> kind.erase().block()).toList();
 	}
 

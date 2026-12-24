@@ -1,0 +1,135 @@
+package app.topend.api.data;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+
+import app.topend.api.MongoContainerConfig;
+import app.topend.api.data.application.port.out.Records;
+import app.topend.api.data.application.port.out.Records.Kind;
+import app.topend.api.nutrition.adapter.out.activity.PlannedActivityEnergy;
+import app.topend.api.nutrition.adapter.out.mongo.ProfileBodyWeight;
+import app.topend.api.nutrition.application.ConsumptionService;
+import app.topend.api.nutrition.application.TargetsService;
+import app.topend.api.nutrition.application.port.in.TargetsUseCase;
+import app.topend.api.nutrition.application.port.out.VisionExtractionPort;
+import app.topend.api.nutrition.domain.ConsumptionProposal;
+import app.topend.api.nutrition.domain.Meal;
+import app.topend.api.nutrition.domain.MealProposal;
+import app.topend.api.nutrition.domain.targets.Profile;
+import app.topend.api.nutrition.domain.targets.TargetSettings;
+import org.bson.Document;
+import org.junit.jupiter.api.Test;
+import org.mockito.BDDMockito;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.mongodb.test.autoconfigure.DataMongoTest;
+import org.springframework.context.annotation.ComponentScan.Filter;
+import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import reactor.core.publisher.Mono;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * A collection that belongs to no kind would stay behind after an erase and miss in the export. The
+ * stores are found by scanning the app, as in production; a new feature saves its records here too.
+ */
+@DataMongoTest(includeFilters = @Filter(type = FilterType.ASSIGNABLE_TYPE, classes = Records.class))
+@Import({ MongoContainerConfig.class, ConsumptionService.class, TargetsService.class, ProfileBodyWeight.class,
+		PlannedActivityEnergy.class })
+class EveryCollectionHasAKindTest {
+
+	static final String OWNER = "owner-sub";
+
+	/** Collections of the data module itself, which hold no kind of their own. */
+	static final Set<String> OF_DATA = Set.of();
+
+	@Autowired
+	List<Records> stores;
+
+	@Autowired
+	ConsumptionService meals;
+
+	@Autowired
+	TargetsService targets;
+
+	@Autowired
+	ReactiveMongoTemplate mongo;
+
+	@MockitoBean
+	VisionExtractionPort extraction;
+
+	@Test
+	void everyCollectionBelongsToExactlyOneKindAndItsRecordsTellWhenTheyWereSaved() {
+		saveThroughEveryUseCase();
+
+		assertThat(collections()).contains("meals", "meal_versions", "proposals", "photos", "profile_versions",
+				"target_settings");
+		everyCollectionHasOneKind();
+		for (Kind kind : kinds()) {
+			for (Document saved : this.mongo.findAll(Document.class, kind.collection()).toIterable()) {
+				assertThat(kind.savedAt()).as("saved time of " + kind.collection())
+					.anySatisfy(field -> assertThat(saved.get(field)).isInstanceOf(java.util.Date.class));
+			}
+		}
+
+		this.mongo.createCollection("forgotten").block();
+		try {
+			assertThatThrownBy(this::everyCollectionHasOneKind).isInstanceOf(AssertionError.class)
+				.hasMessageContaining("forgotten");
+		}
+		finally {
+			this.mongo.dropCollection("forgotten").block();
+		}
+	}
+
+	private void everyCollectionHasOneKind() {
+		List<String> owned = kinds().stream().map(Kind::collection).toList();
+		assertThat(owned).doesNotHaveDuplicates();
+		assertThat(OF_DATA).as("collections of the data module").doesNotContainAnyElementsOf(owned);
+		assertThat(collections()).filteredOn(name -> !OF_DATA.contains(name))
+			.as("collections without a kind")
+			.allSatisfy(name -> assertThat(owned).contains(name));
+	}
+
+	private List<Kind> kinds() {
+		return this.stores.stream().flatMap(store -> store.kinds().stream()).toList();
+	}
+
+	private List<String> collections() {
+		return this.mongo.getCollectionNames().filter(name -> !name.startsWith("system.")).collectList().block();
+	}
+
+	private void saveThroughEveryUseCase() {
+		List<ConsumptionProposal.Item> rice = List.of(new ConsumptionProposal.Item("rice", 1L, 200, "g", false, 260,
+				new ConsumptionProposal.Macros(new ConsumptionProposal.Fat(1, 0, 0, 0),
+						new ConsumptionProposal.Carbs(40, 0, 1, 39), 5),
+				List.of(), 0.9));
+		VisionExtractionPort.Extraction found = new VisionExtractionPort.Extraction(null, "model", 1);
+		BDDMockito.given(this.extraction.provider()).willReturn("anthropic");
+		BDDMockito.given(this.extraction.extract(BDDMockito.any(), BDDMockito.any())).willReturn(Mono.just(found));
+		BDDMockito.given(this.extraction.extractFromText(BDDMockito.any())).willReturn(Mono.just(found));
+
+		MealProposal photo = this.meals.proposeFromPhoto(new byte[] { 1, 2, 3 }, "image/jpeg", Instant.now(), OWNER)
+			.block();
+		Meal meal = this.meals.confirm(photo.id(), null, rice, OWNER).block();
+		this.meals.correct(meal.id(), null, rice, OWNER).block();
+		this.meals.delete(meal.id(), OWNER).block();
+		MealProposal rejected = this.meals.proposeFromText("rice", OWNER).block();
+		this.meals.reject(rejected.id()).block();
+		MealProposal typed = this.meals.proposeFromText("rice", OWNER).block();
+		this.meals.confirm(typed.id(), null, rice, OWNER).block();
+		this.targets
+			.saveProfile(new TargetsUseCase.ProfileInput(180.0, LocalDate.of(1996, 12, 1), Profile.Sex.male, 80.0,
+					null, "UTC"), OWNER)
+			.block();
+		this.targets
+			.saveSettings(new TargetSettings.Change(1.3, null, null, null, null, null, null, null), OWNER)
+			.block();
+	}
+
+}

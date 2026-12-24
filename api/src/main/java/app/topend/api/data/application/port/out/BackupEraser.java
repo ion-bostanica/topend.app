@@ -1,4 +1,4 @@
-package app.topend.api.nutrition.application.port.out;
+package app.topend.api.data.application.port.out;
 
 import reactor.core.publisher.Mono;
 

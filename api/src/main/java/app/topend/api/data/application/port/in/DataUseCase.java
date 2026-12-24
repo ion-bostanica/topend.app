@@ -1,4 +1,4 @@
-package app.topend.api.nutrition.application.port.in;
+package app.topend.api.data.application.port.in;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -6,8 +6,8 @@ import java.util.Map;
 
 import reactor.core.publisher.Mono;
 
-/** Export and erasure of every meal and target record (R8, R9, R68). */
-public interface NutritionDataUseCase {
+/** Export and erasure of the records of every feature (R8, R9, R68, R95). */
+public interface DataUseCase {
 
 	/**
 	 * Writes the export zip: one JSON file per record kind and {@code photos/<id>.jpg}. Blocks
@@ -20,7 +20,7 @@ public interface NutritionDataUseCase {
 
 	enum Part {
 
-		meals, targets, all;
+		meals, targets, care, all;
 
 		public boolean covers(Part other) {
 			return this == all || this == other;

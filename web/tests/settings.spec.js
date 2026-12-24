@@ -56,7 +56,7 @@ async function setup(page) {
 
 async function openSettings(page) {
   await page.goto('/');
-  await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeVisible();
+  await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeVisible();
   await page.getByRole('button', {name: 'More', exact: true}).filter({visible: true}).click();
   await expect(page.getByRole('heading', {level: 1, name: 'More'})).toBeFocused();
   await page.getByRole('button', {name: /^Settings/}).click();

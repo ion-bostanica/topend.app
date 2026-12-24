@@ -1,15 +1,19 @@
-import {wordmark, dayRing} from './signin.js';
+import {wordmark} from './signin.js';
+import * as today from './today.js';
 import * as nutrition from './nutrition.js';
+import * as care from './care.js';
 import * as onboarding from './onboarding.js';
 import * as settings from './settings.js';
-import {keyOf} from './log.js';
+import * as pending from './pending.js';
+import {keyOf, applyVars, plural} from './log.js';
 
 export const STEPS = ['Foundation', 'Meals and targets', 'Medication, supplements and care', 'Sleep and training', 'Goals, habits and dependencies', 'Training and day plans', 'Dashboards'];
-const LIVE_STEPS = 2;
-export const PARTS = [['home', 'Home'], ['nutrition', 'Nutrition'], ['more', 'More']];
-const UNDER = {settings: 'more'};
-const COLUMNS = ['nutrition', 'log', 'settings'];
-export const OPENS_ON = 'nutrition';
+const LIVE_STEPS = 3;
+export const PARTS = [['today', 'Today'], ['nutrition', 'Nutrition'], ['more', 'More']];
+const UNDER = {care: 'more', form: 'more', settings: 'more'};
+export const OPENS_ON = 'today';
+// The element each view is drawn in, and the module that draws it. The plan form is care's second view.
+const SCREENS = {today: ['td-part', today], nutrition: ['nu-part', nutrition], care: ['ca-part', care], form: ['ca-part', care], settings: ['se-part', settings]};
 export const OFFLINE = 'No connection. Nothing is sent until you’re back online.';
 export const UNREACHABLE = 'TopEnd can’t reach its server.';
 const EMAIL = 'topend.email';
@@ -20,11 +24,6 @@ const store = {
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage off: nothing is remembered */ } },
   drop: k => { try { localStorage.removeItem(k); } catch { /* storage off */ } },
 };
-
-export function greeting(d = new Date()) {
-  const h = d.getHours();
-  return h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening';
-}
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const wbr = s => esc(s).replace('@', '@<wbr>');
@@ -39,12 +38,14 @@ export function iosSafari(ua = navigator.userAgent) {
 }
 
 let ctx = null;
+let screenCtx = null;
 let root = null;
 let state = 'home';
 let view = OPENS_ON;
+let arg = null;
+let counts = '';
 let log = null;
 let logMounted = null;
-let arrived = false;
 let wired = false;
 let profile = 'unknown';
 
@@ -64,27 +65,47 @@ function noteHtml() {
   return `<section class="s1-note s1-note--glow" aria-labelledby="nt-h"><h2 id="nt-h">Install TopEnd</h2><p class="te-small">${text}</p><div class="te-row">${kind === 'prompt' ? btn('Install', 'install', ' te-btn--primary te-btn--small') : ''}${btn('Not now', 'notnow', ' te-btn--small')}</div></section>`;
 }
 
-function mainHtml(draw) {
+function mainHtml() {
   if (view === 'log') return '';
   if (state === 'loading') {
     return '<section class="blk"><div class="te-stack" aria-busy="true"><span class="te-sr">Loading</span><div class="s1-skel s1-skel--hello"></div><div class="s1-skel s1-skel--line"></div><div class="s1-skel s1-skel--ring"></div><div class="s1-skel s1-skel--band"></div><div class="s1-skel s1-skel--band"></div></div></section>';
   }
-  if (view === 'nutrition') return noteHtml() + '<div class="nu-part" id="nu-part"></div>';
-  if (view === 'settings') return '<div class="nu-part" id="se-part"></div>';
-  if (view === 'more') return moreHtml();
-  const at = i => i < LIVE_STEPS ? ['Live', 1] : i === LIVE_STEPS ? ['Next', 0.12] : ['Ahead', 0];
-  const bands = STEPS.map((t, i) => `<div class="te-band${draw ? ' te-rise' : ''}" data-lv="${at(i)[1]}"><span><b>${t}</b><small>${at(i)[0]}</small></span><span><small>Step ${i + 1}</small></span></div>`).join('');
-  return noteHtml()
-    + `<section class="blk"><header class="s1-hello"><h1 class="display" id="s1-h" tabindex="-1">${greeting()}</h1><p>Meals and targets are live. Medication, supplements and care come next.</p></header></section>`
-    + `<div class="blk s1-ringbox">${dayRing('rgHome', draw)}<p class="te-small te-soft">Your day on one ring. Meals, care, sleep and training land on it, step by step.</p></div>`
-    + `<section class="te-stack" aria-labelledby="st-h"><div class="blk"><h2 class="heading" id="st-h">The first release</h2></div><div class="te-bands">${bands}</div></section>`;
+  if (view === 'more') return `<div class="nu-part">${moreHtml()}</div>`;
+  return `${view === 'today' || view === 'nutrition' ? noteHtml() : ''}<div class="nu-part" id="${SCREENS[view][0]}"></div>`;
 }
+
+const countHtml = () => counts && state === 'home' ? `<small>${counts}</small>` : '';
 
 function moreHtml() {
-  return `<header class="top"><h1 class="title" id="s1-h" tabindex="-1">More</h1><p class="te-small te-soft">Everything else, each at its level.</p></header><nav class="te-bands" aria-label="More screens"><button class="te-band" type="button" data-act="part" data-id="settings"><span><b>Settings</b><small>Targets, body weight, fasting windows</small></span><span></span></button></nav>`;
+  const band = (id, title, sub) => `<button class="te-band" type="button" data-act="part" data-id="${id}"><span><b>${title}</b>${sub}</span><span></span></button>`;
+  const at = i => i < LIVE_STEPS ? ['Live', 1] : i === LIVE_STEPS ? ['Next', 0.12] : ['Ahead', 0];
+  const steps = STEPS.map((t, i) => `<li class="te-band" data-v="--lv:${at(i)[1]}"><span><b>${t}</b><small>${at(i)[0]}</small></span><span><small>Step ${i + 1}</small></span></li>`).join('');
+  return '<header class="top"><h1 class="title" id="s1-h" tabindex="-1">More</h1><div class="te-small te-soft nu-sub">Everything else, each at its level.</div></header>'
+    + `<div class="mo-grid"><nav class="te-bands" aria-label="More screens">${band('care', 'Plans and care', countHtml())}${band('settings', 'Settings', '<small>Targets, body weight, fasting windows, your data</small>')}</nav>`
+    + `<section class="te-stack" aria-labelledby="st-h"><div class="blk"><h2 class="heading" id="st-h">The first release</h2><p class="te-small te-soft">${LIVE_STEPS} of ${STEPS.length} steps are live. Sleep and training come next.</p></div><ul class="te-bands">${steps}</ul></section></div>`;
 }
 
-function frameHtml(draw) {
+let countsAsked = 0;
+// Written into the band, not by a redraw: the owner may be on a control. Without an answer the band has no count.
+async function readCounts() {
+  const asked = ++countsAsked;
+  let plans = null;
+  try {
+    const res = await screenCtx.api('/api/care/plans');
+    if (res.ok) ({plans} = await res.json());
+  } catch { /* no answer: no count */ }
+  if (asked !== countsAsked) return;
+  const live = Array.isArray(plans) ? plans.filter(p => !p.ended) : null, routines = live ? live.filter(p => p.kind === 'routine').length : 0;
+  counts = live ? `${plural(live.length - routines, 'plan', 'plans')} and ${plural(routines, 'routine', 'routines')}` : '';
+  const band = view === 'more' && root.querySelector('.mo-grid [data-id="care"] > span');
+  if (!band) return;
+  band.querySelector('small')?.remove();
+  band.insertAdjacentHTML('beforeend', countHtml());
+}
+
+const offHtml = () => state === 'offline' ? `<p class="s1-off"><span>${OFFLINE}</span></p>` : '';
+
+function frameHtml() {
   const email = ctx.email;
   const init = email ? esc(email[0].toUpperCase()) : '';
   const name = email ? `Account, signed in as ${esc(email)}` : 'Account';
@@ -94,24 +115,15 @@ function frameHtml(draw) {
   const tab = ([id, label]) => `<button type="button" data-act="part" data-id="${id}"${at === id ? ' aria-current="page"' : ''}>${label}</button>`;
   const tabs = PARTS.map(tab);
   tabs.splice(Math.ceil(tabs.length / 2), 0, plus);
-  return `${state === 'offline' ? `<p class="s1-off"><span>${OFFLINE}</span></p>` : ''}`
+  return offHtml()
     + `<header class="s1-bar">${wordmark('gwBar')}<button class="s1-who" type="button" data-act="acct" aria-haspopup="dialog" aria-label="${name}">${init}</button></header>`
     + `<nav class="s1-side" aria-label="Main">${wordmark('gwSide')}<ul class="s1-nav">${nav}</ul>${plus}<button class="s1-who" type="button" data-act="acct" aria-haspopup="dialog"><i aria-hidden="true">${init}</i><span>${email ? `<span class="te-sr">Account, signed in as </span>${wbr(email)}` : 'Account'}</span></button></nav>`
-    + `<div class="s1-main${COLUMNS.includes(view) ? ' s1-main--wide' : ''}" tabindex="0">${mainHtml(draw)}</div>`
+    + `<div class="s1-main s1-main--wide" tabindex="0">${mainHtml()}</div>`
     + `<nav class="te-nav s1-tabs" aria-label="Main">${tabs.join('')}</nav>`;
 }
 
-const SAY = {nutrition: 'Nutrition', more: 'More', settings: 'Settings', onboarding: 'Set up TopEnd'};
+const SAY = {today: 'Today', nutrition: 'Nutrition', more: 'More', care: 'Plans and care', settings: 'Settings', onboarding: 'Set up TopEnd'};
 const ANNOUNCE = {offline: OFFLINE, unreachable: UNREACHABLE, loading: 'Loading'};
-
-function renderOnboarding({focus}) {
-  const app = document.createElement('div');
-  app.className = 's1 s1-app s1-app--ob';
-  app.dataset.state = state;
-  app.innerHTML = `${state === 'offline' ? `<p class="s1-off"><span>${OFFLINE}</span></p>` : ''}<div class="ob-wrap" id="ob-part"></div>`;
-  settings.redraw(() => root.replaceChildren(app));
-  onboarding.mount(app.querySelector('#ob-part'), {api: ctx.api, SignedOut: ctx.SignedOut, say: ctx.say, done: onboarded}, {focus});
-}
 
 function onboarded() {
   profile = 'known';
@@ -119,35 +131,35 @@ function onboarded() {
   show('home');
 }
 
+// Onboarding scrolls as a whole; the other views scroll inside the frame.
+const paneOf = app => app.querySelector('.s1-main') || app;
+
 function render({focus = false, opened = false, reload = false} = {}) {
-  if (view === 'onboarding') { renderOnboarding({focus}); return; }
-  const was = document.activeElement, key = keyOf(was);
-  const old = live(), scroll = !focus && old && old.dataset.view === view ? old.querySelector('.s1-main').scrollTop : 0;
-  const draw = view === 'home' && !arrived;
-  if (view === 'home') arrived = true;
+  const setup = view === 'onboarding', was = document.activeElement, key = keyOf(was);
+  const old = live(), scroll = !focus && old && old.dataset.view === view ? paneOf(old).scrollTop : 0;
   const app = document.createElement('div');
-  app.className = 's1 s1-app';
+  app.className = `s1 s1-app${setup ? ' s1-app--ob' : ''}`;
   app.dataset.state = state;
   app.dataset.view = view;
-  app.innerHTML = frameHtml(draw);
-  for (const band of app.querySelectorAll('.te-band')) {
-    band.style.setProperty('--lv', band.dataset.lv);
-    band.style.setProperty('--pv', '0');
-    band.style.setProperty('--from', '0');
-    band.style.setProperty('--pfrom', '0');
-  }
+  app.innerHTML = setup ? `${offHtml()}<div class="ob-wrap" id="ob-part"></div>` : frameHtml();
+  applyVars(app);
   app.addEventListener('click', onClick);
   settings.redraw(() => root.replaceChildren(app));
-  if (view === 'log' && log) logMounted = log.mount(app.querySelector('.s1-main'), logCtx(), {focus});
-  const part = app.querySelector('#nu-part');
-  if (part) nutrition.mount(part, nutritionCtx(), {focus, state, opened, reload});
-  const set = app.querySelector('#se-part');
-  if (set) settings.mount(set, {api: ctx.api, SignedOut: ctx.SignedOut, say: ctx.say, more: () => go('more'), erased}, {focus, state, opened, reload});
-  const heading = app.querySelector('#s1-h, #lg-h') || app.querySelector('.s1-main');
+  mountView(app, {focus, state, opened, reload, view, arg});
+  const heading = app.querySelector('#s1-h, #lg-h') || paneOf(app);
   const same = was && was.matches('.s1-main') ? app.querySelector('.s1-main') : seen(app, key);
   if (focus) { if (view !== 'log') heading.focus({preventScroll: true}); }
   else if (was && !was.isConnected) (same || heading).focus({preventScroll: true});
-  if (scroll) app.querySelector('.s1-main').scrollTop = scroll;
+  if (scroll) paneOf(app).scrollTop = scroll;
+}
+
+function mountView(app, options) {
+  if (view === 'onboarding') { onboarding.mount(app.querySelector('#ob-part'), screenCtx, options); return; }
+  if (view === 'log') { if (log) logMounted = log.mount(app.querySelector('.s1-main'), screenCtx, options); return; }
+  if (state === 'loading') return;
+  if (view === 'more') { if (state === 'home' && (options.focus || options.reload)) readCounts(); return; }
+  const [id, screen] = SCREENS[view];
+  screen.mount(app.querySelector('#' + id), screenCtx, options);
 }
 
 const seen = (el, key) => key ? [...el.querySelectorAll(key)].find(b => b.getClientRects().length) : null;
@@ -156,20 +168,55 @@ const seen = (el, key) => key ? [...el.querySelectorAll(key)].find(b => b.getCli
 function show(next, {focus = true, opened = false, reload = false} = {}) {
   state = next;
   render({focus, opened, reload});
-  if (view !== 'log' || ANNOUNCE[state]) ctx.say(ANNOUNCE[state] || SAY[view] || greeting());
+  if (view !== 'log' || ANNOUNCE[state]) ctx.say(ANNOUNCE[state] || SAY[view] || root.querySelector('#s1-h')?.textContent || '');
 }
 
-function logCtx() {
-  return {api: ctx.api, SignedOut: ctx.SignedOut, TimedOut: ctx.TimedOut, say: ctx.say, openSheet, closeSheet: closeAccount, home: () => { view = OPENS_ON; show(state === 'loading' ? 'home' : state, {opened: true}); }, wrote: nutrition.wrote};
+// What every screen gets. A 401 has put the sign-in screen up by the time it is thrown, so nothing read before it may stay.
+function contextOf(app) {
+  const api = async (...call) => {
+    try {
+      return await app.api(...call);
+    } catch (e) {
+      if (e instanceof app.SignedOut) dropAll();
+      throw e;
+    }
+  };
+  return {api, SignedOut: app.SignedOut, TimedOut: app.TimedOut, say: app.say, toast, openSheet, closeSheet: closeAccount, go, unsent: kinds => pending.list(kinds), resend, erased, undone, wrote: nutrition.wrote, done: onboarded, home: () => go('nutrition')};
 }
 
+function forget(part) {
+  for (const screen of [today, nutrition, care, settings]) screen.forget(part);
+  counts = '';
+  countsAsked++;
+  if (view === 'more' && state === 'home') readCounts();
+}
+
+// An open proposal goes only with the meals: no other erase, and no undo, takes it from the store.
 function erased(part) {
-  nutrition.forget();
-  if (part !== 'targets' && log) log.forget();
+  forget(part);
+  if (log && (part === 'meals' || part === 'all')) log.forget(part);
 }
 
-function nutritionCtx() {
-  return {api: ctx.api, SignedOut: ctx.SignedOut, TimedOut: ctx.TimedOut, say: ctx.say, openSheet, closeSheet: closeAccount, resend};
+function undone(part) {
+  forget(part);
+  if (view === 'onboarding') onboarded();
+}
+
+// The device's own list of the day is gone (app.js).
+export function listDropped() {
+  today.forget('care');
+}
+
+function dropAll() {
+  closeAccount({restore: false});
+  for (const screen of [today, nutrition, care, onboarding, settings]) screen.reset();
+  if (log) (log.reset || log.forget)();
+  document.getElementById('toasts')?.remove();
+  measure();
+  counts = '';
+  countsAsked++;
+  arg = null;
+  profile = 'unknown';
 }
 
 async function resend(id) {
@@ -195,7 +242,7 @@ async function openLog() {
 async function ask({quiet = false} = {}) {
   if (!quiet) show('loading');
   const answer = await ctx.askMe();
-  if (answer.state === 'signedout') return;
+  if (answer.state === 'signedout') { dropAll(); return; }
   if (answer.me) remember(answer.me);
   const settingUp = view === 'onboarding';
   if (answer.state === 'home' && !(await gate())) return;
@@ -207,7 +254,7 @@ async function gate() {
   if (profile === 'known') return true;
   let res = null;
   try {
-    res = await ctx.api('/api/nutrition/profile');
+    res = await screenCtx.api('/api/nutrition/profile');
   } catch (e) {
     if (e instanceof ctx.SignedOut) return false;
   }
@@ -217,7 +264,9 @@ async function gate() {
   return true;
 }
 
-function go(next) {
+// given: what the next screen is asked to show, such as the plan to change. It stays while that screen does.
+function go(next, given = null) {
+  arg = given;
   view = PARTS.some(([id]) => id === next) || UNDER[next] ? next : OPENS_ON;
   show(state === 'loading' ? 'home' : state, {opened: true});
 }
@@ -226,6 +275,57 @@ function remember(me) {
   if (me && me.email) { ctx.email = me.email; store.set(EMAIL, me.email); }
 }
 
+// ---------- messages ----------
+const SIDE = matchMedia('(min-width: 900px)');
+const GAP = 8;
+const sizes = new ResizeObserver(() => measure());
+
+// The page leaves room for all the messages that stand (kit.css).
+function measure() {
+  document.documentElement.style.setProperty('--said', `${document.getElementById('toasts')?.offsetHeight || 0}px`);
+}
+
+// One message per id, in plain text; without a title the message goes. `from` finds the control it came from, which gets the focus on Close.
+function toast(id, title = '', text = '', done = false, from = '') {
+  let box = document.getElementById('toasts');
+  if (!box) {
+    if (!title) return;
+    box = Object.assign(document.createElement('div'), {id: 'toasts', className: 'toasts'});
+    document.body.append(box);
+    sizes.observe(box);
+  }
+  const row = seen(root, from)?.closest('.te-row'), at = row?.getBoundingClientRect(), shown = at && at.bottom > 0 && at.top < innerHeight;
+  box.querySelector(`[data-job="${CSS.escape(id)}"]`)?.remove();
+  if (title) {
+    const el = document.createElement('div');
+    el.className = `te-toast${done ? ' te-toast--done' : ''}`;
+    el.dataset.job = id;
+    el.innerHTML = `<div class="te-toast__top"><strong></strong></div><div class="te-toast__top"><span class="te-small"></span>${done ? '<button class="te-link" type="button">Close</button>' : ''}</div>`;
+    el.querySelector('strong').textContent = title;
+    el.querySelector('.te-small').textContent = text;
+    el.querySelector('button')?.addEventListener('click', () => {
+      el.remove();
+      measure();
+      (seen(root, from) || root.querySelector('#s1-h, #lg-h'))?.focus({preventScroll: true});
+    });
+    box.append(el);
+  }
+  measure();
+  const on = document.activeElement;
+  if (title && shown && (on === document.body || row.contains(on))) uncover(row, box);
+}
+
+// Scrolls a row the messages cover, or pushed under the tab bar, back into view: below them on a phone, above them beside the side rail.
+function uncover(row, box) {
+  const main = row.closest('.s1-main'), at = row.getBoundingClientRect(), said = box.getBoundingClientRect();
+  if (at.right <= said.left || at.left >= said.right) return;
+  const top = SIDE.matches ? main.getBoundingClientRect().top : said.bottom + GAP;
+  const end = (SIDE.matches ? said : root.querySelector('.s1-tabs').getBoundingClientRect()).top - GAP;
+  if (at.top < top) main.scrollTop += at.top - top;
+  else if (at.bottom > end) main.scrollTop += Math.min(at.bottom - end, at.top - top);
+}
+
+// ---------- the sheet ----------
 let lastFocus = null;
 let lastKey = '';
 const sheet = () => document.getElementById('sheet');
@@ -265,7 +365,7 @@ async function signOut() {
   closeAccount({restore: false});
   store.drop(EMAIL);
   const done = await ctx.signOut();
-  if (done) { ctx.email = ''; return; }
+  if (done) { ctx.email = ''; dropAll(); return; }
   if (ctx.email) store.set(EMAIL, ctx.email);
   show(navigator.onLine ? 'unreachable' : 'offline');
 }
@@ -317,12 +417,9 @@ function wire() {
 export async function renderShell(el, options) {
   root = el;
   ctx = {...options, email: ''};
-  arrived = false;
+  screenCtx = contextOf(options);
   view = OPENS_ON;
-  profile = 'unknown';
-  nutrition.reset();
-  onboarding.reset();
-  settings.reset();
+  dropAll();
   if (options.me) remember(options.me); else ctx.email = store.get(EMAIL) || '';
   wire();
   const first = options.state || 'home';

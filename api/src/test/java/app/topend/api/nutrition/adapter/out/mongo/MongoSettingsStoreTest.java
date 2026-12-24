@@ -10,7 +10,7 @@ import java.util.List;
 
 import app.topend.api.MongoContainerConfig;
 import app.topend.api.nutrition.adapter.out.activity.PlannedActivityEnergy;
-import app.topend.api.nutrition.application.NutritionDataService;
+import app.topend.api.data.application.port.out.Records;
 import app.topend.api.nutrition.application.TargetsService;
 import app.topend.api.nutrition.application.port.in.TargetsUseCase;
 import app.topend.api.nutrition.application.port.out.ActivityEnergyPort;
@@ -160,11 +160,11 @@ class MongoSettingsStoreTest {
 		service.saveProfile(ae13Profile("UTC", 78, null), "owner-sub").block();
 		service.saveSettings(new TargetSettings.Change(1.3, null, null, null, null, null, null, null), "owner-sub")
 			.block();
-		NutritionDataService.Kind profile = this.profiles.kinds().get(0);
-		NutritionDataService.Kind versions = this.settings.kinds().get(0);
+		Records.Kind profile = this.profiles.kinds().get(0);
+		Records.Kind versions = this.settings.kinds().get(0);
 
-		assertThat(this.profiles.kinds()).extracting(NutritionDataService.Kind::name).containsExactly("profile");
-		assertThat(this.settings.kinds()).extracting(NutritionDataService.Kind::name).containsExactly("settings");
+		assertThat(this.profiles.kinds()).extracting(Records.Kind::name).containsExactly("profile");
+		assertThat(this.settings.kinds()).extracting(Records.Kind::name).containsExactly("settings");
 		assertThat(profile.all().cast(Profile.class).map(Profile::weightKg).collectList().block())
 			.containsExactlyInAnyOrder(80.0, 78.0);
 		assertThat(versions.all().cast(TargetSettings.class).map(TargetSettings::dailyLivingFactor).collectList().block())
@@ -177,6 +177,19 @@ class MongoSettingsStoreTest {
 		assertThat(profile.erase().block()).isEqualTo(2);
 		assertThat(this.profiles.latest().blockOptional()).isEmpty();
 		assertThat(profile.erase().block()).isZero();
+	}
+
+	@Test
+	void liveSaysWhetherThereIsBodyDataOrAChangedSetting() {
+		assertThat(this.profiles.live().block()).isEqualTo(Records.Live.NOTHING);
+		assertThat(this.settings.live().block()).isEqualTo(Records.Live.NOTHING);
+		TargetsService service = service(MONDAY_LATE, new PlannedActivityEnergy());
+		service.saveProfile(ae13Profile("UTC", 80, null), "owner-sub").block();
+		service.saveSettings(new TargetSettings.Change(1.3, null, null, null, null, null, null, null), "owner-sub")
+			.block();
+
+		assertThat(this.profiles.live().block()).isEqualTo(Records.Live.ofBodyData(true));
+		assertThat(this.settings.live().block()).isEqualTo(Records.Live.ofBodyData(true));
 	}
 
 }

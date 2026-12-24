@@ -1,11 +1,11 @@
-package app.topend.api.nutrition;
+package app.topend.api.data;
 
 import java.io.OutputStream;
 import java.util.Map;
 
-import app.topend.api.nutrition.adapter.in.web.NutritionDataController;
-import app.topend.api.nutrition.application.port.in.NutritionDataUseCase;
-import app.topend.api.nutrition.application.port.in.NutritionDataUseCase.Part;
+import app.topend.api.data.adapter.in.web.DataController;
+import app.topend.api.data.application.port.in.DataUseCase;
+import app.topend.api.data.application.port.in.DataUseCase.Part;
 import app.topend.api.security.ApiPathPrefix;
 import app.topend.api.security.SecurityConfig;
 import org.junit.jupiter.api.Test;
@@ -21,9 +21,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 
-@WebFluxTest(NutritionDataController.class)
+@WebFluxTest(DataController.class)
 @Import({ SecurityConfig.class, ApiPathPrefix.class })
-class NutritionDataControllerTest {
+class DataControllerTest {
 
 	static final String OWNER_SUB = "100000000000000000001";
 
@@ -31,7 +31,7 @@ class NutritionDataControllerTest {
 	WebTestClient client;
 
 	@MockitoBean
-	NutritionDataUseCase data;
+	DataUseCase data;
 
 	private WebTestClient owner() {
 		return this.client
@@ -72,7 +72,7 @@ class NutritionDataControllerTest {
 	@Test
 	void aConfirmedEraseAnswersWhatWasErased() {
 		BDDMockito.given(this.data.erase(Part.meals))
-			.willReturn(Mono.just(new NutritionDataUseCase.Erased(Map.of("meals", 2L, "photos", 1L))));
+			.willReturn(Mono.just(new DataUseCase.Erased(Map.of("meals", 2L, "photos", 1L))));
 
 		owner().delete()
 			.uri("/api/nutrition/data/meals?confirm=meals")
@@ -87,9 +87,22 @@ class NutritionDataControllerTest {
 	}
 
 	@Test
+	void careIsAPartThatCanBeErased() {
+		BDDMockito.given(this.data.erase(Part.care)).willReturn(Mono.just(new DataUseCase.Erased(Map.of())));
+
+		owner().delete()
+			.uri("/api/nutrition/data/care?confirm=care")
+			.exchange()
+			.expectStatus()
+			.isOk()
+			.expectBody()
+			.json("{\"erased\": {}}");
+	}
+
+	@Test
 	void backupsThatCannotBeReplacedAreUnavailable() {
 		BDDMockito.given(this.data.erase(Part.all))
-			.willReturn(Mono.error(new NutritionDataUseCase.BackupsNotReplaced(new IllegalStateException())));
+			.willReturn(Mono.error(new DataUseCase.BackupsNotReplaced(new IllegalStateException())));
 
 		owner().delete().uri("/api/nutrition/data/all?confirm=all").exchange().expectStatus().isEqualTo(503);
 	}

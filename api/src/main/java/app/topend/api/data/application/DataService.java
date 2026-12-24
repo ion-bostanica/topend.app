@@ -1,4 +1,4 @@
-package app.topend.api.nutrition.application;
+package app.topend.api.data.application;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -8,8 +8,11 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-import app.topend.api.nutrition.application.port.in.NutritionDataUseCase;
-import app.topend.api.nutrition.application.port.out.BackupEraser;
+import app.topend.api.data.application.port.in.DataUseCase;
+import app.topend.api.data.application.port.out.BackupEraser;
+import app.topend.api.data.application.port.out.Records;
+import app.topend.api.data.application.port.out.Records.Kind;
+import app.topend.api.data.application.port.out.Records.Photo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -23,9 +26,9 @@ import tools.jackson.databind.node.ObjectNode;
  * of them (R68). An erase is logged by part and count only, never by content (R9).
  */
 @Service
-public class NutritionDataService implements NutritionDataUseCase {
+public class DataService implements DataUseCase {
 
-	private static final Logger log = LoggerFactory.getLogger(NutritionDataService.class);
+	private static final Logger log = LoggerFactory.getLogger(DataService.class);
 
 	private static final int BATCH = 16;
 
@@ -35,7 +38,7 @@ public class NutritionDataService implements NutritionDataUseCase {
 
 	private final JsonMapper json;
 
-	public NutritionDataService(List<Records> stores, BackupEraser backups, JsonMapper json) {
+	public DataService(List<Records> stores, BackupEraser backups, JsonMapper json) {
 		this.stores = stores;
 		this.backups = backups;
 		this.json = json;
@@ -99,31 +102,6 @@ public class NutritionDataService implements NutritionDataUseCase {
 			.filter(store -> part.covers(store.part()))
 			.flatMap(store -> store.kinds().stream())
 			.toList();
-	}
-
-	/** A store of owner records, as export and erasure see it. */
-	public interface Records {
-
-		/** {@link Part#meals} or {@link Part#targets}. */
-		Part part();
-
-		List<Kind> kinds();
-
-	}
-
-	/**
-	 * One kind of record: {@code name} is its file in the zip and its key in the erase count. A
-	 * kind with {@code photos} set emits {@link Photo}s.
-	 */
-	public record Kind(String name, Flux<?> all, Mono<Long> erase, boolean photos) {
-
-		public Kind(String name, Flux<?> all, Mono<Long> erase) {
-			this(name, all, erase, false);
-		}
-
-	}
-
-	public record Photo(String id, byte[] jpeg) {
 	}
 
 }

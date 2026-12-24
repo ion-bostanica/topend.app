@@ -204,26 +204,28 @@ async function read(path) {
 }
 
 async function readTargets() {
-  const from = todayIn(zone());
+  const s = S, from = todayIn(zone());
   const [targets, history] = await Promise.all([read(`/api/nutrition/targets?from=${from}&to=${shift(from, DAYS_AHEAD - 1)}`), read('/api/nutrition/settings/history')]);
+  if (S !== s) return;
   S.targets = Array.isArray(targets) ? targets : [];
   S.history = Array.isArray(history) ? history : [];
 }
 
 async function load() {
-  const saves = S.saves;
+  const s = S, saves = S.saves;
   try {
     const [profile, settings] = await Promise.all([read('/api/nutrition/profile'), read('/api/nutrition/settings')]);
-    if (S.busy || S.saves !== saves) return false;
+    if (S !== s || S.busy || S.saves !== saves) return false;
     S.profile = profile;
     S.current = settings.current;
     S.defaults = settings.defaults || [];
     await readTargets();
+    if (S !== s) return false;
     S.loaded = true;
     S.failed = false;
     S.noProfile = false;
   } catch (e) {
-    if (e instanceof ctx.SignedOut) return false;
+    if (S !== s || e instanceof ctx.SignedOut) return false;
     S.noProfile = !S.loaded && e.status === 404;
     S.failed = !S.loaded && !S.noProfile;
   }
@@ -326,28 +328,9 @@ const KINDS = {meals: ['meal', 'meals'], mealVersions: ['meal version', 'meal ve
 const running = {export: false, erase: false};
 let dialog = null;
 
-function toast(id, title = '', text = '', done = false) {
-  let box = document.getElementById('toasts');
-  if (!box) {
-    box = Object.assign(document.createElement('div'), {id: 'toasts', className: 'toasts'});
-    document.body.append(box);
-  }
-  box.querySelector(`[data-job="${id}"]`)?.remove();
-  if (!title) return;
-  const el = document.createElement('div');
-  el.className = `te-toast${done ? ' te-toast--done' : ''}`;
-  el.dataset.job = id;
-  el.innerHTML = `<div class="te-toast__top"><strong>${title}</strong></div><div class="te-toast__top"><span class="te-small">${text}</span>${done ? '<button class="te-link" type="button">Close</button>' : ''}</div>`;
-  el.querySelector('button')?.addEventListener('click', () => {
-    el.remove();
-    root?.querySelector(`[data-act="se-${id}"]`)?.focus({preventScroll: true});
-  });
-  box.append(el);
-}
-
 // The page behind an open sheet is inert, its live region too, so the sheet carries the words itself.
 function tell(id, title, text, done = false) {
-  toast(id, title, text, done);
+  ctx.toast(id, title, text, done, `[data-act="se-${id}"]`);
   const note = dialog && dialog.querySelector('#er-note');
   if (note) note.textContent = `${title}. ${text}`;
   else ctx.say(`${title}. ${text}`);
@@ -396,7 +379,7 @@ function confirmErase(part) {
 }
 
 function dropJob(id) {
-  toast(id);
+  ctx.toast(id);
   closeDialog();
 }
 
@@ -441,9 +424,7 @@ async function eraseData(part) {
   } finally {
     running.erase = false;
   }
-  S = fresh();
   ctx.erased(part);
-  if (await load() !== false) render({keep: '[data-act="se-erase"]'});
 }
 
 // ---------- events ----------
@@ -451,7 +432,7 @@ const windows = settings => (settings.fastingWindows || []).map(w => ({startDay:
 
 const ACTS = {
   'se-weigh': saveWeight,
-  'se-more': () => ctx.more(),
+  'se-more': () => ctx.go('more'),
   'se-setup': () => location.reload(),
   'se-export': exportData,
   'se-erase': () => askErase(),
@@ -532,7 +513,13 @@ export async function mount(el, shellCtx, {focus = false, state = 'home', opened
 
 export function reset() {
   closeDialog();
-  document.getElementById('toasts')?.remove();
   S = fresh();
   copy = unasked();
+}
+
+// After an erase or an undo: nothing read before it may show again.
+export async function forget() {
+  S = fresh();
+  if (!root || !root.isConnected) return;
+  if (await load() !== false) render({keep: '[data-act="se-erase"]'});
 }

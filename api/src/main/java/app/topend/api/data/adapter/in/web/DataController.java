@@ -1,10 +1,10 @@
-package app.topend.api.nutrition.adapter.in.web;
+package app.topend.api.data.adapter.in.web;
 
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 
-import app.topend.api.nutrition.application.port.in.NutritionDataUseCase;
+import app.topend.api.data.application.port.in.DataUseCase;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
@@ -27,13 +27,13 @@ import reactor.core.scheduler.Schedulers;
 
 /** The owner's export zip (R8) and erasure by part (R9, R66). */
 @RestController
-public class NutritionDataController {
+public class DataController {
 
 	private static final int CHUNK = 64 * 1024;
 
-	private final NutritionDataUseCase data;
+	private final DataUseCase data;
 
-	public NutritionDataController(NutritionDataUseCase data) {
+	public DataController(DataUseCase data) {
 		this.data = data;
 	}
 
@@ -58,7 +58,7 @@ public class NutritionDataController {
 	}
 
 	@DeleteMapping("/nutrition/data/{part}")
-	public Mono<NutritionDataUseCase.Erased> erase(@PathVariable NutritionDataUseCase.Part part,
+	public Mono<DataUseCase.Erased> erase(@PathVariable DataUseCase.Part part,
 			@RequestParam(required = false) String confirm) {
 		if (!part.name().equals(confirm)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "confirm must repeat the part to erase");
@@ -66,7 +66,7 @@ public class NutritionDataController {
 		return this.data.erase(part);
 	}
 
-	@ExceptionHandler(NutritionDataUseCase.BackupsNotReplaced.class)
+	@ExceptionHandler(DataUseCase.BackupsNotReplaced.class)
 	@ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
 	void backupsNotReplaced() {
 	}

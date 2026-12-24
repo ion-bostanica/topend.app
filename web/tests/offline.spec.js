@@ -26,7 +26,7 @@ test('no connection (AE14): after one online visit, the installed app opens offl
   await expect(app).toHaveAttribute('data-state', 'offline');
   await expect(page.locator('.s1-off')).toHaveText(OFFLINE);
   await expect(page.locator('#live')).toHaveText(OFFLINE);
-  await expect(page.locator('#s1-h')).toBeVisible();
+  await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeVisible();
   await expect(page.locator('.s1-skel')).toHaveCount(0);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await expect(page.locator('.s1-in')).toHaveCount(0);
@@ -43,7 +43,7 @@ test('the service worker serves the shell files and navigations to / from its ca
   page.on('response', r => { fromWorker[new URL(r.url()).pathname] = r.fromServiceWorker(); });
   await page.reload();
   await expect(page.locator('.s1-app')).toBeVisible();
-  for (const path of ['/', '/css/kit.css', '/js/app.js', '/js/shell.js']) expect(fromWorker[path], path).toBe(true);
+  for (const path of ['/', '/css/kit.css', '/js/app.js', '/js/shell.js', '/js/today.js', '/js/care.js']) expect(fromWorker[path], path).toBe(true);
   expect(fromWorker['/api/me']).not.toBe(true);
 });
 

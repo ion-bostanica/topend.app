@@ -201,9 +201,9 @@ export const isOver = p => tokensOf(p).total > TOP_TOKENS || (+p.durationMs || 0
 const PROVIDERS = {anthropic: 'Anthropic', openai: 'OpenAI'};
 const providerName = p => PROVIDERS[p.provider] || p.provider || '';
 
-// Over by less than the tenth of a second that shows still reads as over.
+// The overrun comes from the total as it shows, so the two add up; over by less than a tenth still reads as over.
 function costHtml(p) {
-  const tok = tokensOf(p), past = (+p.durationMs || 0) - TOP_MS, late = past > 0 ? Math.max(past, 100) : past, ms = TOP_MS + late, extra = tok.total - TOP_TOKENS;
+  const tok = tokensOf(p), took = +p.durationMs || 0, shown = Math.round(took / 100) * 100, ms = took > TOP_MS ? Math.max(shown, TOP_MS + 100) : shown, late = ms - TOP_MS, extra = tok.total - TOP_TOKENS;
   const time = `Time is over its top end by ${sec(late)} s`, tokens = `okens are over their top end by ${n(extra)}`;
   const verdict = late > 0 && extra > 0 ? `${time}, and t${tokens}.` : late > 0 ? `${time}.` : extra > 0 ? `T${tokens}.` : 'Inside both top ends.';
   return `<p><strong>${verdict}</strong> ${p.source === 'typed' ? 'Typed meal' : 'Meal photo'}${p.createdAt ? `, ${hhmm(p.createdAt)}` : ''}.</p>
@@ -425,6 +425,7 @@ const SCREENS = {capture: captureHtml, wait: waitHtml, failed: failedHtml, propo
 export function keyOf(el, within = document) {
   if (!el || !within || !within.contains(el)) return '';
   if (el.id) return '#' + CSS.escape(el.id);
+  if (el.matches('form [type="submit"]')) return `form${el.form.id ? '#' + CSS.escape(el.form.id) : ''} [type="submit"]`;
   if (!el.dataset || !el.dataset.act) return '';
   return `[data-act="${el.dataset.act}"]${el.dataset.id != null ? `[data-id="${CSS.escape(el.dataset.id)}"]` : ''}`;
 }
@@ -440,14 +441,14 @@ export function applyVars(el) {
 
 function render({focus = false, keep = ''} = {}) {
   if (!root || !root.isConnected) return;
-  const was = document.activeElement, wasId = was && root.contains(was) ? was.id || '' : '';
+  const was = keyOf(document.activeElement, root);
   root.innerHTML = `<div class="nu-part">${SCREENS[S.stage]()}</div>`;
   applyVars(root);
   tick();
   const target = keep ? root.querySelector(keep) : null;
   if (target) target.focus({preventScroll: true});
   else if (focus) root.querySelector('#lg-h').focus({preventScroll: true});
-  else if (wasId && root.querySelector('#' + CSS.escape(wasId))) root.querySelector('#' + CSS.escape(wasId)).focus({preventScroll: true});
+  else if (was) root.querySelector(was)?.focus({preventScroll: true});
 }
 
 function tick() {

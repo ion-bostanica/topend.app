@@ -5,8 +5,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import app.topend.api.nutrition.application.NutritionDataService;
-import app.topend.api.nutrition.application.port.in.NutritionDataUseCase;
+import app.topend.api.data.application.port.in.DataUseCase;
+import app.topend.api.data.application.port.out.Records;
 import app.topend.api.nutrition.application.port.out.PhotoStore;
 import com.mongodb.client.result.DeleteResult;
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
@@ -16,7 +16,7 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 @Component
-public class MongoPhotoStore implements PhotoStore, NutritionDataService.Records {
+public class MongoPhotoStore implements PhotoStore, Records {
 
 	static final String COLLECTION = "photos";
 
@@ -43,15 +43,20 @@ public class MongoPhotoStore implements PhotoStore, NutritionDataService.Records
 	}
 
 	@Override
-	public NutritionDataUseCase.Part part() {
-		return NutritionDataUseCase.Part.meals;
+	public DataUseCase.Part part() {
+		return DataUseCase.Part.meals;
 	}
 
 	@Override
-	public List<NutritionDataService.Kind> kinds() {
-		return List.of(new NutritionDataService.Kind(COLLECTION,
+	public Mono<Live> live() {
+		return Mono.just(Live.NOTHING);
+	}
+
+	@Override
+	public List<Kind> kinds() {
+		return List.of(new Kind(COLLECTION, COLLECTION, List.of("createdAt"),
 				this.mongo.findAll(StoredPhoto.class, COLLECTION)
-					.map(photo -> new NutritionDataService.Photo(photo.id(), photo.jpeg())),
+					.map(photo -> new Photo(photo.id(), photo.jpeg())),
 				this.mongo.remove(new Query(), COLLECTION).map(DeleteResult::getDeletedCount), true));
 	}
 
