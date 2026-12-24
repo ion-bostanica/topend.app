@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * One saved record of a plan or routine, never changed afterwards (ADR 0017). A stop is the version
@@ -51,6 +52,14 @@ public record PlanVersion(String id, String planId, Action action, LocalDate fro
 		steps = steps == null ? List.of() : List.copyOf(steps);
 	}
 
+	/** The version or stop among a plan's records that a device names, also one that was replaced since. */
+	static PlanVersion named(List<PlanVersion> saved, String versionId) {
+		return saved.stream()
+			.filter(version -> version.id().equals(versionId))
+			.findFirst()
+			.orElseThrow(() -> new Refused(Refused.GONE));
+	}
+
 	static PlanVersion removal(Stamp stamp) {
 		return new PlanVersion(stamp.id(), stamp.planId(), Action.removal, null, null, null, null, null, null, null,
 				null, null, null, null, null, null, null, stamp.savedOn(), stamp.author(), stamp.savedAt());
@@ -77,6 +86,23 @@ public record PlanVersion(String id, String planId, Action action, LocalDate fro
 			.reduce((earlier, later) -> later)
 			.map(Dose::amount)
 			.orElse(null);
+	}
+
+	/** What the plan lists in {@code part} of {@code date} by this version; empty when it is not due then. */
+	Optional<MadeFor> itemOn(LocalDate date, DayPart part) {
+		if (this.from.isAfter(date) || !dueOn(date)) {
+			return Optional.empty();
+		}
+		return this.parts.stream()
+			.filter(slot -> slot.part() == part)
+			.findFirst()
+			.map(slot -> new MadeFor(this.kind, this.name, amountOn(date), this.unit, this.parts.size(), slot.time(),
+					this.note, this.steps));
+	}
+
+	/** Whether it is logged as needed on {@code date} (R93). */
+	boolean offeredOn(LocalDate date) {
+		return this.schedule == Schedule.need && (this.end == null || !date.isAfter(this.end));
 	}
 
 	/** Whether the schedule names {@code date}, a day from {@code from} on; as needed never does (R93). */

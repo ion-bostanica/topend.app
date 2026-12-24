@@ -7,7 +7,6 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.function.BiFunction;
-import java.util.regex.Pattern;
 
 import app.topend.api.care.application.port.in.PlansUseCase;
 import app.topend.api.care.application.port.out.OwnerZone;
@@ -25,8 +24,6 @@ import reactor.core.publisher.Mono;
 /** Every write appends one record; what counts is worked out on read by {@link Plan#of}. */
 @Service
 public class PlansService implements PlansUseCase {
-
-	private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
 	private final PlanStore store;
 
@@ -84,8 +81,8 @@ public class PlansService implements PlansUseCase {
 	private Mono<Saved> save(String planId, String versionId, Action action, String author,
 			BiFunction<List<PlanVersion>, Stamp, PlanVersion> next) {
 		return zone().flatMap(zone -> {
-			checkId(planId, "id");
-			checkId(versionId, "versionId");
+			DeviceIds.check(planId, "id");
+			DeviceIds.check(versionId, "versionId");
 			Mono<Saved> repeated = this.store.find(versionId).map(there -> {
 				if (!there.planId().equals(planId) || there.action() != action) {
 					throw new Refused("versionId");
@@ -103,9 +100,8 @@ public class PlansService implements PlansUseCase {
 	/** The saved time orders a plan's records, so it is always after the ones that were read. */
 	private Stamp stamp(String planId, String versionId, ZoneId zone, String author, List<PlanVersion> saved) {
 		Instant now = this.clock.instant().truncatedTo(ChronoUnit.MILLIS);
-		Instant savedAt = saved.isEmpty() || now.isAfter(saved.getLast().savedAt()) ? now
-				: saved.getLast().savedAt().plusMillis(1);
-		return new Stamp(versionId, planId, LocalDate.ofInstant(now, zone), author, savedAt);
+		return new Stamp(versionId, planId, LocalDate.ofInstant(now, zone), author,
+				SavedTimes.after(now, saved.stream().map(PlanVersion::savedAt)));
 	}
 
 	private static Plan live(List<PlanVersion> saved) {
@@ -117,12 +113,6 @@ public class PlansService implements PlansUseCase {
 			throw new Refused("version");
 		}
 		return draft;
-	}
-
-	private static void checkId(String id, String code) {
-		if (id == null || !ID.matcher(id).matches()) {
-			throw new Refused(code);
-		}
 	}
 
 	private Mono<ZoneId> zone() {

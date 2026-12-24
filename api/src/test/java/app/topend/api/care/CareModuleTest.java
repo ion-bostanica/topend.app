@@ -37,6 +37,20 @@ class CareModuleTest {
 	}
 
 	@Test
+	void nothingOfCareReachesAnAiProvider() {
+		noClasses().that()
+			.resideInAPackage("app.topend.api.care..")
+			.should()
+			.dependOnClassesThat()
+			.resideInAnyPackage("app.topend.api.nutrition.adapter.out.ai..", "org.springframework.ai..",
+					"com.anthropic..", "com.openai..")
+			.orShould()
+			.dependOnClassesThat()
+			.haveSimpleName("VisionExtractionPort")
+			.check(this.app);
+	}
+
+	@Test
 	void nutritionAndDataDoNotKnowCare() {
 		noClasses().that()
 			.resideInAnyPackage("app.topend.api.nutrition..", "app.topend.api.data..")

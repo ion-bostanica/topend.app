@@ -172,7 +172,7 @@ public record PlanDraft(LocalDate from, String kind, String name, String purpose
 		return text.strip();
 	}
 
-	private static <E extends Enum<E>> E oneOf(E[] values, String name, String code) {
+	static <E extends Enum<E>> E oneOf(E[] values, String name, String code) {
 		for (E value : values) {
 			if (value.name().equals(name)) {
 				return value;

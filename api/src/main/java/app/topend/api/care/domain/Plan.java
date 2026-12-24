@@ -79,6 +79,24 @@ public record Plan(String id, List<PlanVersion> versions) {
 		return versionOn(date).filter(version -> version.dueOn(date));
 	}
 
+	/** The first day after {@code date} on which the plan is due; empty when it is not due again. */
+	public Optional<LocalDate> nextDueAfter(LocalDate date) {
+		for (int i = 0; i < this.versions.size(); i++) {
+			PlanVersion version = this.versions.get(i);
+			LocalDate first = version.from().isAfter(date) ? version.from() : date.plusDays(1);
+			LocalDate until = first.plusDays(PlanDraft.MAX_EVERY);
+			if (i + 1 < this.versions.size() && this.versions.get(i + 1).from().isBefore(until)) {
+				until = this.versions.get(i + 1).from();
+			}
+			for (LocalDate day = first; day.isBefore(until); day = day.plusDays(1)) {
+				if (version.dueOn(day)) {
+					return Optional.of(day);
+				}
+			}
+		}
+		return Optional.empty();
+	}
+
 	/** The first version of a new plan. */
 	public static PlanVersion first(PlanVersion version) {
 		return version.schedule() == Schedule.every ? version.countedFrom(version.from()) : version;

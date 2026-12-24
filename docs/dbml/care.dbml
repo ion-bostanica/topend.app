@@ -5,7 +5,7 @@
 // Ids are made on the device, so a repeated send meets the record that is there.
 // The author of every record is the signed-in owner's Google sub, never the request body (R7).
 // What is due, and which versions count, is worked out on read and never stored.
-// Built: plan_versions. care_marks and care_uses are drawn ahead of the unit that saves them.
+// Of an item's marks, or a use's records, the one made last counts, never one that another names in after.
 
 Enum plan_action {
   version
@@ -79,7 +79,7 @@ Table step {
   text varchar [not null, note: '1 to 80 characters']
 }
 
-// A mark for one item of one day, with what it was made for (R34, R91, R94). Not built yet.
+// A mark for one item of one day, with what it was made for (R34, R91, R94, R97).
 Table care_marks {
   id varchar [pk, note: '_id, made on the device']
   after varchar [null, ref: - care_marks.id, note: 'this device\'s previous mark of the item, which never counts again']
@@ -87,25 +87,41 @@ Table care_marks {
   version_id varchar [not null, ref: > plan_versions.id]
   date date [not null, note: 'the day the mark applies to']
   part day_part [not null]
-  state mark_state [not null, note: 'open = cleared']
-  steps embedded [not null, note: 'the state of each step by its id']
-  made_for embedded [not null, note: 'name, dose, time, note and steps of the version']
+  state mark_state [not null, note: 'open = cleared; for a routine the state its steps share, open when they differ']
+  steps embedded [not null, note: 'array of step_mark, one per step of made_for; empty without steps']
+  made_for made_for [not null, note: 'embedded; the item as the version lists it on that day']
   made_at timestamp [not null, note: 'the service\'s clock minus the age the device sent; the latest counts']
   author varchar [not null]
-  saved_at timestamp [not null]
+  saved_at timestamp [not null, note: 'later than every earlier mark of the day that the save read']
 }
 
-// A logged use of an as-needed plan or routine (R93). Not built yet.
+Table step_mark {
+  id varchar [not null, note: 'the id of the step']
+  state mark_state [not null]
+}
+
+Table made_for {
+  kind plan_kind [not null]
+  name varchar [not null]
+  amount decimal [null, note: 'null for a routine']
+  unit varchar [null]
+  parts int [not null, note: 'how many parts of that day the version is due in']
+  time time [null]
+  note varchar [null]
+  steps embedded [not null, note: 'array of step']
+}
+
+// A logged use of an as-needed plan or routine (R93); one record per change of it.
 Table care_uses {
   id varchar [pk, note: '_id, made on the device']
   after varchar [null, ref: - care_uses.id]
-  use_id varchar [not null, note: 'the same for every change of one use']
+  use_id varchar [not null, note: 'made on the device; the same for every change of one use']
   plan_id varchar [not null]
   version_id varchar [not null, ref: > plan_versions.id]
   date date [not null]
   time time [not null]
   amount decimal [null, note: 'null for a routine']
-  unit varchar [null]
+  unit varchar [null, note: 'the unit it was logged in; a change of the plan leaves it']
   removed boolean [not null]
   made_at timestamp [not null]
   author varchar [not null]

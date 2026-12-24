@@ -36,7 +36,7 @@ class PlanVersionDocumentTest {
 		return document;
 	}
 
-	private static MappingMongoConverter converter() {
+	static MappingMongoConverter converter() {
 		MongoCustomConversions conversions = MongoCustomConversions.create(config -> {
 		});
 		MongoMappingContext context = new MongoMappingContext();

@@ -10,14 +10,12 @@ import app.topend.api.care.domain.Kind;
 import app.topend.api.care.domain.Plan;
 import app.topend.api.care.domain.PlanDraft;
 import app.topend.api.care.domain.PlanVersion;
-import app.topend.api.care.domain.Refused;
 import app.topend.api.care.domain.Schedule;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -75,18 +73,6 @@ public class PlansController {
 			.body(new SavedAnswer(saved.planId(), saved.versionId())));
 	}
 
-	@ExceptionHandler(Refused.class)
-	@ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
-	Problem refused(Refused refused) {
-		return new Problem(refused.code());
-	}
-
-	@ExceptionHandler(PlansUseCase.NoZone.class)
-	@ResponseStatus(HttpStatus.CONFLICT)
-	Problem noZone() {
-		return new Problem("noZone");
-	}
-
 	record NewPlan(String id, String versionId, PlanDraft version) {
 	}
 
@@ -94,9 +80,6 @@ public class PlansController {
 	}
 
 	record Stop(String versionId, LocalDate lastDay) {
-	}
-
-	record Problem(String code) {
 	}
 
 	record SavedAnswer(String id, String versionId) {
