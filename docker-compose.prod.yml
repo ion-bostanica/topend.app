@@ -3,56 +3,86 @@
 #
 # The api is published on loopback only; a Cloudflare Tunnel on the host is the sole path in.
 # MongoDB publishes no port: only the services on this compose network reach it.
+#
+# TOPEND_DB_IMAGE, TOPEND_DB_DIR and TOPEND_DB_ENCRYPTED choose the plain or the encrypted database;
+# deployment/topend-move.sh writes them. TOPEND_ROOT is set by the tests only.
 
 name: topend
 
 services:
   mongo:
-    image: docker.io/library/mongo:8
+    image: ${TOPEND_DB_IMAGE:?}
     container_name: topend-mongo
     restart: unless-stopped
+    user: "0:0"
+    entrypoint: [/bin/sh, /topend-mongo.sh]
     environment:
+      TOPEND_DB_ENCRYPTED: ${TOPEND_DB_ENCRYPTED:?}
+      PERCONA_TELEMETRY_DISABLE: "1"
       # Read only on the first start of an empty data folder (deployment/README.md).
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?}
       TOPEND_DB_PASSWORD: ${TOPEND_DB_PASSWORD:?}
     volumes:
-      - /srv/topend/mongo:/data/db:Z
+      - ${TOPEND_DB_DIR:?}:/data/db:Z
+      - ${TOPEND_ROOT:-/srv/topend}/status:/status:ro,z
+      - ${TOPEND_ROOT:-/srv/topend}/keys:/keys:ro,z
+      - ./deployment/topend-mongo.sh:/topend-mongo.sh:ro,z
       - ./deployment/mongo-init.js:/docker-entrypoint-initdb.d/topend-init.js:ro,z
 
+  # The three backup services run as root of the container, so they can write the folders of the
+  # runner's account and delete the markers of the api's. Their units hold /srv/topend/backup.lock.
   backup:
-    image: docker.io/library/mongo:8
+    image: docker.io/percona/percona-server-mongodb:8.0.40-17
     profiles: [backup]
+    user: "0:0"
     depends_on: [mongo]
     environment:
+      PERCONA_TELEMETRY_DISABLE: "1"
       TOPEND_DB_PASSWORD: ${TOPEND_DB_PASSWORD:?}
     volumes:
-      - /srv/topend/backups:/backups:Z
-    entrypoint:
-      - /bin/sh
-      - -euc
-      - |
-        umask 077
-        printf 'password: "%s"\n' "$$TOPEND_DB_PASSWORD" > /tmp/dump.yaml
-        file=/backups/topend-$$(date -u +%Y%m%dT%H%M%SZ).archive.gz
-        mongodump --host mongo --username topend --authenticationDatabase topend --db topend \
-          --config /tmp/dump.yaml --gzip --archive="$$file.part"
-        mv "$$file.part" "$$file"
-        ls -1t /backups/topend-*.archive.gz | tail -n +8 | xargs -r rm -f
-        echo "backup written: $$file"
+      - ${TOPEND_ROOT:-/srv/topend}/backups:/backups:z
+      - ${TOPEND_ROOT:-/srv/topend}/keys:/keys:ro,z
+      - ./deployment/topend-backup.sh:/topend-backup.sh:ro,z
+    entrypoint: [/bin/sh, /topend-backup.sh]
 
   # After an erase: one fresh dump replaces every older archive (deployment/topend-erase.service).
   erase-backups:
-    image: docker.io/library/mongo:8
+    image: docker.io/percona/percona-server-mongodb:8.0.40-17
     profiles: [backup]
+    user: "0:0"
     depends_on: [mongo]
     environment:
+      PERCONA_TELEMETRY_DISABLE: "1"
       TOPEND_DB_PASSWORD: ${TOPEND_DB_PASSWORD:?}
     volumes:
-      - /srv/topend/backups:/backups:z
-      - /srv/topend/erase:/erase:z
+      - ${TOPEND_ROOT:-/srv/topend}/backups:/backups:z
+      - ${TOPEND_ROOT:-/srv/topend}/backups-readable:/backups-readable:z
+      - ${TOPEND_ROOT:-/srv/topend}/mongo-readable:/mongo-readable:z
+      - ${TOPEND_ROOT:-/srv/topend}/mongo-encrypted:/mongo-encrypted:z
+      - ${TOPEND_ROOT:-/srv/topend}/erase:/erase:z
+      - ${TOPEND_ROOT:-/srv/topend}/status:/status:z
+      - ${TOPEND_ROOT:-/srv/topend}/keys:/keys:ro,z
+      - ./deployment/topend-backup.sh:/topend-backup.sh:ro,z
       - ./deployment/topend-erase.sh:/topend-erase.sh:ro,z
     entrypoint: [/bin/sh, /topend-erase.sh]
+
+  # After each of the two: the copy outside the server. The mode, daily or replace, is its argument.
+  # It gets the access to the storage only, never the key that opens the archives.
+  copy-backups:
+    image: docker.io/rclone/rclone:1.71
+    profiles: [backup]
+    user: "0:0"
+    volumes:
+      - ${TOPEND_ROOT:-/srv/topend}/backups:/backups:z
+      - ${TOPEND_ROOT:-/srv/topend}/erase:/erase:z
+      - ${TOPEND_ROOT:-/srv/topend}/status:/status:z
+      - ${TOPEND_ROOT:-/srv/topend}/keys/copy-endpoint:/keys/copy-endpoint:ro,z
+      - ${TOPEND_ROOT:-/srv/topend}/keys/copy-bucket:/keys/copy-bucket:ro,z
+      - ${TOPEND_ROOT:-/srv/topend}/keys/copy-access-key:/keys/copy-access-key:ro,z
+      - ${TOPEND_ROOT:-/srv/topend}/keys/copy-secret-key:/keys/copy-secret-key:ro,z
+      - ./deployment/topend-copy.sh:/topend-copy.sh:ro,z
+    entrypoint: [/bin/sh, /topend-copy.sh]
 
   api:
     build:
@@ -67,12 +97,14 @@ services:
       - "127.0.0.1:${TOPEND_PORT:-8091}:8080"
     volumes:
       - /srv/topend/erase:/erase:z
+      - ${TOPEND_ROOT:-/srv/topend}/status:/status:ro,z
     environment:
       SPRING_MONGODB_URI: mongodb://topend:${TOPEND_DB_PASSWORD:?}@mongo:27017/topend?authSource=topend
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?}
       TOPEND_OWNER_SUB: ${TOPEND_OWNER_SUB:?}
       TOPEND_ERASE_MARKER_DIR: /erase
+      TOPEND_BACKUP_STATUS_DIR: /status
       TOPEND_WARM_UP: "true"
       SPRING_AI_DEFAULT: ${SPRING_AI_DEFAULT:-anthropic}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

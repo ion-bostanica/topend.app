@@ -3,8 +3,8 @@
 One image serves the web app (`web/`, packed into the jar's `static` folder) and the API
 (`api/`, under `/api`) from one address. It deploys from `main` to one Oracle Cloud VM, the shared
 "Multi Site" app host (AlmaLinux 10 ARM64, `VM.Standard.A1.Flex`, rootless podman 5 +
-podman-compose behind the `docker` CLI shim, SELinux off), beside a MongoDB 8 container. The
-same host runs invoice-help, imobilus, rate-gate and the other personal apps, each with its own
+podman-compose behind the `docker` CLI shim, SELinux off), beside an encrypted MongoDB 8.0 container
+(Percona Server for MongoDB). The same host runs invoice-help, imobilus, rate-gate and the other personal apps, each with its own
 runner account and its own entry in the shared tunnel. The `GitHub Runner` VM is CI only and
 never hosts an app. The VM is reachable from the internet **only** through a Cloudflare Tunnel: no
 port is opened on the host firewall or the OCI security list, and the origin IP stays out of
@@ -15,10 +15,11 @@ Browser → Cloudflare edge (TLS)
         → Cloudflare Tunnel (cloudflared on the VM, outbound-only)
         → 127.0.0.1:8091 → topend-api container (Spring Boot :8080: app files, /api, sign-in)
                              └─ compose network ─▶ topend-mongo (:27017, no published port)
-                                                    data: /srv/topend/mongo
-topend-backup.timer (daily) ─▶ `compose run --rm backup` ─▶ /srv/topend/backups (7 kept)
-erase in the app ─▶ /srv/topend/erase/*.marker ─▶ topend-erase.path ─▶ topend-erase.service
-                    ─▶ `compose run --rm erase-backups`: one fresh dump, every older archive deleted
+                                                    data, encrypted: /srv/topend/mongo-encrypted
+topend-backup.timer (daily) ─▶ topend-backup.service: one encrypted dump ─▶ /srv/topend/backups (7 kept)
+                               and its copy ─▶ the bucket in Oracle's object storage (7 kept)
+erase in the app ─▶ /srv/topend/erase/*.marker ─▶ topend-erase.path ─▶ topend-erase.service:
+                    one fresh encrypted dump replaces every older archive, on the VM and in the bucket
 
 GitHub Actions job (self-hosted runner on the VM) ──restarts──▶ topend.service (systemd --user)
                                                                 └─ owns `docker compose up --build`
@@ -42,30 +43,34 @@ restarts it.
 
 1. Stops at once, before touching the VM, when a required secret (`FDC_API_KEY`, the key of the AI provider in use,
    `GOOGLE_CLIENT_ID`,
-   `GOOGLE_CLIENT_SECRET`, `TOPEND_OWNER_SUB`, `MONGO_ROOT_PASSWORD`, `TOPEND_DB_PASSWORD`)
-   is empty: the running container stays.
+   `GOOGLE_CLIENT_SECRET`, `TOPEND_OWNER_SUB`, `MONGO_ROOT_PASSWORD`, `TOPEND_DB_PASSWORD`,
+   `TOPEND_DATA_KEY` and the four `TOPEND_COPY_*`) is empty, or when `TOPEND_DATA_KEY` is not the
+   key of the database: the running container stays.
 2. Checks the repo out on the VM (the runner *is* the VM).
 3. Writes `.env.prod` (mode 600, gitignored) from the `Production` environment, with
-   `GIT_SHA` set to the commit (`deployment/env.prod.example` shows its shape).
+   `GIT_SHA` set to the commit (`deployment/env.prod.example` shows its shape), and the key and
+   the storage access into files of mode 600 under `/srv/topend/keys`.
 4. Builds the image while the old container still serves, so a broken build never takes
    production down.
-5. Creates `/srv/topend/erase` and installs and enables `topend-erase.path` and
-   `topend-erase.service`; the log line reads `topend-erase.path: enabled, active`.
-6. `systemctl --user restart topend.service`, then prunes dangling images.
-7. Polls `http://127.0.0.1:<port>/actuator/health` until it reports `UP` (10 min at most).
+5. Creates the folders under `/srv/topend` and installs and enables the erase and backup units;
+   the log lines read `topend-erase.path: enabled, active` and `topend-backup.timer: enabled, active`.
+6. Moves the records to the encrypted database, once ("The move" below).
+7. `systemctl --user restart topend.service`, then prunes dangling images.
+8. Polls `http://127.0.0.1:<port>/actuator/health` until it reports `UP` (10 min at most).
    The health check needs no sign-in and includes MongoDB. Once ready, the api warms up in the
    background (`TOPEND_WARM_UP` in `docker-compose.prod.yml`): one extraction, about 3,000 tokens
    per restart. The log then reads `Warm-up: extraction ready in … ms`.
-8. On failure dumps the unit's status and journal. It never tears the stack down.
+9. Takes a first encrypted backup and its copy when there is none yet.
+10. On failure dumps the unit's status and journal. It never tears the stack down.
 
-Every deploy restarts the api container; MongoDB keeps its data in `/srv/topend/mongo`.
+Every deploy restarts the api container; MongoDB keeps its data in `/srv/topend/mongo-encrypted`.
 Sessions live in memory, so a deploy asks the owner to sign in again.
 
 ## One-time setup
 
 Do the steps in this order; on a VM already set up for the go-live, skip what exists and do
-what is new for step 1: the `/srv/topend` folders and the encryption check, the backup
-timer, the new GitHub secrets, the Google client, the Cloudflare rate limit and section 5.
+what is new for step 1: the `/srv/topend` folders and the encryption check, the
+bucket, the new GitHub secrets, the Google client, the Cloudflare rate limit and section 5.
 Until the runner is registered, a push to `main` leaves the deploy job queued.
 
 ### 1. VM, as root
@@ -82,16 +87,17 @@ RUNNER_UID=$(id -u topend-runner)
 sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$RUNNER_UID \
   systemctl --user enable --now podman.socket
 
-# MongoDB's data and its backups, owned by the runner account (rootless podman maps them)
+# The folders of the runner account (rootless podman maps their owners); the deploy makes the others
 mkdir -p /srv/topend/mongo /srv/topend/backups
 chown -R topend-runner: /srv/topend
 chmod 700 /srv/topend
 ```
 
-**Encryption at rest (R67).** `/srv/topend` sits on the boot volume. In the Oracle console,
-open the instance → **Boot volume** → the volume's details, and check that **Encryption key**
-reads "Oracle-managed key" (every OCI block and boot volume is encrypted at rest with it unless
-a customer-managed key is set). That covers the database files and the backups alike.
+**Encryption at rest (R67, R101).** The database and the backups are encrypted with TopEnd's own
+key ("The key" below). Under that, `/srv/topend` sits on the encrypted boot volume. In the Oracle
+console, open the instance → **Boot volume** → the volume's details, and check that **Encryption
+key** reads "Oracle-managed key" (every OCI block and boot volume is encrypted at rest with it unless
+a customer-managed key is set).
 
 Register the runner. Get a registration token (valid one hour) on your own machine with
 `gh api -X POST repos/ion-bostanica/topend.app/actions/runners/registration-token --jq .token`,
@@ -157,19 +163,7 @@ sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$RUNNER_UID systemctl --user dae
 sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$RUNNER_UID systemctl --user enable topend.service
 ```
 
-After the first deploy has created the checkout, install the daily backup (one gzipped
-`mongodump` of the `topend` database, taken as the `topend` user, into
-`/srv/topend/backups`; the seven newest are kept):
-
-```bash
-CHECKOUT=/home/topend-runner/actions-runner/_work/topend.app/topend.app
-sudo -u topend-runner cp $CHECKOUT/deployment/topend-backup.service \
-  $CHECKOUT/deployment/topend-backup.timer /home/topend-runner/.config/systemd/user/
-sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$RUNNER_UID systemctl --user daemon-reload
-sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$RUNNER_UID systemctl --user enable --now topend-backup.timer
-sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$RUNNER_UID systemctl --user start topend-backup.service   # a first backup now
-ls -l /srv/topend/backups
-```
+The deploy installs the backup, erase and move units itself.
 
 ### 2. GitHub
 
@@ -187,8 +181,21 @@ gh secret set GOOGLE_CLIENT_SECRET -R $R --env Production
 gh secret set TOPEND_OWNER_SUB     -R $R --env Production
 openssl rand -hex 32 | gh secret set MONGO_ROOT_PASSWORD -R $R --env Production
 openssl rand -hex 32 | gh secret set TOPEND_DB_PASSWORD  -R $R --env Production
+gh secret set TOPEND_COPY_ENDPOINT   -R $R --env Production
+gh secret set TOPEND_COPY_BUCKET     -R $R --env Production
+gh secret set TOPEND_COPY_ACCESS_KEY -R $R --env Production
+gh secret set TOPEND_COPY_SECRET_KEY -R $R --env Production
 gh variable set SPRING_AI_DEFAULT -R $R --env Production --body anthropic
 gh variable set SITE_HOST -R $R --body <hostname>
+```
+
+`TOPEND_DATA_KEY` is made once, never again ("The key" below). On a Mac, with the new key left on
+the clipboard for the password manager:
+
+```bash
+gh secret list -R $R --env Production | grep TOPEND_DATA_KEY   # must print nothing
+openssl rand -base64 32 | tr -d '\n' | pbcopy
+pbpaste | gh secret set TOPEND_DATA_KEY -R $R --env Production
 ```
 
 | Name | Kind | Purpose |
@@ -198,6 +205,11 @@ gh variable set SITE_HOST -R $R --body <hostname>
 | `TOPEND_OWNER_SUB` | secret (`Production`), required | The owner's Google account id (`sub`); the only account let in |
 | `MONGO_ROOT_PASSWORD` | secret (`Production`), required | MongoDB root password; hex only (`openssl rand -hex 32`) |
 | `TOPEND_DB_PASSWORD` | secret (`Production`), required | Password of the `topend` database user the service and backups use; hex only, it goes into a connection URI |
+| `TOPEND_DATA_KEY` | secret (`Production`), required | The key of the database and the backups, 32 bytes in base64; never changed |
+| `TOPEND_DATA_KEY_CHECK` | secret (`Production`), only during `prove-key` | The same key, pasted by the owner from the password manager; deleted after the run |
+| `TOPEND_COPY_ENDPOINT` | secret (`Production`), required | S3-compatible address of the storage, with `https://` ("The bucket" below) |
+| `TOPEND_COPY_BUCKET` | secret (`Production`), required | Name of the bucket |
+| `TOPEND_COPY_ACCESS_KEY`, `TOPEND_COPY_SECRET_KEY` | secrets (`Production`), required | Access key that reaches this one bucket only |
 | `MONGO_ROOT_USERNAME` | variable, optional | MongoDB root user name, default `admin` |
 | `ANTHROPIC_API_KEY` | secret (`Production`) | Claude key; needed when `SPRING_AI_DEFAULT=anthropic` |
 | `OPENAI_API_KEY` | secret (`Production`) | OpenAI key; needed when `SPRING_AI_DEFAULT=openai` |
@@ -255,6 +267,9 @@ a 10-second block: the rule is 5 requests per 10 seconds per IP (a sign-in takes
 
 ### 4. First deploy
 
+The key, its copy in the password manager and the bucket exist before it: without their secrets the
+deploy stops.
+
 Merge the pull request (or run the workflow by hand: `gh workflow run deploy.yml -R
 ion-bostanica/topend.app --ref main`). A green run whose "Health check" step prints
 `/actuator/health reports UP` is the evidence that production is deployed.
@@ -278,7 +293,7 @@ Access back first and investigate second.
 - **Credentials are read only on the first start.** The image creates the root user from
   `MONGO_ROOT_USERNAME`/`MONGO_ROOT_PASSWORD` and runs `deployment/mongo-init.js` (which
   creates the `topend` user from `TOPEND_DB_PASSWORD`, with `readWrite` on the `topend`
-  database only) **only when `/srv/topend/mongo` is empty**. Changing those secrets later
+  database only) **only when the data folder is empty**. Changing those secrets later
   changes nothing in the database; it only breaks the service's sign-in to it.
 - **Who can sign in.** Authentication is on. Over the compose network only the `topend` user
   is accepted: `mongo-init.js` restricts the root user to connections from inside the
@@ -295,30 +310,148 @@ Access back first and investigate second.
   rerun the deploy. The service fails its health check between the two steps.
 - **Erasure reaches the backups.** After the owner erases records, the api leaves an empty
   `*.marker` file in `/srv/topend/erase` (`TOPEND_ERASE_MARKER_DIR` in the container).
-  `topend-erase.path` sees it and starts `topend-erase.service`, which runs
-  `deployment/topend-erase.sh` in a mongo container: a fresh dump, then every older archive
-  deleted, then the marker. Afterwards `/srv/topend/backups` holds that one dump, and the daily
-  timer builds up to seven again. A dump that fails deletes no archive, removes its own
-  half-written `.part` file, keeps the marker and is tried again a minute later; that wait is
-  `ExecStopPost` in the service, so it holds whether the path unit or `Restart=` starts the next
-  try. A marker older than a few minutes means the erase has not reached
-  the backups: read the service's journal (Operations). Copies of an archive made by hand
-  elsewhere are not touched; delete those yourself.
-- **Restore drill** (do it once after go-live, then after any change to the backup):
+  `topend-erase.path` sees it and starts `topend-erase.service`: a fresh encrypted dump, then every
+  older archive on the VM deleted, with the old database and the readable backups while they are
+  kept (`deployment/topend-erase.sh`); then the same in the bucket, and last the marker
+  (`deployment/topend-copy.sh`). Afterwards the VM and the bucket hold that one archive each, and the
+  daily timer builds up to seven again. A failed try keeps the marker and is repeated a minute later;
+  that wait is `ExecStopPost` in the service, so it holds whether the path unit or `Restart=` starts
+  the next try. A marker older than a few minutes means the erase has not reached every backup: read
+  the service's journal and `backup.log` (Operations). Copies of an archive made by hand elsewhere
+  are not touched; delete those yourself.
 
-  ```bash
-  # as topend-runner: restore the newest backup into a throwaway mongod, then count its documents
-  F=$(basename "$(ls -1t /srv/topend/backups/topend-*.archive.gz | head -1)")
-  docker run --rm --network none -v /srv/topend/backups:/backups:ro,z docker.io/library/mongo:8 sh -euc "
-    mkdir /tmp/db && mongod --fork --logpath /tmp/mongod.log --dbpath /tmp/db >/dev/null
-    mongorestore --quiet --gzip --archive=/backups/$F
-    mongosh --quiet --eval 'const t=db.getSiblingDB(\"topend\"); t.getCollectionNames().forEach(c => print(c, t[c].countDocuments()))'"
-  ```
+## The encrypted database and its backups
 
-  The drill touches neither production nor its credentials: the throwaway database lives
-  and dies inside the container. To restore production itself, stop the api
-  (`docker stop topend-api`), run `mongorestore --drop` as the `topend` user against
-  `mongo` on the `topend_default` network, then restart `topend.service`.
+### The key
+
+- One key encrypts the database files and every backup (ADR 0019). It is the secret
+  `TOPEND_DATA_KEY`; each deploy writes it to `/srv/topend/keys/data-key` (mode 600), which only the
+  database and backup containers mount; the copy container gets the access to the bucket alone. The
+  owner keeps a second copy in the password manager.
+- **The key is never changed.** The database opens only with the key it was made with, and so does
+  each archive. A deploy with another key stops before it touches the running service.
+- **When every copy of the key is lost, the records are lost.** GitHub does not show a secret again,
+  so the copy to read back is the one in the password manager.
+- Never print the key, put it in a command's arguments, or paste it anywhere but the two secrets.
+
+### The bucket
+
+A private bucket in Oracle's object storage, region `eu-frankfurt-1`, takes a copy of each archive.
+Set up once, in the Oracle console:
+
+1. Object Storage → a private bucket with **object versioning off**: with versions, an erased record
+   would stay in an older one.
+2. A user of its own in a group of its own, with a policy that reaches this bucket only. The access
+   key cannot create buckets:
+
+   ```
+   Allow group <group> to read buckets in compartment <compartment> where target.bucket.name='<bucket>'
+   Allow group <group> to manage objects in compartment <compartment> where target.bucket.name='<bucket>'
+   ```
+
+3. For that user, a **Customer Secret Key**: its access key and secret are `TOPEND_COPY_ACCESS_KEY`
+   and `TOPEND_COPY_SECRET_KEY`. `TOPEND_COPY_ENDPOINT` is
+   `https://<namespace>.compat.objectstorage.eu-frankfurt-1.oraclecloud.com`.
+
+The bucket is in the same Oracle account as the VM: it survives a lost server, not a lost account.
+**Settings** in the app says so when no copy has arrived for two days.
+
+### The move
+
+The first deploy that finds no `/srv/topend/status/database-moved` moves the records from the old
+database to the encrypted one (`topend-move.service`, `deployment/topend-move.sh`). TopEnd is down
+meanwhile. It compares both databases and only then writes `database-moved`, the one fact that says
+which database counts.
+
+- **It fails before that file is written:** TopEnd starts again on the old database with every
+  record, and the deploy ends red. Read `/srv/topend/move.log`, fix the cause, run the deploy again.
+- **After it, nothing goes back. Never revert the move**, nor the commit that brought it: records
+  saved since are only in the encrypted database. Fix a fault with a new commit. A plain file stands
+  at `/srv/topend/mongo`, so an older version of TopEnd does not start on old or empty data.
+- **The server restarts in the seconds between `database-moved` and the new values in `.env.prod`:**
+  TopEnd stays down, because the old database refuses to start. No record is lost. Run the deploy
+  again: `gh workflow run deploy.yml -R ion-bostanica/topend.app --ref main`.
+
+The old database then lies in `/srv/topend/mongo-readable` and the backups taken before the move in
+`/srv/topend/backups-readable`. Both are readable; they stay until `delete-old` below, or until the
+owner erases records.
+
+### Prove the saved key (`prove-key`), also the restore drill
+
+The workflow `database.yml` fetches the newest archive from the bucket, opens it with the key from
+the password manager and loads it into a throwaway database in memory, without network. It touches
+neither production nor the server's own copy of the key. Do it after the move, and as a drill after
+any change to the backup.
+
+1. The owner pastes the key from the password manager into the secret `TOPEND_DATA_KEY_CHECK`:
+   GitHub → Settings → Environments → Production → Add environment secret.
+2. Run it, and delete the secret when it is done:
+
+   ```bash
+   gh workflow run database.yml -R $R --ref main -f step=prove-key
+   gh run list -R $R --workflow database.yml --limit 1   # then: gh run watch <id> -R $R
+   gh secret delete TOPEND_DATA_KEY_CHECK -R $R --env Production
+   ```
+
+A green run says that the saved key opens the newest copy, and leaves the time of the first proof in
+`/srv/topend/status/key-proven`. A later drill keeps that time. A red run writes no proof: its log
+names the step, and `/srv/topend/prove-key.log` on the VM has the detail.
+
+### Delete the old data (`delete-old`)
+
+Seven days after the proof, and only on the owner's yes. **This cannot be undone.**
+
+```bash
+gh workflow run database.yml -R $R --ref main -f step=delete-old -f confirm='delete the old database'
+```
+
+It empties `/srv/topend/mongo-readable` and `/srv/topend/backups-readable` and nothing else. It
+refuses, and deletes nothing, without `database-moved`, without a proof at least seven days old, with
+another confirmation, or while the old database or a readable backup is not set aside yet. The detail
+is in `/srv/topend/delete-old.log`.
+
+### Restore an encrypted backup into production
+
+This replaces the records in production with those of the archive; what was saved since is lost,
+except in a collection that did not exist yet when the archive was made: that one stays as it is.
+The archive is opened to its end before anything is replaced, and its text is in no file.
+
+```bash
+# as topend-runner
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+ls /srv/topend/backups
+F=topend-<UTC time>.archive.gz.gpg
+systemctl --user stop topend-backup.timer topend-erase.path
+docker stop topend-api
+flock -o /srv/topend/backup.lock docker exec -i topend-mongo bash -euo pipefail -c '
+  umask 077
+  work=$(mktemp -d)
+  trap "rm -rf $work" EXIT
+  cat > "$work/archive"
+  printf "password: \"%s\"\n" "$TOPEND_DB_PASSWORD" > "$work/login.yaml"
+  open() {
+    gpg --batch --quiet --homedir "$work" --pinentry-mode loopback --passphrase-file /keys/data-key \
+      --decrypt "$work/archive"
+  }
+  open > /dev/null
+  open | mongorestore --quiet --host 127.0.0.1 --username topend --authenticationDatabase topend \
+    --config "$work/login.yaml" --drop --gzip --archive
+  echo restored' < "/srv/topend/backups/$F"
+```
+
+It prints `restored`. When `gpg` refused the archive, production still holds its records; when
+`mongorestore` failed, run it again or take another archive before going on. Then:
+
+```bash
+systemctl --user restart topend.service
+systemctl --user start topend-backup.timer topend-erase.path
+```
+
+**The server is lost.** Before the first deploy on the new one, download the newest archive from the
+bucket in the Oracle console (Object Storage → the bucket → the object → Download): the new, empty
+server adds its own archives there, and the bucket keeps seven. Set the server up as above with the
+same `TOPEND_DATA_KEY` and deploy; it starts with an empty encrypted database. Then copy the archive
+into `/srv/topend/backups`, readable by `topend-runner`, and restore it as above.
 
 ## Security
 
@@ -332,16 +465,21 @@ Access back first and investigate second.
   that ran it on this runner would execute their code on the VM. Hence: the fork-PR approval
   setting above; `deploy.yml` triggers only on `push` to `main` and `workflow_dispatch`, with
   `permissions: contents: read`; and no workflow with a `pull_request` trigger may ever use
-  `runs-on: self-hosted`.
+  `runs-on: self-hosted`. `database.yml` starts by hand only, from `main` only, and checks out into a
+  folder of its own: the runner's main checkout is production's working folder and holds `.env.prod`.
 - The runner is a dedicated user without sudo, and podman is rootless; the container runs as
   `nobody`.
-- Encryption at rest: the Multi Site boot volume reads "Oracle managed key" (checked
+- Encryption at rest: the database files and every backup are encrypted with TopEnd's own key. That
+  does not protect against someone who controls the VM, where the key has to be. The Multi Site boot
+  volume reads "Oracle managed key" (checked
   2026-12-22), with in-transit encryption enabled on its attachment.
 - `.env.prod` is written with mode 600 on each deploy and is gitignored; the image's build
   context (`.dockerignore`) never includes it. The backup container writes its password to a
   mode-600 file inside itself, never on its command line.
 - Actions logs of a public repo are public. GitHub masks the secret values, but the failure
-  step prints the last 200 journal lines of the app: do not log personal data.
+  step prints the last 200 journal lines of the app: do not log personal data. The move,
+  the backups and `database.yml` print only which step passed or failed; their tools write to files
+  on the VM.
 
 ## Operations
 
@@ -355,7 +493,10 @@ sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$U journalctl --user -u topend-b
 sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$U systemctl --user status topend-erase.path topend-erase.service
 sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$U journalctl --user -u topend-erase.service -n 50
 ls -l /srv/topend/erase   # empty when every erase has reached the backups
+ls -l /srv/topend/status  # database-moved, last-copy, key-proven
+less /srv/topend/backups/backup.log   # also move.log, prove-key.log and delete-old.log in /srv/topend
 systemctl status "$(cat /home/topend-runner/actions-runner/.service)"   # the runner itself
 ```
 
-To roll back, revert the commit on `main`; the push redeploys.
+To undo a later change, revert its commit on `main`; the push redeploys. **Never revert the move to the
+encrypted database**, and never go back to a commit before it ("The move" above): fix a fault forward.

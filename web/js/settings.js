@@ -11,9 +11,14 @@ let ctx = null;
 let root = null;
 let shellState = 'home';
 let S = fresh();
+let copy = unasked();
 
 function fresh() {
   return {loaded: false, failed: false, noProfile: false, profile: null, current: null, defaults: [], history: [], targets: [], busy: false, queue: [], last: '', saves: 0, body: {}, draft: {}, folds: {}, fw: {day: 'SUNDAY', time: '20:00', hours: '36'}};
+}
+
+function unasked() {
+  return {asked: false, late: false, at: null};
 }
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -144,15 +149,27 @@ function waitingHtml() {
   return '<section class="blk"><div class="te-stack" aria-busy="true"><span class="te-sr">Loading settings</span><div class="s1-skel s1-skel--band"></div><div class="s1-skel s1-skel--band"></div></div></section>';
 }
 
+function lateDay(iso) {
+  const day = at => new Intl.DateTimeFormat('en-CA', {timeZone: zone(), year: 'numeric', month: '2-digit', day: '2-digit'}).format(at);
+  const date = day(Date.parse(iso)), year = date.slice(0, 4) === todayIn(zone()).slice(0, 4) ? {} : {year: 'numeric'};
+  return onDate(date, {weekday: 'short', day: 'numeric', month: 'short', ...year});
+}
+
+function lateHtml() {
+  if (!copy.late) return '';
+  const last = copy.at ? `The last copy outside the server is from ${lateDay(copy.at)}.` : 'No copy has left the server yet.';
+  return `<section class="s1-note" aria-labelledby="bc-h"><h2 id="bc-h">The backup copy is late</h2><p class="te-small te-soft">${last} TopEnd keeps trying. Your records on the server are not affected.</p></section>`;
+}
+
 function privacyHtml() {
-  return `<section class="blk se-data" aria-labelledby="pd-h"><h2 class="heading" id="pd-h">Your data</h2><p class="te-small te-soft">Export every record and photo in one zip, or erase meals, targets or both, from the backups too. ${AI_COPIES}</p>`
-    + `<div class="te-row">${btn('Export my data', 'se-export')}${btn('Erase my data', 'se-erase', ' te-btn--danger')}</div></section>`;
+  return `<section class="blk" aria-labelledby="pd-h"><h2 class="heading" id="pd-h">Your data</h2><p class="te-small te-soft">Export every record and photo in one zip, or erase meals, targets or both, from the backups too. ${AI_COPIES}</p>`
+    + `<div class="te-row">${btn('Export my data', 'se-export')}${btn('Erase my data', 'se-erase', ' te-btn--danger')}</div></section>` + lateHtml();
 }
 
 function screen() {
   if (S.noProfile) return head() + `<section class="s1-note" aria-labelledby="np-h"><h2 id="np-h">No body data or targets.</h2><p class="te-small">Set up TopEnd again to get targets.</p><div class="te-row">${btn('Set up', 'se-setup', ' te-btn--primary te-btn--small')}</div></section>` + privacyHtml();
   if (!S.loaded) return head() + waitingHtml() + (S.failed && shellState === 'home' ? privacyHtml() : '');
-  return head() + `<div class="se-grid">${bodyHtml()}${phaseHtml()}${targetsHtml()}<section class="te-folds" aria-label="Set once">${fastingHtml()}${factorsHtml()}${historyHtml()}</section>${privacyHtml()}</div>`;
+  return head() + `<div class="se-grid">${bodyHtml()}${phaseHtml()}${targetsHtml()}<section class="te-folds" aria-label="Set once">${fastingHtml()}${factorsHtml()}${historyHtml()}</section><div class="se-data lg-side">${privacyHtml()}</div></div>`;
 }
 
 let drawing = false;
@@ -211,6 +228,20 @@ async function load() {
     S.failed = !S.loaded && !S.noProfile;
   }
   return !S.busy;
+}
+
+// A failed answer says nothing about the copies, so it shows no notice.
+async function askCopy() {
+  const c = copy;
+  c.asked = true;
+  try {
+    const {late, lastCopy} = await read('/api/data/backup-copy');
+    if (copy !== c || late !== true) return;
+    c.at = Number.isFinite(Date.parse(lastCopy)) ? lastCopy : null;
+    c.late = true;
+  } catch { return; }
+  // Added beside the section, not by a redraw: a save may be running and a control in focus.
+  root?.querySelector('section[aria-labelledby="pd-h"]')?.insertAdjacentHTML('afterend', lateHtml());
 }
 
 function enqueue(job) {
@@ -490,8 +521,9 @@ export async function mount(el, shellCtx, {focus = false, state = 'home', opened
     el.addEventListener('change', onDraft);
     el.addEventListener('change', onChange);
   }
-  if (opened) { S.body = {}; S.draft = {}; }
+  if (opened) { S.body = {}; S.draft = {}; copy = unasked(); }
   render({focus});
+  if (state === 'home' && !copy.asked) askCopy();
   if (state === 'home' && (focus || reload || !S.loaded || S.failed)) {
     const drawn = await load();
     if (drawn !== false) render();
@@ -502,4 +534,5 @@ export function reset() {
   closeDialog();
   document.getElementById('toasts')?.remove();
   S = fresh();
+  copy = unasked();
 }

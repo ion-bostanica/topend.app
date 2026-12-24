@@ -32,7 +32,7 @@ jobs:
     environment:
       name: Production
       url: ${{ vars.SITE_HOST && format('https://{0}', vars.SITE_HOST) || '' }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       TOPEND_PORT: ${{ vars.TOPEND_PORT || '8091' }}
       GIT_SHA: ${{ github.sha }}
@@ -46,6 +46,11 @@ jobs:
       MONGO_ROOT_USERNAME: ${{ vars.MONGO_ROOT_USERNAME || 'admin' }}
       MONGO_ROOT_PASSWORD: ${{ secrets.MONGO_ROOT_PASSWORD }}
       TOPEND_DB_PASSWORD: ${{ secrets.TOPEND_DB_PASSWORD }}
+      TOPEND_DATA_KEY: ${{ secrets.TOPEND_DATA_KEY }}
+      TOPEND_COPY_ENDPOINT: ${{ secrets.TOPEND_COPY_ENDPOINT }}
+      TOPEND_COPY_BUCKET: ${{ secrets.TOPEND_COPY_BUCKET }}
+      TOPEND_COPY_ACCESS_KEY: ${{ secrets.TOPEND_COPY_ACCESS_KEY }}
+      TOPEND_COPY_SECRET_KEY: ${{ secrets.TOPEND_COPY_SECRET_KEY }}
 
     steps:
       # Before anything touches the VM: a missing secret leaves the running container in place.
@@ -57,13 +62,35 @@ jobs:
             openai) ai_key=OPENAI_API_KEY ;;
             *) ai_key=ANTHROPIC_API_KEY ;;
           esac
-          for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET TOPEND_OWNER_SUB MONGO_ROOT_PASSWORD TOPEND_DB_PASSWORD FDC_API_KEY "$ai_key"; do
+          for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET TOPEND_OWNER_SUB MONGO_ROOT_PASSWORD TOPEND_DB_PASSWORD TOPEND_DATA_KEY \
+            TOPEND_COPY_ENDPOINT TOPEND_COPY_BUCKET TOPEND_COPY_ACCESS_KEY TOPEND_COPY_SECRET_KEY FDC_API_KEY "$ai_key"; do
             if [ -z "${!name}" ]; then
               echo "::error::Production secret $name is empty"
               missing=1
             fi
           done
+          if [ -n "$TOPEND_DATA_KEY" ] && [ "$(printf %s "$TOPEND_DATA_KEY" | base64 -d 2>/dev/null | wc -c)" -ne 32 ]; then
+            echo "::error::Production secret TOPEND_DATA_KEY is not 32 bytes in base64"
+            missing=1
+          fi
+          # The encrypted database opens only with the key it was made with.
+          key=/srv/topend/keys/data-key
+          if [ -e /srv/topend/status/database-moved ] && [ -s "$key" ] && [ "$TOPEND_DATA_KEY" != "$(cat "$key")" ]; then
+            echo "::error::Production secret TOPEND_DATA_KEY differs from the key of the database"
+            missing=1
+          fi
           exit $missing
+
+      # The move of a cancelled deploy goes on and works in this checkout, which the next step cleans.
+      - name: Wait for a running database move
+        timeout-minutes: 30
+        run: |
+          while :; do
+            case "$(systemctl --user show -p ActiveState --value topend-move.service)" in
+              activating|deactivating) sleep 5 ;;
+              *) break ;;
+            esac
+          done
 
       - uses: actions/checkout@v4
         with:
@@ -86,7 +113,34 @@ jobs:
           MONGO_ROOT_PASSWORD=$MONGO_ROOT_PASSWORD
           TOPEND_DB_PASSWORD=$TOPEND_DB_PASSWORD
           EOF
+          # Which database counts follows /srv/topend/status/database-moved.
+          bash deployment/topend-move.sh values >> .env.prod
           chmod 600 .env.prod
+
+      # podman refuses to mount a missing folder. The keys are files, never an `environment:`
+      # value, which podman-compose would turn into an argument other accounts of the VM can read.
+      - name: Create the folders and write the keys
+        run: |
+          mkdir -p /srv/topend/mongo-encrypted /srv/topend/mongo-readable /srv/topend/backups \
+            /srv/topend/backups-readable /srv/topend/status /srv/topend/keys
+          chmod 700 /srv/topend/keys
+          umask 077
+          write_key() {
+            printf '%s\n' "$2" > "/srv/topend/keys/$1.new"
+            mv "/srv/topend/keys/$1.new" "/srv/topend/keys/$1"
+          }
+          write_key data-key "$TOPEND_DATA_KEY"
+          write_key copy-endpoint "$TOPEND_COPY_ENDPOINT"
+          write_key copy-bucket "$TOPEND_COPY_BUCKET"
+          write_key copy-access-key "$TOPEND_COPY_ACCESS_KEY"
+          write_key copy-secret-key "$TOPEND_COPY_SECRET_KEY"
+
+      - name: Pull the database and copy images
+        timeout-minutes: 10
+        run: |
+          bash deployment/topend-move.sh pull
+          copy_image=docker.io/rclone/rclone:1.71
+          docker image inspect "$copy_image" > /dev/null 2>&1 || docker pull --quiet "$copy_image"
 
       # Build while the old container still serves: a broken build fails here and leaves
       # production running. The unit's `up --build` then reuses the cached layers.
@@ -97,15 +151,32 @@ jobs:
 
       # The api runs as `nobody`, another host uid under rootless podman, so the marker folder is
       # open to every uid; /srv/topend itself lets only the runner account in.
-      - name: Install the erase units
+      - name: Install the erase and backup units
         run: |
           mkdir -p /srv/topend/erase ~/.config/systemd/user
           chmod 1777 /srv/topend/erase
-          cp deployment/topend-erase.path deployment/topend-erase.service ~/.config/systemd/user/
+          cp deployment/topend-erase.path deployment/topend-erase.service \
+            deployment/topend-backup.service deployment/topend-backup.timer ~/.config/systemd/user/
           systemctl --user daemon-reload
-          systemctl --user enable topend-erase.path
-          systemctl --user restart topend-erase.path
+          systemctl --user enable topend-erase.path topend-backup.timer
+          systemctl --user restart topend-erase.path topend-backup.timer
           echo "topend-erase.path: $(systemctl --user is-enabled topend-erase.path), $(systemctl --user is-active topend-erase.path)"
+          echo "topend-backup.timer: $(systemctl --user is-enabled topend-backup.timer), $(systemctl --user is-active topend-backup.timer)"
+
+      # Once: every later run finds the records moved and stops nothing. When the move fails, the
+      # unit has started TopEnd on the old database again and this step ends the deploy red.
+      - name: Move the records to the encrypted database
+        timeout-minutes: 31
+        run: |
+          cp deployment/topend-move.service ~/.config/systemd/user/
+          systemctl --user daemon-reload
+          result=0
+          systemctl --user start --wait topend-move.service || result=$?
+          journalctl --user -u topend-move.service --no-pager -n 20 -o cat || true
+          if [ "$result" -ne 0 ] || [ ! -e /srv/topend/status/database-moved ]; then
+            echo "::error::The move to the encrypted database did not finish"
+            exit 1
+          fi
 
       - name: Restart the stack
         run: |
@@ -130,6 +201,22 @@ jobs:
           done
           echo "/actuator/health did not report UP in time."
           exit 1
+
+      # So an encrypted backup and its copy exist from the first day; later deploys find both and skip
+      # this. The unit's journal is not printed: this log is public.
+      - name: First encrypted backup and its copy
+        timeout-minutes: 31
+        run: |
+          set -- /srv/topend/backups/topend-*.archive.gz.gpg
+          if [ -e "$1" ] && [ -e /srv/topend/status/last-copy ]; then
+            echo "An encrypted backup and its copy exist."
+            exit 0
+          fi
+          if ! systemctl --user start topend-backup.service; then
+            echo "::error::The first encrypted backup or its copy failed; TopEnd itself runs"
+            exit 1
+          fi
+          echo "The first encrypted backup is written and copied."
 
       # On failure dump logs only. Never stop the stack here: a teardown after a slow start
       # leaves production down until the next push, whose restart replaces it anyway.

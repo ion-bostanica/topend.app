@@ -1,7 +1,12 @@
 # A systemd --user unit of topend-runner: replaces every backup archive with a fresh dump after
-# the owner erased records (deployment/topend-erase.sh). Started by topend-erase.path.
+# the owner erased records, on the server and in the storage outside it (deployment/topend-erase.sh,
+# deployment/topend-copy.sh). Started by topend-erase.path.
+# One hold of the lock covers the dump and its copy; the move takes the same lock. With -o no
+# child inherits it, so it cannot outlive a kill.
 # The wait between failed tries is ExecStopPost: a marker still there makes topend-erase.path start
 # the service again as soon as it has failed, past RestartSec, but never before ExecStopPost ends.
+# After the move, an old database that is not set aside keeps the marker, so the erase is never called
+# done while its records lie there; the next deploy sets it aside (deployment/topend-move.sh).
 # --no-deps: without it podman-compose `run` recreates mongo and the api, taking production down.
 [Unit]
 Description=TopEnd backups replaced after an erase
@@ -11,9 +16,9 @@ StartLimitIntervalSec=0
 [Service]
 Type=oneshot
 WorkingDirectory=/home/topend-runner/actions-runner/_work/topend.app/topend.app
-ExecStart=/bin/docker compose -f docker-compose.prod.yml --env-file .env.prod --profile backup run --rm --no-deps erase-backups
+ExecStart=/usr/bin/flock -o /srv/topend/backup.lock /bin/sh -c '/bin/docker compose -f docker-compose.prod.yml --env-file .env.prod --profile backup run --rm --no-deps erase-backups && { test ! -e /srv/topend/status/database-moved || test ! -d /srv/topend/mongo; } && /bin/docker compose -f docker-compose.prod.yml --env-file .env.prod --profile backup run --rm --no-deps copy-backups replace'
 ExecStopPost=/bin/sh -c 'test "$$SERVICE_RESULT" = success || sleep 60'
-TimeoutStartSec=900
+TimeoutStartSec=1800
 TimeoutStopSec=120
 Restart=on-failure
 RestartSec=1

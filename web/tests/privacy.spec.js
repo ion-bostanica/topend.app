@@ -291,38 +291,54 @@ for (const colorScheme of ['dark', 'light']) {
 test.describe('deployment/topend-erase.sh', () => {
   const script = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../deployment/topend-erase.sh');
   const OLD = ['topend-20261220T033000Z.archive.gz', 'topend-20261221T033000Z.archive.gz', 'topend-20261222T033000Z.archive.gz.part'];
-  const PART = 'for a in "$@"; do case $a in --archive=*) echo half > "${a#--archive=}";; esac; done';
+  const PART = 'echo half';
+  const IMAGE = 'docker.io/percona/percona-server-mongodb:8.0.40-17';
+  const which = name => spawnSync('sh', ['-c', `command -v ${name}`], {encoding: 'utf8'}).stdout.trim();
+  test.describe.configure({timeout: 90_000});
   let dir;
 
-  // A fake mongodump on PATH writes the archive it is asked for, and a marker that arrives meanwhile.
+  // The host's gpg where there is one, else the one in the image production runs.
+  const gpg = () => which('gpg') ? `exec ${which('gpg')} "$@"`
+    : `exec ${which('docker') || 'docker'} run --rm -i --user 0:0 -v "${dir}:${dir}" --entrypoint gpg ${IMAGE} "$@"`;
+
+  // A fake mongodump on PATH writes the archive to its output, and a marker that arrives meanwhile.
   function prepare(dump) {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'topend-erase-'));
-    for (const sub of ['bin', 'backups', 'erase']) fs.mkdirSync(path.join(dir, sub));
+    dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'topend-erase-')));
+    for (const sub of ['bin', 'backups', 'erase', 'keys', 'status']) fs.mkdirSync(path.join(dir, sub));
     for (const name of OLD) fs.writeFileSync(path.join(dir, 'backups', name), 'old');
     fs.writeFileSync(path.join(dir, 'erase/first.marker'), '');
     fs.writeFileSync(path.join(dir, 'bin/mongodump'), `#!/bin/sh\n: > "$MARKERS_DIR/../dumped"\n${dump}\n`, {mode: 0o755});
-    return {PATH: `${dir}/bin:${process.env.PATH}`, TMPDIR: dir, BACKUPS_DIR: `${dir}/backups`, MARKERS_DIR: `${dir}/erase`, TOPEND_DB_PASSWORD: 'invented'};
+    fs.writeFileSync(path.join(dir, 'bin/gpg'), `#!/bin/sh\n${gpg()}\n`, {mode: 0o755});
+    fs.writeFileSync(path.join(dir, 'keys/data-key'), 'invented-key\n', {mode: 0o600});
+    return {...process.env, PATH: `${dir}/bin:${process.env.PATH}`, TMPDIR: dir, BACKUPS_DIR: `${dir}/backups`, MARKERS_DIR: `${dir}/erase`, KEYS_DIR: `${dir}/keys`, STATUS_DIR: `${dir}/status`,
+      BACKUPS_READABLE_DIR: `${dir}/backups-readable`, MONGO_READABLE_DIR: `${dir}/mongo-readable`, MONGO_ENCRYPTED_DIR: `${dir}/mongo-encrypted`, TOPEND_DB_PASSWORD: 'invented'};
   }
   const run = dump => spawnSync('sh', [script], {encoding: 'utf8', env: prepare(dump)});
-  const list = sub => fs.readdirSync(path.join(dir, sub)).sort();
+  const list = sub => fs.readdirSync(path.join(dir, sub)).filter(name => name !== 'backup.log').sort();
   test.afterEach(() => fs.rmSync(dir, {recursive: true, force: true}));
 
-  test('keeps only the new dump and clears only the markers it answered', () => {
-    const done = run('for a in "$@"; do case $a in --archive=*) echo new > "${a#--archive=}";; esac; done; : > "$MARKERS_DIR/second.marker"');
+  test('keeps only the new, encrypted dump and names only the markers it answered, for the copy to clear', () => {
+    const done = run('echo a fresh dump; : > "$MARKERS_DIR/second.marker"');
     expect(done.status, done.stderr).toBe(0);
     expect(list('backups')).toHaveLength(1);
     expect(OLD).not.toContain(list('backups')[0]);
-    expect(fs.readFileSync(path.join(dir, 'backups', list('backups')[0]), 'utf8')).toBe('new\n');
-    expect(list('erase')).toEqual(['second.marker']);
+    expect(list('backups')[0]).toMatch(/^topend-\d{8}T\d{6}Z\.archive\.gz\.gpg$/);
+    const archive = path.join(dir, 'backups', list('backups')[0]);
+    expect(fs.readFileSync(archive, 'latin1')).not.toContain('a fresh dump');
+    const opened = spawnSync(path.join(dir, 'bin/gpg'), ['--batch', '--quiet', '--homedir', dir, '--pinentry-mode', 'loopback', '--passphrase-file', `${dir}/keys/data-key`, '--decrypt', archive], {encoding: 'utf8'});
+    expect(opened.stdout, opened.stderr).toBe('a fresh dump\n');
+    expect(list('erase')).toEqual(['first.marker', 'second.marker']);
+    expect(fs.readFileSync(path.join(dir, 'status/erase-answered'), 'utf8')).toBe('first.marker\n');
     expect(done.stdout + done.stderr).not.toContain('invented');
   });
 
-  for (const [what, dump] of [['fails', 'exit 1'], ['fails half-way', `${PART}; exit 1`], ['is killed half-way', `${PART}; kill -9 $$`], ['writes nothing', 'for a in "$@"; do case $a in --archive=*) : > "${a#--archive=}";; esac; done']]) {
+  for (const [what, dump] of [['fails', 'exit 1'], ['fails half-way', `${PART}; exit 1`], ['is killed half-way', `${PART}; kill -9 $$`], ['writes nothing', 'exit 0']]) {
     test(`a dump that ${what} deletes no archive, leaves no file of its own and keeps the marker`, () => {
       expect(run(dump).status).not.toBe(0);
       expect(fs.existsSync(path.join(dir, 'dumped'))).toBe(true);
       expect(list('backups')).toEqual(OLD);
       expect(list('erase')).toEqual(['first.marker']);
+      expect(list('status')).toEqual([]);
     });
   }
 
@@ -330,7 +346,7 @@ test.describe('deployment/topend-erase.sh', () => {
     const child = spawn('sh', [script], {env: prepare(`${PART}; echo $$ > "$MARKERS_DIR/../pid"; exec sleep 30`), stdio: 'ignore'});
     const ended = new Promise(ok => child.on('exit', ok));
     await expect.poll(() => fs.existsSync(path.join(dir, 'pid')) ? fs.readFileSync(path.join(dir, 'pid'), 'utf8') : '').toMatch(/\d+\n/);
-    expect(list('backups')).toHaveLength(OLD.length + 1);
+    await expect.poll(() => list('backups')).toHaveLength(OLD.length + 1);
     child.kill('SIGTERM');
     expect(await ended).toBe(143);
     expect(list('backups')).toEqual(OLD);

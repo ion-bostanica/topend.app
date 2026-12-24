@@ -1,0 +1,42 @@
+name: Quality
+
+on:
+  schedule:
+    - cron: '7 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+# The weekly run of the checks in docs/quality-attributes.md. That page names each step in its
+# "CI step" column, so a renamed step is renamed there too. A failed check stops no other check.
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: FF-P1 both providers have an extraction adapter
+        if: ${{ !cancelled() }}
+        run: |
+          grep -q 'implements VisionExtractionPort' api/src/main/java/app/topend/api/nutrition/adapter/out/ai/AnthropicExtractionAdapter.java && grep -q 'implements VisionExtractionPort' api/src/main/java/app/topend/api/nutrition/adapter/out/ai/OpenAiExtractionAdapter.java
+
+      - name: FF-S1 no provider key committed
+        if: ${{ !cancelled() }}
+        run: |
+          ! git grep -nE -e 'sk-ant-[A-Za-z0-9_-]{20,}' -e 'sk-(proj-)?[A-Za-z0-9]{32,}' -- .
+
+      - uses: actions/setup-java@v4
+        if: ${{ !cancelled() }}
+        with:
+          distribution: temurin
+          java-version: '26'
+          cache: maven
+
+      - name: FF-C1 API compiles
+        if: ${{ !cancelled() }}
+        run: (cd api && ./mvnw -q compile)

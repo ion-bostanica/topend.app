@@ -452,3 +452,85 @@ test('no sideways overflow at any width; the columns stand side by side from 120
     }
   }
 });
+
+const LATE = {lastCopy: '2026-12-19T13:10:00Z', late: true};
+const notice = page => page.locator('#se-part .s1-note');
+async function openWithCopy(page, answer) {
+  const asked = [];
+  await setup(page);
+  await page.route('**/api/data/backup-copy', route => { asked.push(1); return answer(route); });
+  await openSettings(page);
+  await expect.poll(() => asked.length).toBe(1);
+  return asked;
+}
+
+for (const width of [375, 1440]) {
+  test(`at ${width}: a late backup copy is said under "Your data", with the day of the last copy in the profile's zone (R107, AE2)`, async ({page}) => {
+    await page.setViewportSize({width, height: 900});
+    const asked = await openWithCopy(page, route => json(route, 200, LATE));
+    await expect(notice(page)).toHaveCount(1);
+    await expect(notice(page).getByRole('heading', {level: 2})).toHaveText('The backup copy is late');
+    await expect(notice(page).locator('p')).toHaveText('The last copy outside the server is from Sun 20 Dec. TopEnd keeps trying. Your records on the server are not affected.');
+    const data = await page.locator('section[aria-labelledby="pd-h"]').boundingBox(), note = await notice(page).boundingBox();
+    expect(Math.round(note.y - data.y - data.height)).toBe(24);
+    expect([Math.round(note.x - data.x), Math.round(data.width - note.width)]).toEqual([10, 20]);
+    expect(note.height).toBeLessThan(200);
+    await page.getByRole('radiogroup', {name: /^Goal phase/}).getByRole('radio', {name: 'Get stronger'}).check();
+    await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+    await expect(notice(page)).toHaveCount(1);
+    expect(asked).toHaveLength(1);
+  });
+}
+
+test('a last copy from another year is said with its year (R107)', async ({page}) => {
+  await openWithCopy(page, route => json(route, 200, {lastCopy: '2025-12-30T13:10:00Z', late: true}));
+  await expect(notice(page)).toContainText('is from Wed 31 Dec 2025.');
+});
+
+test('no copy yet: the notice says that none has left the server (R107)', async ({page}) => {
+  await openWithCopy(page, route => json(route, 200, {lastCopy: null, late: true}));
+  await expect(notice(page).locator('p')).toHaveText('No copy has left the server yet. TopEnd keeps trying. Your records on the server are not affected.');
+});
+
+for (const [why, answer] of [['the copy is on time', route => json(route, 200, {lastCopy: '2026-12-22T03:10:00Z', late: false})], ['the answer fails', route => json(route, 500, {})], ['no answer comes', route => route.abort('connectionrefused')]]) {
+  test(`no notice about the backup copy when ${why} (R107)`, async ({page}) => {
+    const done = page.waitForEvent(why === 'no answer comes' ? 'requestfailed' : 'requestfinished', r => r.url().endsWith('/api/data/backup-copy'));
+    await openWithCopy(page, answer);
+    await done;
+    await expect(page.locator('#pd-h')).toBeVisible();
+    await page.evaluate(() => new Promise(r => setTimeout(r, 100)));
+    await expect(notice(page)).toHaveCount(0);
+  });
+}
+
+test('the backup copy is asked for again each time Settings opens, and an answer while a field is typed in keeps its focus (R107)', async ({page}) => {
+  let answer = null;
+  const asked = await openWithCopy(page, async route => {
+    if (answer) return json(route, 200, {lastCopy: null, late: false});
+    await new Promise(r => { answer = r; });
+    return json(route, 200, LATE);
+  });
+  await page.getByLabel('Body weight').fill('79.5');
+  answer();
+  await expect(notice(page)).toBeVisible();
+  await expect(page.getByLabel('Body weight')).toBeFocused();
+  await expect(page.getByLabel('Body weight')).toHaveValue('79.5');
+  await page.locator('#se-part').getByRole('button', {name: 'More'}).click();
+  await page.getByRole('button', {name: /^Settings/}).click();
+  await expect.poll(() => asked.length).toBe(2);
+  await expect(page.locator('#pd-h')).toBeVisible();
+  await expect(notice(page)).toHaveCount(0);
+});
+
+for (const colorScheme of ['dark', 'light']) {
+  for (const width of [375, 1440]) {
+    test(`WCAG 2.2 AA, ${colorScheme} palette at ${width}: Settings with the late backup copy (R107)`, async ({page}) => {
+      await page.setViewportSize({width, height: 900});
+      await page.emulateMedia({colorScheme, reducedMotion: 'reduce'});
+      await openWithCopy(page, route => json(route, 200, LATE));
+      await notice(page).scrollIntoViewIfNeeded();
+      const result = await new AxeBuilder({page}).withTags(WCAG).analyze();
+      expect(result.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
+    });
+  }
+}

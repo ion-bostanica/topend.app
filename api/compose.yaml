@@ -1,5 +1,9 @@
 services:
   mongo:
-    image: mongo:8
+    image: percona/percona-server-mongodb:8.0.40-17
+    environment:
+      PERCONA_TELEMETRY_DISABLE: "1"
+    labels:
+      org.springframework.boot.service-connection: mongo
     ports:
       - "27017"
