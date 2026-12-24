@@ -64,7 +64,7 @@ test('quality.yml gives the keys to one step on main, never to a pull request', 
   const [checks, live] = workflow.split(/^ {2}live-agent:$/m);
   expect(checks).not.toContain('secrets.');
   expect(live).toMatch(/^ {4}if: github\.ref == 'refs\/heads\/main'$/m);
-  expect(live).toMatch(/^ {4}environment: live-agent-test$/m);
+  expect(live).toMatch(/^ {4}environment: Production$/m);
   expect(live.split(/\n {6}- /).filter(step => step.includes('secrets.'))).toHaveLength(1);
   expect(workflow).not.toContain('continue-on-error');
 });
