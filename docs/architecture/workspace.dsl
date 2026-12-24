@@ -17,9 +17,10 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
                 fdcClient = component "FdcClient" "WebClient consumer of USDA FDC search API"
                 security = component "Security" "Google sign-in (authorization code), server-side session cookie, owner-only check at sign-in and on every /api request; /api answers 401 without the owner's session"
             }
-            db = container "MongoDB" "Runs in the production compose with its own credentials, no published port, on a disk encrypted at rest; nightly dumps keep seven. Records are stored from step 2" "mongo:8" {
+            db = container "MongoDB" "Runs in the production compose with its own credentials and no published port; encrypts its files with TopEnd's own key, a deploy secret whose second copy the owner keeps. Records are stored from step 2" "Percona Server for MongoDB 8.0" {
                 tags "Database"
             }
+            backups = container "Backup jobs" "Daily and after an erase: a dump encrypted with TopEnd's own key before it is written, and its copy outside the server; each place keeps seven" "systemd user units, mongodump, gpg, rclone"
         }
 
         anthropic = softwareSystem "Anthropic API" "Claude vision + tool use" {
@@ -35,6 +36,10 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
             tags "External"
         }
 
+        storage = softwareSystem "Oracle Object Storage" "The owner's private bucket for the encrypted backups, without versions; its access key reaches this bucket only" {
+            tags "External"
+        }
+
         user -> topend "Signs in, posts meal photo / confirmed consumption" "HTTPS"
         user -> google "Signs in with their Google account" "HTTPS"
         topend -> google "Authorization-code sign-in" "HTTPS"
@@ -42,6 +47,7 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
         topend -> anthropic "Vision extraction + tool-use loop" "HTTPS"
         topend -> openai "Vision extraction + tool-use loop" "HTTPS"
         topend -> fdc "GET /v1/foods/search" "HTTPS"
+        topend -> storage "Copies the encrypted backups" "HTTPS, S3-compatible"
 
         user -> webApp "Opens and installs" "HTTPS"
         webApp -> api "GET /api/me, /api/nutrition/*; session cookie + CSRF header" "HTTPS, same origin"
@@ -51,6 +57,8 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
         api -> openai "chat w/ image + tools"
         api -> fdc "food search"
         api -> db "Connects as the topend user" "MongoDB wire protocol"
+        backups -> db "Dumps as the topend user" "MongoDB wire protocol"
+        backups -> storage "Copies the encrypted archives, deletes the old ones" "HTTPS, S3-compatible"
 
         security -> controller "admits only the owner's session"
         controller -> service "delegates"

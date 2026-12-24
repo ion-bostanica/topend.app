@@ -1,38 +1,35 @@
 #!/bin/sh
 # Runs in the erase-backups container (docker-compose.prod.yml), started by topend-erase.service:
-# a fresh dump, then every older archive deleted, then the markers that asked for it. A dump that
-# fails or is stopped deletes nothing but its own half-written file and leaves the markers, so the
-# service tries again.
+# a fresh encrypted dump, then every older archive, the readable backups and the database that no
+# longer counts deleted. A dump that fails or is stopped deletes nothing but its own half-written
+# file. The markers stay: deployment/topend-copy.sh clears those named in erase-answered, once the
+# copies outside the server are replaced too. Until then the service tries again.
 set -eu
-umask 077
-backups=${BACKUPS_DIR:-/backups}
+# shellcheck source=deployment/topend-backup.sh
+. "$(dirname "$0")/topend-backup.sh"
 markers=${MARKERS_DIR:-/erase}
+status=${STATUS_DIR:-/status}
+backups_readable=${BACKUPS_READABLE_DIR:-/backups-readable}
+mongo_readable=${MONGO_READABLE_DIR:-/mongo-readable}
+mongo_encrypted=${MONGO_ENCRYPTED_DIR:-/mongo-encrypted}
 
+empty() { rm -rf -- "${1:?}"/* "${1:?}"/.[!.]* "${1:?}"/..?*; }
+
+rm -f "${status:?}/erase-answered"
 # Only these are cleared at the end: a marker written while the dump runs needs a later dump.
-asked=$(find "$markers" -maxdepth 1 -name '*.marker')
+asked=$(for marker in "$markers"/*.marker; do [ ! -e "$marker" ] || echo "${marker##*/}"; done)
 if [ -z "$asked" ]; then
   echo "no erase marker"
   exit 0
 fi
 
-conf=$(mktemp "${TMPDIR:-/tmp}/dump.XXXXXX")
-name=topend-$(date -u +%Y%m%dT%H%M%SZ).archive.gz
-dump=
-trap 'rm -f "$conf" "$backups/$name.part"' EXIT
-trap '[ -z "$dump" ] || kill "$dump" 2>/dev/null || true; exit 143' HUP INT TERM
-printf 'password: "%s"\n' "$TOPEND_DB_PASSWORD" > "$conf"
+write_archive
+for file in "$backups"/topend-*.archive.gz "$backups"/topend-*.archive.gz.gpg; do
+  [ "$file" = "$backups/$name" ] || rm -f "${file:?}"
+done
+empty "$backups_readable"
+# Before the move the encrypted folder can only hold what a failed or killed move left there.
+if [ -e "$status/database-moved" ]; then empty "$mongo_readable"; else empty "$mongo_encrypted"; fi
 
-# In the background: the shell runs a signal's trap during `wait`, not during a foreground command.
-mongodump --host mongo --username topend --authenticationDatabase topend --db topend \
-  --config "$conf" --gzip --archive="$backups/$name.part" &
-dump=$!
-wait "$dump"
-[ -s "$backups/$name.part" ]
-
-# Half-written dumps go first: a daily backup still running then fails instead of adding an old copy.
-find "$backups" -maxdepth 1 -name 'topend-*.archive.gz.part' ! -name "$name.part" -exec rm -f {} +
-mv "$backups/$name.part" "$backups/$name"
-find "$backups" -maxdepth 1 -name 'topend-*.archive.gz' ! -name "$name" -exec rm -f {} +
-
-echo "$asked" | while IFS= read -r marker; do rm -f "$marker"; done
-echo "backups replaced by $name"
+echo "$asked" > "$status/erase-answered"
+echo "backups on the server replaced by $name"

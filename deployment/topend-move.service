@@ -1,0 +1,15 @@
+# A systemd --user unit of topend-runner, installed by deploy.yml, which starts it before each
+# restart and waits for it: moves the records to the encrypted database, once
+# (deployment/topend-move.sh). A cancelled deploy does not stop it.
+# ExecStopPost runs after every end of the move, also a kill, and starts TopEnd again, so this unit
+# must never be ordered before topend.service. TimeoutStopSec is its limit.
+[Unit]
+Description=TopEnd move to the encrypted database
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/topend-runner/actions-runner/_work/topend.app/topend.app
+ExecStart=/bin/bash deployment/topend-move.sh move
+ExecStopPost=/bin/bash deployment/topend-move.sh settle
+TimeoutStartSec=1200
+TimeoutStopSec=600
