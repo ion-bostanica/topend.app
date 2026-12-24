@@ -221,6 +221,7 @@ test.describe('delete-old', () => {
     ['an empty proof', CONFIRM, () => write('status/key-proven', ''), 'has not opened a copy yet'],
     ['a proof of one empty line', CONFIRM, () => write('status/key-proven', '\n'), 'cannot be read'],
     ['a proof of NUL bytes', CONFIRM, () => write('status/key-proven', '\0\0\0'), 'cannot be read'],
+    ['a proof of eight days with NUL bytes in it', CONFIRM, () => write('status/key-proven', `${now() - 8 * DAY}\0\0\n`), 'cannot be read'],
     ['a proof that is no time', CONFIRM, () => write('status/key-proven', 'yes\n'), 'cannot be read'],
     ['a proof of six days', CONFIRM, () => provenDaysAgo(6), 'less than seven days old'],
     ['a proof a minute short of seven days', CONFIRM, () => write('status/key-proven', `${now() - 7 * DAY + 60}\n`), 'less than seven days old'],

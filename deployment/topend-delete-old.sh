@@ -20,7 +20,7 @@ refuse() {
 [ "${1:-}" = "delete the old database" ] || refuse "the confirmation must read: delete the old database"
 [ -e "$root/status/database-moved" ] || refuse "the records are not in the encrypted database yet"
 [ -s "$proof" ] || refuse "the saved key has not opened a copy yet; run prove-key first"
-proven=$(cat "$proof")
+proven=$(LC_ALL=C tr '\0' x < "$proof")
 case $proven in
   '' | *[!0-9]*) refuse "the time of the key proof cannot be read" ;;
 esac
