@@ -1,6 +1,6 @@
 # ADR 0016: The live agent test runs only when an FDC key is set
 
-**Status:** Accepted
+**Status:** Accepted · amended 2026-12-24 by Amendment 1
 **Date:** 2026-08-20
 **Deciders:** unknown
 **Supersedes:** none
@@ -38,3 +38,49 @@ No structural change: a rule for when one test runs.
 - Every other test mocks the port or the HTTP server, so the code paths around the agent stay covered.
 
 Where: `ExtractionAgentIT`, `photos/apple.jpg`, `photos/meal.jpg`, `FDC_API_KEY`, `@EnabledIfEnvironmentVariable`, `SPRING_AI_DEFAULT`, `FdcClientTest`, `MockRestServiceServer`
+
+## Amendment 1 — 2026-12-24: the live agent test also runs once a week in GitHub
+
+**Status:** Accepted · **Deciders:** the operator
+
+### Decision
+
+The live agent test also runs once a week in GitHub, with an AI key of its own that has a monthly spending limit.
+Reason: today a fault in the real agent shows only when someone runs the test by hand.
+
+### Context
+
+- When: 2026-12-24 — three quality checks (foods found, seconds, tokens) read "cannot be measured", because no run has the keys.
+- The repository is public, so a key must never be readable by a pull request from outside.
+- One run takes two photos and is estimated at 3 to 5 US cents. The release plan (decision 37) measured 3,370 tokens for a one-food
+  photo and 8,755 to 17,012 for a full plate, at about 1.2 US cents a meal. The quality page's "150,000 to 250,000" is out of date.
+
+### Before / After
+
+No structural change: a rule for when one test runs.
+
+Before, Decision: "The end-to-end test of the real extraction agent runs only when a FoodData Central key is set; every other test mocks the port or the HTTP server, so the default build needs no keys and spends nothing."
+
+After, Decision: "The end-to-end test of the real extraction agent runs only when a FoodData Central key is set: by hand, and once a week in GitHub on the default branch, with an AI key of its own that has a monthly spending limit. Every other test mocks the port or the HTTP server, so the default build needs no keys and spends nothing."
+
+### Options
+
+| | Option | Pros | Cons | Risk (P × I) |
+|---|---|---|---|---|
+| ✅ | **A. Weekly, own key with a limit** (chosen) | three checks get real numbers for about 20 US cents a month | two keys to keep in GitHub | P1 × I2 = 2: a leaked key can spend at most the limit |
+| | B. By hand only, as today | no key in GitHub | the three checks stay without a result | P2 × I2 = 4: a fault in the real agent goes unseen |
+| | C. In every build | found at once | cost on every build; outside contributors cannot build | P3 × I2 = 6: builds fail without keys |
+
+### Consequences
+
+- The food search, the seconds and the tokens are recorded once a week on the quality page.
+- The default build stays free of keys and cost.
+- The token check can be red in some weeks, because a full plate can go over 15,000.
+- The quality page gets the measured numbers in place of the old ones.
+
+### Mitigations
+
+- The keys sit in a GitHub environment that only the default branch can use, and the AI key has a monthly limit of 5 US dollars.
+- A run without a key or without an answer from the service reads "not measured", never passed.
+
+Where: `ExtractionAgentIT`, `.github/workflows/quality.yml`, `docs/quality-attributes.md` FF-C2, FF-R1, FF-E1.

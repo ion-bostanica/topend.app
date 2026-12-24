@@ -40,3 +40,45 @@ jobs:
       - name: FF-C1 API compiles
         if: ${{ !cancelled() }}
         run: (cd api && ./mvnw -q compile)
+
+      - name: FF-D1 confirmed meals are read back by a new connection
+        if: ${{ !cancelled() }}
+        run: (cd api && ./mvnw -q test -Dtest=MongoMealStoreTest)
+
+  # Real AI and food search calls, a few US cents a run (ADR 0016). The keys sit in an environment that only
+  # the default branch can use; this workflow must never get a pull request trigger.
+  live-agent:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: live-agent-test
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '26'
+          cache: maven
+
+      - name: Take the two photos
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          FDC_API_KEY: ${{ secrets.FDC_API_KEY }}
+        run: .github/scripts/live-agent.sh run
+
+      - name: FF-C2 each photo gives a food
+        if: ${{ !cancelled() }}
+        run: .github/scripts/live-agent.sh FF-C2
+
+      - name: FF-R1 seconds for a one-food photo
+        if: ${{ !cancelled() }}
+        run: .github/scripts/live-agent.sh FF-R1
+
+      - name: FF-E1 tokens for a full plate
+        if: ${{ !cancelled() }}
+        run: .github/scripts/live-agent.sh FF-E1
