@@ -1,6 +1,6 @@
 # ADR 0016: The live agent test runs only when an FDC key is set
 
-**Status:** Accepted · amended 2026-12-24 by Amendment 1
+**Status:** Accepted · amended 2026-12-24 by Amendments 1 and 2
 **Date:** 2026-08-20
 **Deciders:** unknown
 **Supersedes:** none
@@ -84,3 +84,45 @@ After, Decision: "The end-to-end test of the real extraction agent runs only whe
 - A run without a key or without an answer from the service reads "not measured", never passed.
 
 Where: `ExtractionAgentIT`, `.github/workflows/quality.yml`, `docs/quality-attributes.md` FF-C2, FF-R1, FF-E1.
+
+## Amendment 2 — 2026-12-24: the weekly run uses the app's own keys
+
+**Status:** Accepted · **Deciders:** the operator
+
+### Decision
+
+The weekly run uses the two keys the live app uses, from the GitHub environment `Production`, and gets no keys of its own.
+Reason: working keys exist, and the run costs about 20 US cents a month.
+
+### Context
+
+- When: 2026-12-24 — Amendment 1 asked for a separate AI key with a monthly limit; nobody has made one.
+- GitHub cannot copy a stored secret, so the job has to read it from the environment that holds it.
+
+### Before / After
+
+No structural change: a rule for which keys one job reads.
+
+Before, Decision: "… once a week in GitHub on the default branch, with an AI key of its own that has a monthly spending limit."
+
+After, Decision: "… once a week in GitHub on the default branch, with the keys of the live app."
+
+### Options
+
+| | Option | Pros | Cons | Risk (P × I) |
+|---|---|---|---|---|
+| ✅ | **A. The app's own keys** (chosen) | nothing to make or renew | the test and the app share one budget | P1 × I3 = 3: a fault in the test uses up the app's budget |
+| | B. Keys of its own with a limit | the test can spend at most the limit | two more keys to make and keep | P1 × I2 = 2: a leaked key can spend at most the limit |
+| | C. No weekly run | no cost | three checks stay without a result | P3 × I2 = 6: a fault in the real agent goes unseen |
+
+### Consequences
+
+- The three checks get a result without a new key.
+- A changed key in `Production` reaches the test too.
+- GitHub lists each weekly run among the deployments of `Production`, though it deploys nothing.
+
+### Mitigations
+
+- The job runs on the default branch only, on its schedule or by hand, never for a pull request. It takes two photos and ends after 20 minutes at most.
+
+Where: `.github/workflows/quality.yml` job `live-agent`, `docs/quality-attributes.md`.
