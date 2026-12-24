@@ -1,5 +1,6 @@
 import {GOALS, seg, radios, numField, dateField, todayIn, deviceZone} from './onboarding.js';
 import {keyOf} from './log.js';
+import * as pending from './pending.js';
 
 export const WEEKDAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 export const DAY_TYPES = [['hard', 'Hard'], ['easy', 'Easy'], ['rest', 'Rest']];
@@ -12,6 +13,7 @@ let root = null;
 let shellState = 'home';
 let S = fresh();
 let copy = unasked();
+let erases = unread();
 
 function fresh() {
   return {loaded: false, failed: false, noProfile: false, profile: null, current: null, defaults: [], history: [], targets: [], busy: false, queue: [], last: '', saves: 0, body: {}, draft: {}, folds: {}, fw: {day: 'SUNDAY', time: '20:00', hours: '36'}};
@@ -19,6 +21,11 @@ function fresh() {
 
 function unasked() {
   return {asked: false, late: false, at: null};
+}
+
+// list: the erases that still wait, as the service last told; null until it has.
+function unread() {
+  return {asked: false, list: null, turn: 0};
 }
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -149,7 +156,11 @@ function waitingHtml() {
   return '<section class="blk"><div class="te-stack" aria-busy="true"><span class="te-sr">Loading settings</span><div class="s1-skel s1-skel--band"></div><div class="s1-skel s1-skel--band"></div></div></section>';
 }
 
-function lateDay(iso) {
+const and = list => list.join(', ').replace(/, ([^,]*)$/, ' and $1');
+const link = (label, act, id, aria) => `<button class="te-link" type="button" data-act="${act}" data-id="${esc(id)}" aria-label="${esc(aria)}">${label}</button>`;
+const clock = iso => new Intl.DateTimeFormat('en-GB', {timeZone: zone(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(Date.parse(iso));
+const due = iso => `${longDay(iso)} at ${clock(iso)}`;
+function longDay(iso) {
   const day = at => new Intl.DateTimeFormat('en-CA', {timeZone: zone(), year: 'numeric', month: '2-digit', day: '2-digit'}).format(at);
   const date = day(Date.parse(iso)), year = date.slice(0, 4) === todayIn(zone()).slice(0, 4) ? {} : {year: 'numeric'};
   return onDate(date, {weekday: 'short', day: 'numeric', month: 'short', ...year});
@@ -157,13 +168,32 @@ function lateDay(iso) {
 
 function lateHtml() {
   if (!copy.late) return '';
-  const last = copy.at ? `The last copy outside the server is from ${lateDay(copy.at)}.` : 'No copy has left the server yet.';
+  const last = copy.at ? `The last copy outside the server is from ${longDay(copy.at)}.` : 'No copy has left the server yet.';
   return `<section class="s1-note" aria-labelledby="bc-h"><h2 id="bc-h">The backup copy is late</h2><p class="te-small te-soft">${last} TopEnd keeps trying. Your records on the server are not affected.</p></section>`;
 }
 
+// An erase that is still being moved: the title and the text that say so.
+const STUCK = {
+  erasing: ['The erase is not finished yet', 'TopEnd goes on with it by itself.'],
+  undoing: ['The undo is not finished yet', 'TopEnd goes on with it by itself; nothing is lost.'],
+  deleting: ['The deletion is not finished yet', 'TopEnd goes on with it by itself.'],
+};
+const stuckText = e => `${STUCK[e.state][0]}. ${STUCK[e.state][1]}`;
+
+function waitRow(e) {
+  const {name} = PART[e.part], on = longDay(e.erasedAt), waits = e.state === 'waiting';
+  return `<article class="te-meal"><div class="te-meal__top"><h3>${name}</h3></div><p class="te-small">Erased ${on}. ${waits ? `You can undo it until ${due(e.deleteAt)}. Then it is deleted for good, from the backups too.` : stuckText(e)}</p>`
+    + `<div class="te-row">${waits ? link('Undo', 'se-undo', e.id, `Undo erasing: ${name}, ${on}`) + link('Delete now', 'se-now', e.id, `Delete now: ${name}, ${on}`) : ''}</div></article>`;
+}
+
+function waitHtml() {
+  if (!erases.list || !erases.list.length) return '';
+  return `<section class="blk" aria-labelledby="w-h"><div class="te-stack"><h2 class="heading" id="w-h">Erased, can be undone</h2><p class="te-small te-soft">Until the time named here these records are still on the server and in the backups. They are on no screen and not in the export: undo first to export them. A device without a connection can show its last list until it connects or the next day ends.</p></div>${erases.list.map(waitRow).join('')}</section>`;
+}
+
 function privacyHtml() {
-  return `<section class="blk" aria-labelledby="pd-h"><h2 class="heading" id="pd-h">Your data</h2><p class="te-small te-soft">Export every record and photo in one zip, or erase meals, targets or both, from the backups too. ${AI_COPIES}</p>`
-    + `<div class="te-row">${btn('Export my data', 'se-export')}${btn('Erase my data', 'se-erase', ' te-btn--danger')}</div></section>` + lateHtml();
+  return `<section class="blk" aria-labelledby="pd-h"><h2 class="heading" id="pd-h">Your data</h2><p class="te-small te-soft">Export every record and photo in one zip, or erase meals, targets, medication and care, or everything. You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} Medication and care are not sent to them.</p>`
+    + `<div class="te-row">${btn('Export my data', 'se-export')}${btn('Erase my data', 'se-erase', ' te-btn--danger')}</div></section>` + lateHtml() + waitHtml();
 }
 
 function screen() {
@@ -246,6 +276,33 @@ async function askCopy() {
   root?.querySelector('section[aria-labelledby="pd-h"]')?.insertAdjacentHTML('afterend', lateHtml());
 }
 
+// Answers the erases that still wait, or null when they can't be told.
+async function readErases() {
+  const own = erases, turn = ++own.turn;
+  own.asked = true;
+  let list = null;
+  try {
+    list = await read('/api/data/erases');
+  } catch (e) {
+    if (e instanceof ctx.SignedOut) throw e;
+  }
+  if (erases !== own) throw new ctx.SignedOut();
+  if (!Array.isArray(list)) return null;
+  list = list.filter(e => PART[e.part] && (e.state === 'waiting' || STUCK[e.state]));
+  if (turn === own.turn) { own.list = list; drawWaiting(); }
+  return list;
+}
+
+// Drawn in its place, not by a redraw, like the notice above.
+function drawWaiting() {
+  const data = root && root.isConnected && root.querySelector('section[aria-labelledby="pd-h"]');
+  if (!data) return;
+  const old = root.querySelector('section[aria-labelledby="w-h"]'), key = keyOf(document.activeElement, old);
+  old?.remove();
+  (root.querySelector('section[aria-labelledby="bc-h"]') || data).insertAdjacentHTML('afterend', waitHtml());
+  if (key) (root.querySelector(key) || root.querySelector('#s1-h')).focus({preventScroll: true});
+}
+
 function enqueue(job) {
   if (job.key && S.last === job.key) return;
   S.last = job.key;
@@ -316,15 +373,23 @@ function saveWeight() {
 // ---------- privacy: export and erase ----------
 const AI_COPIES = 'Copies already sent to the AI providers, Anthropic or OpenAI, are outside TopEnd’s reach.';
 const DATA_TIMEOUT = 60000;
-const PARTS = [['meals', 'Meals'], ['targets', 'Targets'], ['all', 'Everything']];
 const MEALS_GO = 'every meal with its earlier versions, every AI proposal and every meal photo';
-const TARGETS_GO = 'your body data (height, body weight, birth date, sex, time zone) and every saved version of your targets’ settings';
+const TARGETS_GO = 'your body data and every settings version';
+const CARE_GO = 'every plan and routine with its earlier versions, and every mark and logged use';
 const PART = {
-  meals: {ask: 'Erase your meals?', go: 'Erase meals', what: `This removes ${MEALS_GO}. Your targets stay.`},
-  targets: {ask: 'Erase your targets?', go: 'Erase targets', what: `This removes ${TARGETS_GO}. Your meals stay.`},
-  all: {ask: 'Erase all your data?', go: 'Erase everything', what: `This removes ${MEALS_GO}, and ${TARGETS_GO}.`},
+  meals: {name: 'Meals', ask: 'Erase your meals?', go: 'Erase meals', gone: MEALS_GO, stay: ' Your targets, medication and care stay.'},
+  targets: {name: 'Targets', ask: 'Erase your targets?', go: 'Erase targets', gone: TARGETS_GO, stay: ' Your meals, medication and care stay, and TopEnd asks for your body data again before it shows them.'},
+  care: {name: 'Medication and care', ask: 'Erase medication and care?', go: 'Erase medication and care', gone: CARE_GO, stay: ' Your meals and targets stay.'},
+  all: {name: 'Everything', ask: 'Erase all your data?', go: 'Erase everything', gone: `${MEALS_GO}, ${TARGETS_GO}, and ${CARE_GO}`, stay: ''},
 };
-const KINDS = {meals: ['meal', 'meals'], mealVersions: ['meal version', 'meal versions'], proposals: ['AI proposal', 'AI proposals'], photos: ['photo', 'photos'], profile: ['body data version', 'body data versions'], settings: ['settings version', 'settings versions']};
+const PARTS = Object.entries(PART).map(([part, {name}]) => [part, name]);
+const SEVEN_DAYS = 7 * 86400000;
+const whatGoes = part => `This removes ${PART[part].gone}.${PART[part].stay}`;
+const withCare = part => part === 'care' || part === 'all';
+const outside = part => part === 'meals' || part === 'all' ? AI_COPIES : '';
+const unsentText = part => `${withCare(part) ? 'Marks not sent yet are deleted from this device at once, and an undo does not bring them back. A meal not sent yet' : 'What is not sent yet'} stays on this device until you send or discard it.`;
+const KINDS = {meals: ['meal', 'meals'], mealVersions: ['meal version', 'meal versions'], proposals: ['AI proposal', 'AI proposals'], photos: ['photo', 'photos'], profile: ['body data version', 'body data versions'], settings: ['settings version', 'settings versions'],
+  planVersions: ['plan version', 'plan versions'], careMarks: ['mark', 'marks'], careUses: ['logged use', 'logged uses']};
 const running = {export: false, erase: false};
 let dialog = null;
 
@@ -345,7 +410,7 @@ function openDialog(title, body) {
   const el = document.createElement('dialog');
   el.className = 'sheet-wrap se-dialog';
   el.setAttribute('aria-labelledby', 'sheet-t');
-  el.innerHTML = `<div class="sheet te-sheet"><div class="te-row te-row--between"><h2 class="heading" id="sheet-t">${title}</h2><button class="te-btn te-btn--small" type="button" id="sheet-x" data-act="er-close">Close</button></div>${body}</div>`;
+  el.innerHTML = `<div class="sheet te-sheet"><div class="te-row te-row--between te-row--nowrap"><h2 class="heading" id="sheet-t">${title}</h2><button class="te-btn te-btn--small" type="button" id="sheet-x" data-act="er-close">Close</button></div>${body}</div>`;
   el.addEventListener('close', () => { el.remove(); if (dialog === el) dialog = null; });
   el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-act="er-close"]')) el.close(); });
   document.body.append(el);
@@ -357,13 +422,14 @@ function openDialog(title, body) {
 
 function askErase(part = 'meals') {
   if (running.erase) return;
-  const box = openDialog('Erase your data?', seg('er-part', 'What to erase', PARTS, part)
-    + `<p id="er-what">${PART[part].what}</p><p class="te-small te-soft">Meals not sent yet stay on this device until you send or discard them.</p>`
-    + `<p class="te-small te-soft">Export first if you want to keep a copy.</p><p class="te-small" id="er-note" role="status"></p>`
+  const box = openDialog('Erase your data?', `<div class="te-field"><span class="te-legend" id="er-part-l">What to erase</span><div class="ca-seg" role="radiogroup" aria-labelledby="er-part-l">${radios('er-part', PARTS, part)}</div></div>`
+    + `<p id="er-what">${whatGoes(part)}</p><p class="te-small te-soft" id="er-unsent">${unsentText(part)}</p>`
+    + `<p class="te-small te-soft">Export first if you want to keep a copy. <span id="er-note" role="status"></span></p>`
     + `<div class="te-row">${btn('Export my data', 'er-export')}${btn(PART[part].go, 'er-next', ' te-btn--danger')}${btn('Keep my data', 'er-close', ' te-btn--primary')}</div>`);
   box.addEventListener('change', e => {
     part = e.target.value;
-    box.querySelector('#er-what').textContent = PART[part].what;
+    box.querySelector('#er-what').textContent = whatGoes(part);
+    box.querySelector('#er-unsent').textContent = unsentText(part);
     box.querySelector('[data-act="er-next"]').textContent = PART[part].go;
   });
   box.addEventListener('click', e => {
@@ -373,7 +439,7 @@ function askErase(part = 'meals') {
 }
 
 function confirmErase(part) {
-  const box = openDialog(PART[part].ask, `<p>${PART[part].what}</p><p class="te-small te-soft">This cannot be undone. The backups are replaced too. ${AI_COPIES}</p>`
+  const box = openDialog(PART[part].ask, `<p>${whatGoes(part)}</p><p>You can undo it until ${due(new Date(Date.now() + SEVEN_DAYS).toISOString())}. Then the records are deleted for good, from the backups too.</p>${outside(part) ? `<p class="te-small te-soft">${outside(part)}</p>` : ''}`
     + `<div class="te-row">${btn(PART[part].go, 'er-go', ' te-btn--danger')}${btn('Keep my data', 'er-close', ' te-btn--primary')}</div>`);
   box.addEventListener('click', e => { if (e.target.closest('[data-act="er-go"]')) eraseData(part); });
 }
@@ -394,7 +460,7 @@ async function exportData() {
     const link = Object.assign(document.createElement('a'), {href: url, download: `topend-export-${todayIn(zone())}.zip`});
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    tell('export', 'Export ready', 'One zip with every meal and target record and photo.', true);
+    tell('export', 'Export ready', 'One zip with every record and photo, medication and care included.', true);
   } catch (e) {
     if (e instanceof ctx.SignedOut) dropJob('export');
     else tell('export', 'No export', 'TopEnd could not build the file. Try again.', true);
@@ -403,28 +469,157 @@ async function exportData() {
   }
 }
 
-function erasedText(erased) {
-  const parts = Object.entries(erased || {}).filter(([, count]) => count > 0).map(([kind, count]) => `${n(count)} ${(KINDS[kind] || [kind, kind])[count === 1 ? 0 : 1]}`);
-  return parts.length ? parts.join(', ').replace(/, ([^,]*)$/, ' and $1') : 'nothing, there were no records';
-}
-
-async function eraseData(part) {
+// An erase, an undo and a deletion run one at a time; a sign-in that ended drops the message.
+async function moving(work) {
   if (running.erase) return;
   running.erase = true;
-  closeDialog();
-  tell('erase', 'Erasing your data', 'Deleting the records and photos.');
   try {
-    const res = await ctx.api(`/api/nutrition/data/${part}?confirm=${part}`, {method: 'DELETE', timeout: DATA_TIMEOUT});
-    if (!res.ok) throw new Error('erase ' + res.status);
-    const {erased} = await res.json();
-    tell('erase', part === 'all' ? 'Everything is erased' : `Your ${part} are erased`, `Erased: ${erasedText(erased)}. A fresh backup without them is replacing the older ones. ${AI_COPIES}`, true);
+    await work();
   } catch (e) {
-    if (e instanceof ctx.SignedOut) { dropJob('erase'); return; }
-    tell('erase', 'The erase did not finish', 'Some records or backups may remain. Erase again.', true);
+    if (!(e instanceof ctx.SignedOut)) throw e;
+    dropJob('erase');
   } finally {
     running.erase = false;
   }
+}
+
+// The answer's status, 0 without one, and its body.
+async function ask(path, method) {
+  try {
+    const res = await ctx.api(path, {method, timeout: DATA_TIMEOUT});
+    return {status: res.status, body: res.ok ? await res.json().catch(() => null) : null};
+  } catch (e) {
+    if (e instanceof ctx.SignedOut) throw e;
+    return {status: 0, body: null};
+  }
+}
+
+// How many plans and routines the owner has: the erase itself counts only their versions.
+async function countPlans() {
+  try {
+    return (await read('/api/care/plans')).plans.length;
+  } catch (e) {
+    if (e instanceof ctx.SignedOut) throw e;
+    return 0;
+  }
+}
+
+function erasedText(erased, plans) {
+  const parts = Object.entries(erased || {}).filter(([, count]) => count > 0).flatMap(([kind, count]) => {
+    if (kind === 'planVersions' && plans) return [`${n(plans)} ${plans === 1 ? 'plan or routine' : 'plans and routines'}`, `${n(count)} ${count === 1 ? 'version' : 'versions'}`];
+    return `${n(count)} ${(KINDS[kind] || [kind, kind])[count === 1 ? 0 : 1]}`;
+  });
+  return parts.length ? and(parts) : 'nothing, there were no records';
+}
+
+const eraseData = part => moving(async () => {
+  closeDialog();
+  tell('erase', 'Erasing your data', 'Taking the records off every screen.');
+  const [before, plans] = await Promise.all([readErases(), withCare(part) ? countPlans() : 0]);
+  const {status, body} = await ask(`/api/nutrition/data/${part}?confirm=${part}`, 'DELETE');
+  const after = status === 200 ? null : await readErases();
+  const made = status === 200 ? {...body, state: 'waiting'} : after && after.find(e => body ? e.id === body.id : before && e.part === part && !before.some(old => old.id === e.id));
+  const told = status === 200 || status === 202 || made || (before && after);
+  if (withCare(part)) {
+    if (status === 200 || status === 202 || made) await pending.dropCare();
+    if (!told || status === 200 || status === 202 || made) await pending.dropList();
+  }
+  if (made && made.state === 'waiting') {
+    const until = made.deleteAt ? `You can undo it until ${due(made.deleteAt)}, in Settings under Your data.` : '';
+    tell('erase', part === 'all' ? 'Everything is erased' : `${PART[part].name} erased`, [status === 200 && body ? `Erased: ${erasedText(body.erased, plans)}.` : '', until, outside(part)].filter(Boolean).join(' '), true);
+  } else if (made || status === 202) tell('erase', ...STUCK[made ? made.state : 'erasing'], true);
+  else tell('erase', 'The erase did not finish', told ? 'Nothing is erased. Erase again.' : 'TopEnd can’t tell yet what is erased. Settings shows it under Your data when the server answers.', true);
   ctx.erased(part);
+  if (status === 200) await readErases();
+});
+
+// Sends an undo or a deletion, then reads the list again. Both may be repeated, so one that has left the list without a clear answer is asked once more.
+const CLEAR = [200, 202, 404, 409, 410];
+async function settle(erase, path, method) {
+  let {status} = await ask(path, method);
+  const list = await readErases(), now = list && list.find(e => e.id === erase.id);
+  if (list && !now && !CLEAR.includes(status)) ({status} = await ask(path, method));
+  return {status, list, now, done: status === 200 || (status === 202 && !!list && !now)};
+}
+
+const erasePath = erase => `/api/data/erases/${encodeURIComponent(erase.id)}`;
+const UNKNOWN = 'TopEnd no longer knows this erase.';
+const NO_ANSWER = ['TopEnd can’t reach its server', 'Settings shows under Your data what is erased when it answers again.'];
+
+async function undo(erase) {
+  closeDialog();
+  tell('erase', 'Undoing the erase', 'Bringing the records back.');
+  const {status, list, now, done} = await settle(erase, `${erasePath(erase)}/undo`, 'POST');
+  if (done) {
+    const still = (list || erases.list || []).filter(e => e.id !== erase.id).map(e => PART[e.part].name.toLowerCase());
+    ctx.undone(erase.part);
+    tell('erase', 'Undone', `${erase.part === 'all' ? 'Everything is' : `${PART[erase.part].name} are`} back.${still.length ? ` Still erased: ${and([...new Set(still)])}.` : ''}`, true);
+  } else if (now && now.state === 'waiting') tell('erase', 'Not undone', 'The records are still erased. Try again.', true);
+  else if (now || status === 202) tell('erase', ...STUCK[now ? now.state : 'undoing'], true);
+  else if (status === 404) tell('erase', 'Not undone', UNKNOWN, true);
+  else if (status === 409 || status === 410) tell('erase', 'Not undone', 'These records were deleted for good meanwhile.', true);
+  else tell('erase', ...NO_ANSWER, true);
+}
+
+const deleteNow = erase => moving(async () => {
+  closeDialog();
+  tell('erase', 'Deleting for good', 'Deleting the erased records.');
+  const {status, now, done} = await settle(erase, `${erasePath(erase)}?confirm=${encodeURIComponent(erase.id)}`, 'DELETE');
+  if (done) tell('erase', 'Deleted for good', 'A fresh backup without these records is replacing the older ones.', true);
+  else if (now && now.state === 'waiting') tell('erase', 'Not deleted', 'The records can still be undone. Try again.', true);
+  else if (now || status === 202) tell('erase', ...STUCK[now ? now.state : 'deleting'], true);
+  else if (status === 404) tell('erase', 'Not deleted', UNKNOWN, true);
+  else if (status === 409) {
+    ctx.undone(erase.part);
+    tell('erase', 'Not deleted', 'This erase was undone meanwhile. Its records are back.', true);
+  } else tell('erase', ...NO_ANSWER, true);
+});
+
+function addedText({plans = [], bodyData = false, meals = 0}) {
+  return [
+    bodyData ? 'Your newer body data keeps counting for your targets. The earlier values come back in the history.' : '',
+    plans.length ? `The erased plans come back beside ${and(plans.map(esc))}. If one of them is the same medication or supplement, Today lists it twice: stop or remove one.` : '',
+    meals ? `${n(meals)} ${meals === 1 ? 'meal was' : 'meals were'} logged since, and ${meals === 1 ? 'it stays' : 'they stay'}.` : '',
+  ].filter(Boolean);
+}
+
+// Answers whether to undo, once the sheet is closed.
+function askUndo(erase, texts) {
+  const box = openDialog('Undo the erase?', `<p>You added something since you erased ${longDay(erase.erasedAt)}. It stays.</p>${texts.map(text => `<p>${text}</p>`).join('')}<div class="te-row">${btn('Undo the erase', 'er-undo', ' te-btn--primary')}${btn('Leave it erased', 'er-close')}</div>`);
+  return new Promise(ok => {
+    let yes = false;
+    box.addEventListener('click', e => { if (e.target.closest('[data-act="er-undo"]')) { yes = true; box.close(); } });
+    box.addEventListener('close', () => ok(yes));
+  });
+}
+
+// The list is read first: what was added since may have changed after it was drawn.
+export const undoErase = id => moving(async () => {
+  const drawn = (erases.list || []).find(e => e.id === id), list = await readErases(), now = list && list.find(e => e.id === id);
+  if (!list) { tell('erase', 'Not undone', 'TopEnd can’t reach its server. Try again.', true); return; }
+  if (now && now.state !== 'waiting') { tell('erase', ...STUCK[now.state], true); return; }
+  const texts = now ? addedText(now.added || {}) : [];
+  if (texts.length && !(await askUndo(now, texts))) return;
+  if (now || drawn) await undo(now || drawn);
+});
+
+function askDelete(id) {
+  const erase = (erases.list || []).find(e => e.id === id);
+  if (!erase || running.erase) return;
+  const box = openDialog('Delete for good?', `<p>This deletes ${PART[erase.part].gone}, as erased on ${longDay(erase.erasedAt)}.</p><p class="te-small te-soft">This cannot be undone. The backups are replaced too.</p>`
+    + `<div class="te-row">${btn('Delete for good', 'er-now', ' te-btn--danger')}${btn('Keep the seven days', 'er-close', ' te-btn--primary')}</div>`);
+  box.addEventListener('click', e => { if (e.target.closest('[data-act="er-now"]')) deleteNow(erase); });
+}
+
+// For the set-up: the erases that took the body data, as the message above it says them.
+export async function bodyErases(shellCtx) {
+  ctx = shellCtx;
+  if (!running.erase) await readErases();
+  return (erases.list || []).filter(e => e.part === 'targets' || e.part === 'all').map(e => {
+    const all = e.part === 'all', waits = e.state === 'waiting';
+    return {id: e.id, waits, title: `You erased ${all ? 'everything' : 'your targets'} on ${longDay(e.erasedAt)}`,
+      text: waits ? `You can undo it until ${due(e.deleteAt)}. Then ${all ? 'it is' : 'they are'} deleted for good, from the backups too.` : stuckText(e)};
+  });
 }
 
 // ---------- events ----------
@@ -436,6 +631,8 @@ const ACTS = {
   'se-setup': () => location.reload(),
   'se-export': exportData,
   'se-erase': () => askErase(),
+  'se-undo': el => undoErase(el.dataset.id),
+  'se-now': el => askDelete(el.dataset.id),
   'se-reload': () => { S.failed = false; render(); load().then(drawn => { if (drawn !== false) render(); }); },
   'se-fw-remove': el => {
     const gone = el.dataset.id;
@@ -502,9 +699,10 @@ export async function mount(el, shellCtx, {focus = false, state = 'home', opened
     el.addEventListener('change', onDraft);
     el.addEventListener('change', onChange);
   }
-  if (opened) { S.body = {}; S.draft = {}; copy = unasked(); }
+  if (opened) { S.body = {}; S.draft = {}; copy = unasked(); erases.asked = false; }
   render({focus});
   if (state === 'home' && !copy.asked) askCopy();
+  if (state === 'home' && (reload || !erases.asked)) readErases().catch(() => {});
   if (state === 'home' && (focus || reload || !S.loaded || S.failed)) {
     const drawn = await load();
     if (drawn !== false) render();
@@ -515,6 +713,7 @@ export function reset() {
   closeDialog();
   S = fresh();
   copy = unasked();
+  erases = unread();
 }
 
 // After an erase or an undo: nothing read before it may show again.

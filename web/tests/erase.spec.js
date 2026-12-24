@@ -1,0 +1,470 @@
+import {test, expect} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import {withPolicy} from './csp.js';
+
+test.use({serviceWorkers: 'block', timezoneId: 'UTC'});
+
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const NOW = '2026-12-23T12:20:00Z';
+const ZONE = 'Europe/Berlin';
+const DAY = 86400000;
+const AI_COPIES = 'Copies already sent to the AI providers, Anthropic or OpenAI, are outside TopEnd’s reach.';
+const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: ZONE, author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
+const CURRENT = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: {plannedActivityKcal: 600, proteinGPerKg: 2, fatGPerKg: 1}, easy: {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 0.9},
+  rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 0.8}, week: ['hard', 'easy', 'hard', 'easy', 'rest', 'hard', 'rest'], goalPhase: 'staySteady', phaseShares: {loseFat: -0.15, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
+const MEAL = {id: 'm1', proposalId: 'p1', source: 'typed', author: 'sub-1', eatenAt: '2026-12-23T08:00:00Z', version: 1, items: [{name: 'Oats', quantity: 100, unit: 'g', kcal: 380, macros: {proteinG: 13, carbs: {totalG: 60}, fat: {totalG: 7}}, micros: []}],
+  totals: {kcal: 380, proteinG: 13, carbsG: 60, fatG: 7}, aiError: null, changedAt: null, deleted: false};
+const plan = (id, name) => ({id, kind: 'supplement', name, purpose: null, start: '2026-12-01', ended: false, versions: [{versionId: `${id}-1`, from: '2026-12-01', countedFrom: null, kind: 'supplement', name, purpose: null, note: null, unit: 'mg', doses: [{day: '2026-12-01', amount: 300}], schedule: 'daily', weekdays: [], every: null, parts: [{part: 'bedtime', time: null}], end: null, steps: []}]});
+const MAGNESIUM = plan('mag', 'Magnesium'), ZINC = plan('zin', 'Zinc');
+const COUNTS = {meals: {meals: 1, mealVersions: 3}, targets: {profile: 1, settings: 2}, care: {planVersions: 3, careMarks: 8, careUses: 1}};
+const NOTHING = {plans: [], bodyData: false, meals: 0};
+const erase = (id, part, erasedAt, more = {}) => ({id, part, erasedAt, deleteAt: new Date(Date.parse(erasedAt) + 7 * DAY).toISOString(), state: 'waiting', added: NOTHING, ...more});
+const CARE = erase('w1', 'care', '2026-12-21T17:40:00Z'), MEALS = erase('w2', 'meals', '2026-12-23T08:15:00Z');
+const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
+
+// A fake service that sets records aside per erase and brings them back. `answer` replaces the next answer to an erase, an undo or a deletion:
+// it gets the route and a function that does the work.
+async function setup(page, {erases = [], profile = PROFILE} = {}) {
+  await page.clock.setFixedTime(new Date(NOW));
+  const service = {profile, days: [{date: '2026-12-23', totals: MEAL.totals, meals: [MEAL]}], plans: [MAGNESIUM, ZINC], erases: structuredClone(erases), aside: {}, calls: [], answer: null, list: null, reads: 0};
+  const covers = (part, one) => part === one || part === 'all';
+  const act = async (route, work, body) => {
+    const answer = service.answer;
+    service.answer = null;
+    if (answer) return answer(route, work);
+    work();
+    return json(route, 200, body());
+  };
+  await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
+  await page.route('**/api/nutrition/profile', route => {
+    if (route.request().method() === 'PUT') service.profile = {...PROFILE, ...route.request().postDataJSON()};
+    return service.profile ? json(route, 200, service.profile) : json(route, 404, {});
+  });
+  await page.route('**/api/nutrition/settings', route => json(route, 200, {current: CURRENT, defaults: []}));
+  await page.route('**/api/nutrition/settings/history', route => json(route, 200, [CURRENT]));
+  await page.route('**/api/nutrition/targets?*', route => service.profile ? json(route, 200, []) : json(route, 404, {}));
+  await page.route('**/api/nutrition/days?*', route => json(route, 200, service.days));
+  await page.route('**/api/nutrition/ai-error', route => json(route, 200, {photo: {count: 0}, typed: {count: 0}}));
+  await page.route('**/api/data/backup-copy', route => json(route, 200, {lastCopy: NOW, late: false}));
+  await page.route('**/api/nutrition/export', route => route.fulfill({status: 200, contentType: 'application/zip', body: Buffer.from('PK')}));
+  await page.route('**/api/care/plans', route => json(route, 200, {today: '2026-12-23', zone: ZONE, plans: service.plans}));
+  await page.route('**/api/nutrition/data/**', route => {
+    const url = new URL(route.request().url()), part = url.pathname.split('/').pop(), made = erase(`n${service.calls.length + 1}`, part, NOW);
+    service.calls.push(`erase ${part} ${url.searchParams.get('confirm')}`);
+    const erased = Object.assign({}, ...Object.entries(COUNTS).filter(([one]) => covers(part, one)).map(([, counts]) => counts));
+    return act(route, () => {
+      service.aside[made.id] = {profile: service.profile, days: service.days, plans: service.plans};
+      if (covers(part, 'meals')) service.days = [];
+      if (covers(part, 'targets')) service.profile = null;
+      if (covers(part, 'care')) service.plans = [];
+      service.erases.push(made);
+      return made;
+    }, () => ({id: made.id, part, erasedAt: made.erasedAt, deleteAt: made.deleteAt, erased}));
+  });
+  await page.route('**/api/data/erases', route => { service.reads++; return service.list ? service.list(route) : json(route, 200, service.erases); });
+  await page.route('**/api/data/erases/**', route => {
+    const url = new URL(route.request().url()), id = url.pathname.split('/')[4], undo = route.request().method() === 'POST';
+    service.calls.push(undo ? `undo ${id}` : `delete ${id} ${url.searchParams.get('confirm')}`);
+    return act(route, () => {
+      const {part} = service.erases.find(e => e.id === id), had = service.aside[id];
+      service.erases = service.erases.filter(e => e.id !== id);
+      if (!undo || !had) return;
+      if (covers(part, 'meals')) service.days = had.days;
+      if (covers(part, 'targets')) service.profile ||= had.profile;
+      if (covers(part, 'care')) service.plans = [...had.plans, ...service.plans];
+    }, () => ({}));
+  });
+  return service;
+}
+
+const go = (page, name) => page.getByRole('button', {name, exact: true}).filter({visible: true}).first().click();
+async function openSettings(page) {
+  await go(page, 'More');
+  await page.getByRole('button', {name: /^Settings/}).click();
+  await expect(page.locator('#pd-h')).toBeVisible();
+}
+async function open(page, options) {
+  const service = await setup(page, options);
+  await page.goto('/');
+  await openSettings(page);
+  if (service.erases.length) await expect(waiting(page)).toBeVisible();
+  return service;
+}
+const sheet = page => page.getByRole('dialog');
+const press = (page, name) => sheet(page).getByRole('button', {name, exact: true}).click();
+const message = page => page.locator('.te-toast--done');
+const waiting = page => page.getByRole('region', {name: 'Erased, can be undone'});
+const row = (page, name) => waiting(page).locator('article').filter({has: page.getByRole('heading', {name, exact: true})});
+async function eraseIt(page, part, name) {
+  await page.getByRole('button', {name: 'Erase my data'}).click();
+  await sheet(page).getByRole('radio', {name: part}).check();
+  await press(page, name);
+  await press(page, name);
+}
+const eraseCare = page => eraseIt(page, 'Medication and care', 'Erase medication and care');
+const undoIt = (page, name) => row(page, name).getByRole('button', {name: /^Undo/}).click();
+const deleteIt = (page, name) => row(page, name).getByRole('button', {name: /^Delete now/}).click();
+
+// ---------- each drawn state, with the accessibility check ----------
+const DRAWN = {
+  data: {act: async page => {
+    await expect(page.locator('#se-part')).toContainText(`erase meals, targets, medication and care, or everything. You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} Medication and care are not sent to them.`);
+    await expect(waiting(page)).toHaveCount(0);
+  }},
+  erase: {act: async page => {
+    await page.getByRole('button', {name: 'Erase my data'}).click();
+    const says = {
+      Meals: ['every meal with its earlier versions', 'What is not sent yet stays on this device', 'Erase meals'],
+      Targets: ['TopEnd asks for your body data again before it shows them.', 'What is not sent yet stays on this device', 'Erase targets'],
+      'Medication and care': ['every plan and routine with its earlier versions, and every mark and logged use. Your meals and targets stay.', 'Marks not sent yet are deleted from this device at once, and an undo does not bring them back. A meal not sent yet stays', 'Erase medication and care'],
+      Everything: ['every meal photo, your body data and every settings version, and every plan and routine', 'Marks not sent yet are deleted from this device at once', 'Erase everything'],
+    };
+    await expect(sheet(page).getByRole('radio')).toHaveCount(4);
+    for (const [part, [what, unsent, name]] of Object.entries(says)) {
+      await sheet(page).getByRole('radio', {name: part}).check();
+      await expect(page.locator('#er-what')).toContainText(what);
+      await expect(page.locator('#er-unsent')).toContainText(unsent);
+      await expect(sheet(page).getByRole('button').nth(1)).toHaveText('Export my data');
+      await expect(sheet(page).getByRole('button').nth(2)).toHaveText(name);
+    }
+  }},
+  'erase-ask': {act: async page => {
+    await page.getByRole('button', {name: 'Erase my data'}).click();
+    await sheet(page).getByRole('radio', {name: 'Medication and care'}).check();
+    await press(page, 'Erase medication and care');
+    await expect(sheet(page)).toContainText('You can undo it until Wed 30 Dec at 13:20. Then the records are deleted for good, from the backups too.');
+    await expect(sheet(page)).not.toContainText('AI providers');
+  }},
+  erased: {act: async page => {
+    await eraseCare(page);
+    await expect(message(page)).toContainText('Medication and care erased');
+    await expect(message(page)).toContainText('Erased: 2 plans and routines, 3 versions, 8 marks and 1 logged use. You can undo it until Wed 30 Dec at 13:20, in Settings under Your data.');
+    await expect(row(page, 'Medication and care')).toContainText('You can undo it until Wed 30 Dec at 13:20.');
+  }},
+  waiting: {erases: [CARE, MEALS], act: async page => {
+    await expect(row(page, 'Medication and care')).toContainText('Erased Mon 21 Dec. You can undo it until Mon 28 Dec at 18:40. Then it is deleted for good, from the backups too.');
+    await expect(row(page, 'Meals')).toContainText('Erased Wed 23 Dec. You can undo it until Wed 30 Dec at 09:15.');
+  }},
+  'erase-now': {erases: [CARE, MEALS], act: async page => {
+    await deleteIt(page, 'Medication and care');
+    await expect(sheet(page)).toContainText('This deletes every plan and routine with its earlier versions, and every mark and logged use, as erased on Mon 21 Dec.');
+    await expect(sheet(page)).toContainText('This cannot be undone. The backups are replaced too.');
+  }},
+  'undo-ask': {erases: [{...CARE, added: {...NOTHING, plans: ['Magnesium']}}, MEALS], act: async page => {
+    await undoIt(page, 'Medication and care');
+    await expect(sheet(page)).toContainText('You added something since you erased Mon 21 Dec. It stays.');
+    await expect(sheet(page)).toContainText('The erased plans come back beside Magnesium.');
+  }},
+  undone: {erases: [CARE, MEALS], act: async page => {
+    await undoIt(page, 'Medication and care');
+    await expect(message(page)).toContainText('Medication and care are back. Still erased: meals.');
+    await expect(waiting(page).locator('article')).toHaveCount(1);
+  }},
+  'erase-stuck': {erases: [{...CARE, state: 'undoing'}, MEALS], act: async page => {
+    await expect(row(page, 'Medication and care')).toContainText('The undo is not finished yet. TopEnd goes on with it by itself; nothing is lost.');
+    await expect(row(page, 'Medication and care').getByRole('button')).toHaveCount(0);
+    await expect(row(page, 'Meals').getByRole('button')).toHaveCount(2);
+  }},
+};
+
+async function clean(page, width) {
+  const result = await new AxeBuilder({page}).withTags(WCAG).analyze();
+  expect(result.violations.map(v => `${v.id}: ${v.nodes.map(x => x.target.join(' ')).join(', ')}`)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+}
+
+for (const width of [375, 1440]) {
+  for (const colorScheme of ['dark', 'light']) {
+    for (const [state, {erases, act}] of Object.entries(DRAWN)) {
+      test(`${state} at ${width}, ${colorScheme}: as drawn, WCAG 2.2 AA (R105, R106)`, async ({page}) => {
+        await page.setViewportSize({width, height: 900});
+        await page.emulateMedia({colorScheme, reducedMotion: 'reduce'});
+        const violations = await withPolicy(page);
+        await open(page, {erases});
+        await act(page);
+        const small = () => page.locator('dialog button, dialog .ca-seg label, #se-part [aria-labelledby="w-h"] button').evaluateAll(all => all.map(el => el.getBoundingClientRect()).filter(r => Math.min(r.width, r.height) < 44).length);
+        await expect.poll(small).toBe(0);
+        await clean(page, width);
+        expect(await violations()).toEqual([]);
+      });
+    }
+
+    test(`again at ${width}, ${colorScheme}: the message stands above the set-up, and Undo opens Today (R106)`, async ({page}) => {
+      await page.setViewportSize({width, height: 900});
+      await page.emulateMedia({colorScheme, reducedMotion: 'reduce'});
+      const service = await open(page);
+      await eraseIt(page, 'Targets', 'Erase targets');
+      await expect(page.getByRole('heading', {name: 'No body data or targets.'})).toBeVisible();
+      await go(page, 'Set up');
+      const form = page.getByRole('form', {name: 'Set up TopEnd'}), note = form.getByRole('region', {name: 'You erased your targets on Wed 23 Dec'});
+      await expect(note).toContainText('You can undo it until Wed 30 Dec at 12:20. Then they are deleted for good, from the backups too.');
+      await expect(page.locator('#live')).toContainText('You erased your targets on Wed 23 Dec.');
+      expect((await note.boundingBox()).y).toBeLessThan((await page.locator('#s1-h').boundingBox()).y);
+      await clean(page, width);
+      await form.getByRole('button', {name: 'Set up'}).click();
+      await expect(note).toBeVisible();
+      await note.getByRole('button', {name: 'Undo'}).click();
+      await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeFocused();
+      await expect(message(page)).toContainText('Targets are back.');
+      expect(service.calls).toEqual(['erase targets targets', 'undo n1']);
+    });
+  }
+}
+
+// ---------- the set-up after an erase ----------
+test('the set-up says nothing about meals or care erased, and keeps what is typed when the message arrives', async ({page}) => {
+  const service = await setup(page, {profile: null, erases: [CARE, MEALS, erase('w3', 'all', '2026-12-23T09:00:00Z')]});
+  let answer = null;
+  service.list = async route => { await new Promise(ok => { answer = ok; }); return json(route, 200, service.erases); };
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Set up'}).click();
+  await page.getByRole('button', {name: 'Next'}).click();
+  await page.getByLabel('Height').fill('182');
+  answer();
+  await expect(page.locator('.ob .s1-note')).toHaveCount(1);
+  await expect(page.locator('.ob .s1-note')).toContainText('You erased everything on Wed 23 Dec');
+  await expect(page.getByLabel('Height')).toBeFocused();
+  await expect(page.getByLabel('Height')).toHaveValue('182');
+});
+
+for (const [end, undoes] of [['Undo the erase', true], ['Leave it erased', false]]) {
+  test(`an undo above the set-up asks first when something was added: ${end}`, async ({page}) => {
+    const service = await setup(page, {profile: null, erases: [erase('w3', 'all', '2026-12-23T09:00:00Z', {added: {...NOTHING, meals: 1}})]});
+    service.aside.w3 = {profile: PROFILE, days: service.days, plans: []};
+    await page.goto('/');
+    await page.locator('.ob .s1-note').getByRole('button', {name: 'Undo'}).click();
+    await expect(sheet(page)).toContainText('1 meal was logged since, and it stays.');
+    await press(page, end);
+    await expect(sheet(page)).toHaveCount(0);
+    if (undoes) await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeFocused();
+    else await expect(page.locator('.ob .s1-note').getByRole('button', {name: 'Undo'})).toBeFocused();
+    expect(service.calls).toEqual(undoes ? ['undo w3'] : []);
+  });
+}
+
+test('an undo above the set-up that goes on by itself says so there and offers nothing', async ({page}) => {
+  const service = await setup(page, {profile: null, erases: [erase('w3', 'targets', '2026-12-23T09:00:00Z')]});
+  service.answer = route => { service.erases[0].state = 'undoing'; return json(route, 202, {}); };
+  await page.goto('/');
+  const note = page.locator('.ob .s1-note');
+  await note.getByRole('button', {name: 'Undo'}).click();
+  await expect(note).toContainText('The undo is not finished yet. TopEnd goes on with it by itself; nothing is lost.');
+  await expect(note.getByRole('button')).toHaveCount(0);
+  await expect(page.locator('#s1-h')).toBeFocused();
+});
+
+// ---------- undo ----------
+const PLANS_TEXT = 'If one of them is the same medication or supplement, Today lists it twice: stop or remove one.';
+for (const [what, part, added, texts] of [
+  ['plans', 'care', {...NOTHING, plans: ['Magnesium', '<b>Zinc</b>']}, [`The erased plans come back beside Magnesium and <b>Zinc</b>. ${PLANS_TEXT}`]],
+  ['body data', 'targets', {...NOTHING, bodyData: true}, ['Your newer body data keeps counting for your targets. The earlier values come back in the history.']],
+  ['two meals', 'meals', {...NOTHING, meals: 2}, ['2 meals were logged since, and they stay.']],
+  ['all of them', 'all', {plans: ['Magnesium'], bodyData: true, meals: 1}, ['Your newer body data keeps counting for your targets.', 'The erased plans come back beside Magnesium.', '1 meal was logged since, and it stays.']],
+]) {
+  test(`an undo with ${what} added since names it and asks first (R106, AE4, AE6)`, async ({page}) => {
+    const service = await open(page, {erases: [erase('w1', part, '2026-12-21T17:40:00Z', {added})]});
+    await waiting(page).getByRole('button', {name: /^Undo/}).click();
+    await expect(sheet(page).getByRole('heading', {name: 'Undo the erase?'})).toBeVisible();
+    for (const text of texts) await expect(sheet(page)).toContainText(text);
+    await expect(sheet(page).locator('.te-sheet > p')).toHaveCount(1 + texts.length);
+    await press(page, 'Leave it erased');
+    await expect(sheet(page)).toHaveCount(0);
+    expect(service.calls).toEqual([]);
+    await waiting(page).getByRole('button', {name: /^Undo/}).click();
+    await press(page, 'Undo the erase');
+    await expect(message(page)).toContainText('Undone');
+    await expect(waiting(page)).toHaveCount(0);
+    expect(service.calls).toEqual(['undo w1']);
+  });
+}
+
+test('what was added after the list was drawn is still asked about (AE6)', async ({page}) => {
+  const service = await open(page, {erases: [MEALS]});
+  service.erases[0].added = {...NOTHING, meals: 2};
+  await undoIt(page, 'Meals');
+  await expect(sheet(page)).toContainText('2 meals were logged since, and they stay.');
+  expect(service.calls).toEqual([]);
+});
+
+test('Magnesium planned again after an erase: the undo names it, and afterwards both plans are listed (AE4)', async ({page}) => {
+  const service = await open(page);
+  await eraseCare(page);
+  await expect(row(page, 'Medication and care')).toBeVisible();
+  service.plans = [plan('mag2', 'Magnesium')];
+  service.erases[0].added = {...NOTHING, plans: ['Magnesium']};
+  await undoIt(page, 'Medication and care');
+  await expect(sheet(page)).toContainText('beside Magnesium.');
+  await press(page, 'Undo the erase');
+  await expect(message(page)).toContainText('Medication and care are back.');
+  await go(page, 'More');
+  await page.getByRole('button', {name: /^Plans and care/}).click();
+  await expect(page.getByRole('heading', {name: 'Magnesium'})).toHaveCount(2);
+});
+
+test('after an undo Nutrition, Plans and care and Settings show the records without a reload', async ({page}) => {
+  await open(page);
+  await eraseIt(page, 'Everything', 'Erase everything');
+  await expect(page.getByRole('heading', {name: 'No body data or targets.'})).toBeVisible();
+  await go(page, 'Nutrition');
+  await expect(page.getByRole('heading', {level: 3, name: 'Oats'})).toHaveCount(0);
+  await openSettings(page);
+  await undoIt(page, 'Everything');
+  await expect(message(page)).toContainText('Everything is back.');
+  await expect(page.locator('.se-grid')).toBeVisible();
+  await expect(page.locator('#s1-h')).toBeFocused();
+  await go(page, 'Nutrition');
+  await expect(page.getByRole('heading', {level: 3, name: 'Oats'})).toBeVisible();
+  await go(page, 'More');
+  await expect(page.getByText('2 plans and 0 routines')).toBeVisible();
+});
+
+for (const [what, answer, title, text] of [
+  ['goes on by itself', service => route => { service.erases[0].state = 'undoing'; return json(route, 202, {}); }, 'The undo is not finished yet', 'TopEnd goes on with it by itself; nothing is lost.'],
+  ['fails', () => route => json(route, 503, {}), 'Not undone', 'The records are still erased. Try again.'],
+  ['comes after the deletion', service => route => { service.erases = []; return json(route, 410, {}); }, 'Not undone', 'These records were deleted for good meanwhile.'],
+  ['gets 202 but is over when the list is read', () => (route, work) => { work(); return json(route, 202, {}); }, 'Undone', 'Medication and care are back.'],
+]) {
+  test(`an undo that ${what} says so (R106)`, async ({page}) => {
+    const service = await open(page, {erases: [CARE]});
+    service.answer = answer(service);
+    await undoIt(page, 'Medication and care');
+    await expect(message(page)).toContainText(title);
+    await expect(message(page)).toContainText(text);
+    await expect(waiting(page).locator('article')).toHaveCount(service.erases.length);
+  });
+}
+
+test('an undo whose answer is lost is asked once more, and says what the service then answers', async ({page}) => {
+  const service = await open(page, {erases: [CARE]});
+  service.answer = (route, work) => { work(); service.answer = r => json(r, 200, {}); return route.abort('connectionreset'); };
+  await undoIt(page, 'Medication and care');
+  await expect(message(page)).toContainText('Undone');
+  expect(service.calls).toEqual(['undo w1', 'undo w1']);
+});
+
+test('without the list nothing is undone', async ({page}) => {
+  const service = await open(page, {erases: [CARE]});
+  service.list = route => json(route, 503, {});
+  await undoIt(page, 'Medication and care');
+  await expect(message(page)).toContainText('TopEnd can’t reach its server. Try again.');
+  await expect(row(page, 'Medication and care')).toBeVisible();
+  expect(service.calls).toEqual([]);
+});
+
+// ---------- Delete now ----------
+test('Delete now asks once more, then the erase is gone from the list and the others stay (R106)', async ({page}) => {
+  const service = await open(page, {erases: [CARE, MEALS]});
+  await deleteIt(page, 'Medication and care');
+  await press(page, 'Keep the seven days');
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(row(page, 'Medication and care').getByRole('button', {name: /^Delete now/})).toBeFocused();
+  expect(service.calls).toEqual([]);
+  await deleteIt(page, 'Medication and care');
+  await press(page, 'Delete for good');
+  await expect(message(page)).toContainText('Deleted for good');
+  await expect(message(page)).toContainText('A fresh backup without these records is replacing the older ones.');
+  await expect(waiting(page).locator('article')).toHaveCount(1);
+  await expect(row(page, 'Meals')).toBeVisible();
+  await expect(page.locator('#s1-h')).toBeFocused();
+  expect(service.calls).toEqual(['delete w1 w1']);
+});
+
+for (const [what, answer, title, text, left] of [
+  ['of an erase undone on another device deletes nothing and', service => route => { service.erases = []; return json(route, 409, {}); }, 'Not deleted', 'This erase was undone meanwhile. Its records are back.', 0],
+  ['that goes on by itself', service => route => { service.erases[0].state = 'deleting'; return json(route, 202, {}); }, 'The deletion is not finished yet', 'TopEnd goes on with it by itself.', 1],
+  ['that is refused', () => route => json(route, 503, {}), 'Not deleted', 'The records can still be undone. Try again.', 1],
+]) {
+  test(`Delete now ${what} says so (R106)`, async ({page}) => {
+    const service = await open(page, {erases: [CARE]});
+    service.answer = answer(service);
+    await deleteIt(page, 'Medication and care');
+    await press(page, 'Delete for good');
+    await expect(message(page)).toContainText(title);
+    await expect(message(page)).toContainText(text);
+    await expect(waiting(page).locator('article')).toHaveCount(left);
+  });
+}
+
+// ---------- the erase ----------
+const device = (page, name, ...args) => page.evaluate(([fn, given]) => import('/js/pending.js').then(p => p[fn](...given)), [name, args]);
+async function keepOnDevice(page) {
+  await device(page, 'keep', {kind: 'typed', text: 'porridge', takenAt: NOW});
+  await device(page, 'keep', {kind: 'mark', about: 'mag 2026-12-23', state: {s: 'done'}, takenAt: NOW});
+  await device(page, 'keep', {kind: 'use', about: 'use-1', state: {amount: 1}, takenAt: NOW});
+  expect(await device(page, 'keepList', {date: '2026-12-23', zone: ZONE, list: {items: []}})).toBe(true);
+}
+const onDevice = async page => [(await device(page, 'list')).map(x => x.kind).sort(), !!(await device(page, 'readList'))];
+
+for (const [part, name, title, left] of [
+  ['Medication and care', 'Erase medication and care', 'Medication and care erased', [['typed'], false]],
+  ['Everything', 'Erase everything', 'Everything is erased', [['typed'], false]],
+  ['Meals', 'Erase meals', 'Meals erased', [['mark', 'typed', 'use'], true]],
+]) {
+  test(`${title}: ${left[1] ? 'waiting marks and the stored list stay' : 'waiting marks and the stored list are gone'}, and a waiting meal is still there (R95)`, async ({page}) => {
+    await open(page);
+    await keepOnDevice(page);
+    await eraseIt(page, part, name);
+    await expect(message(page)).toContainText(title);
+    expect(await onDevice(page)).toEqual(left);
+  });
+}
+
+test('an erase that fails says so, leaves the list as the service reports it and keeps the waiting marks', async ({page}) => {
+  const service = await open(page, {erases: [MEALS]});
+  await keepOnDevice(page);
+  service.answer = route => json(route, 503, {});
+  await eraseCare(page);
+  await expect(message(page)).toContainText('The erase did not finish');
+  await expect(message(page)).toContainText('Nothing is erased. Erase again.');
+  await expect(waiting(page).locator('article')).toHaveCount(1);
+  expect(await onDevice(page)).toEqual([['mark', 'typed', 'use'], true]);
+});
+
+test('an erase that goes on by itself says that, in the message and in the list', async ({page}) => {
+  const service = await open(page);
+  await keepOnDevice(page);
+  service.answer = (route, work) => { const made = work(); made.state = 'erasing'; return json(route, 202, {id: made.id, part: made.part, erasedAt: made.erasedAt, deleteAt: made.deleteAt, erased: {}}); };
+  await eraseCare(page);
+  await expect(message(page)).toContainText('The erase is not finished yet');
+  await expect(row(page, 'Medication and care')).toContainText('Erased Wed 23 Dec. The erase is not finished yet. TopEnd goes on with it by itself.');
+  await expect(row(page, 'Medication and care').getByRole('button')).toHaveCount(0);
+  expect(await onDevice(page)).toEqual([['typed'], false]);
+});
+
+test('an erase whose answer is lost says what the list shows, not what an earlier erase of the same part shows', async ({page}) => {
+  const service = await open(page, {erases: [MEALS]});
+  service.answer = route => route.abort('connectionreset');
+  await eraseIt(page, 'Meals', 'Erase meals');
+  await expect(message(page)).toContainText('Nothing is erased. Erase again.');
+  service.answer = (route, work) => { work(); return route.abort('connectionreset'); };
+  await eraseIt(page, 'Meals', 'Erase meals');
+  await expect(message(page)).toContainText('Meals erased');
+  await expect(message(page)).toContainText('You can undo it until Wed 30 Dec at 13:20, in Settings under Your data.');
+  await expect(waiting(page).locator('article')).toHaveCount(2);
+});
+
+test('without an answer to the erase and to the list the message claims neither', async ({page}) => {
+  const service = await open(page);
+  await keepOnDevice(page);
+  service.answer = route => { service.list = r => r.abort('connectionrefused'); return route.abort('connectionrefused'); };
+  await eraseCare(page);
+  await expect(message(page)).toContainText('TopEnd can’t tell yet what is erased.');
+  expect(await onDevice(page)).toEqual([['mark', 'typed', 'use'], false]);
+});
+
+test('a sign-in that ends during an undo leaves no message and no list behind', async ({page}) => {
+  const service = await open(page, {erases: [CARE]});
+  service.answer = route => json(route, 401, {});
+  await undoIt(page, 'Medication and care');
+  await expect(page.getByRole('button', {name: 'Continue with Google'})).toBeVisible();
+  await expect(page.locator('.te-toast')).toHaveCount(0);
+  await expect(waiting(page)).toHaveCount(0);
+});
+
+test('the list is read again each time Settings opens', async ({page}) => {
+  const service = await open(page, {erases: [CARE, MEALS]});
+  service.erases = [service.erases[1]];
+  await go(page, 'More');
+  await page.getByRole('button', {name: /^Settings/}).click();
+  await expect(waiting(page).locator('article')).toHaveCount(1);
+});

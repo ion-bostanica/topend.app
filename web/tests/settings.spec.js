@@ -522,6 +522,22 @@ test('the backup copy is asked for again each time Settings opens, and an answer
   await expect(notice(page)).toHaveCount(0);
 });
 
+test('the erases that can be undone stand under the notice of the late copy, and arrive without touching a field being typed in (R106, R107)', async ({page}) => {
+  let answer = null;
+  await page.route('**/api/data/erases', async route => {
+    await new Promise(r => { answer = r; });
+    return json(route, 200, [{id: 'w1', part: 'meals', erasedAt: '2026-12-22T08:15:00Z', deleteAt: '2026-12-29T08:15:00Z', state: 'waiting', added: {plans: [], bodyData: false, meals: 0}}]);
+  });
+  await openWithCopy(page, route => json(route, 200, LATE));
+  await expect(notice(page)).toBeVisible();
+  await page.getByLabel('Body weight').fill('79.5');
+  answer();
+  await expect(page.locator('.se-data h2')).toHaveText(['Your data', 'The backup copy is late', 'Erased, can be undone']);
+  await expect(page.locator('.se-data article')).toContainText('You can undo it until Tue 29 Dec at 21:15.');
+  await expect(page.getByLabel('Body weight')).toBeFocused();
+  await expect(page.getByLabel('Body weight')).toHaveValue('79.5');
+});
+
 for (const colorScheme of ['dark', 'light']) {
   for (const width of [375, 1440]) {
     test(`WCAG 2.2 AA, ${colorScheme} palette at ${width}: Settings with the late backup copy (R107)`, async ({page}) => {

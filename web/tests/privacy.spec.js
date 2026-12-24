@@ -17,12 +17,13 @@ const MEAL = {id: 'm1', proposalId: 'p1', source: 'typed', author: 'sub-1', eate
   totals: {kcal: 380, proteinG: 13, carbsG: 60, fatG: 7}, aiError: null, changedAt: null, deleted: false};
 const DAYS = [{date: '2026-12-22', totals: MEAL.totals, meals: [MEAL]}];
 const TARGETS = [{date: '2026-12-22', dayType: 'easy', fast: false, kcal: 2400, proteinG: 144, fatG: 80, carbsG: 276, weightKg: 80, weightDate: '2026-12-20'}];
+const UNTIL = 'You can undo it until Tue 29 Dec at 12:30';
 const ERASED = {meals: {meals: 1, mealVersions: 3, proposals: 2, photos: 1}, targets: {profile: 1, settings: 2}};
 const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
 
 async function openPrivacy(page, {days = []} = {}) {
   await page.clock.setFixedTime(new Date('2026-12-22T12:30:00Z'));
-  const state = {profile: PROFILE, erases: [], exports: 0, eraseStatus: 200, exportStatus: 200, days, daysStatus: 200, holdDays: null, holdErase: null};
+  const state = {profile: PROFILE, erases: [], waiting: [], exports: 0, eraseStatus: 200, exportStatus: 200, days, daysStatus: 200, holdDays: null, holdErase: null};
   await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => state.profile ? json(route, 200, state.profile) : json(route, 404, {}));
   await page.route('**/api/nutrition/settings', route => json(route, 200, {current: CURRENT, defaults: []}));
@@ -45,8 +46,11 @@ async function openPrivacy(page, {days = []} = {}) {
     if (part !== 'targets') state.days = [];
     if (state.eraseStatus !== 200) return json(route, state.eraseStatus, {});
     if (part !== 'meals') state.profile = null;
-    return json(route, 200, {erased: part === 'all' ? {...ERASED.meals, ...ERASED.targets} : ERASED[part]});
+    state.waiting.push({id: `e${state.waiting.length + 1}`, part, erasedAt: '2026-12-22T12:30:00Z', deleteAt: '2026-12-29T12:30:00Z', state: 'waiting', added: {plans: [], bodyData: false, meals: 0}});
+    const {id, erasedAt, deleteAt} = state.waiting.at(-1);
+    return json(route, 200, {id, part, erasedAt, deleteAt, erased: part === 'all' ? {...ERASED.meals, ...ERASED.targets} : ERASED[part]});
   });
+  await page.route('**/api/data/erases', route => json(route, 200, state.waiting));
   await page.goto('/');
   await page.getByRole('button', {name: 'More', exact: true}).filter({visible: true}).click();
   await page.getByRole('button', {name: /^Settings/}).click();
@@ -64,7 +68,7 @@ test('Export downloads one zip and says it is ready (R8)', async ({page}) => {
   const file = await arrives;
   expect(file.suggestedFilename()).toBe('topend-export-2026-12-22.zip');
   expect(fs.readFileSync(await file.path(), 'utf8')).toBe('PK-export');
-  await expect(page.locator('#live')).toHaveText('Export ready. One zip with every meal and target record and photo.');
+  await expect(page.locator('#live')).toHaveText('Export ready. One zip with every record and photo, medication and care included.');
   await toast(page, 'Export ready').getByRole('button', {name: 'Close'}).click();
   await expect(page.locator('.te-toast')).toHaveCount(0);
   await expect(page.getByRole('button', {name: 'Export my data'})).toBeFocused();
@@ -77,25 +81,26 @@ test('an export that fails says so and downloads nothing', async ({page}) => {
   await expect(toast(page, 'No export')).toContainText('TopEnd could not build the file. Try again.');
 });
 
-test('Erase meals: names what goes, offers Export, needs two confirms, then shows what was erased and the AI providers sentence (R66, R9)', async ({page}) => {
+test('Erase meals: names what goes, offers Export, needs two confirms, then shows what was erased, until when it can be undone and the AI providers sentence (R66, R9, R105)', async ({page}) => {
   const state = await openPrivacy(page);
-  await expect(page.locator('#se-part')).toContainText(AI_COPIES);
+  await expect(page.locator('#se-part')).toContainText(`You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} Medication and care are not sent to them.`);
   await page.getByRole('button', {name: 'Erase my data'}).click();
-  await expect(sheet(page)).toContainText('every meal with its earlier versions, every AI proposal and every meal photo. Your targets stay.');
+  await expect(sheet(page)).toContainText('every meal with its earlier versions, every AI proposal and every meal photo. Your targets, medication and care stay.');
   const arrives = page.waitForEvent('download');
   await sheet(page).getByRole('button', {name: 'Export my data'}).click();
   await arrives;
   await expect(sheet(page).getByRole('status')).toContainText('Export ready.');
   await sheet(page).getByRole('button', {name: 'Erase meals'}).click();
   await expect(sheet(page).getByRole('heading', {name: 'Erase your meals?'})).toBeVisible();
-  await expect(sheet(page)).toContainText('This cannot be undone.');
+  await expect(sheet(page)).toContainText(`${UNTIL}. Then the records are deleted for good, from the backups too.`);
   await expect(sheet(page)).toContainText(AI_COPIES);
   expect(state.erases).toEqual([]);
   await sheet(page).getByRole('button', {name: 'Erase meals'}).click();
-  const done = toast(page, 'Your meals are erased');
+  const done = toast(page, 'Meals erased');
   await expect(done).toContainText('Erased: 1 meal, 3 meal versions, 2 AI proposals and 1 photo.');
+  await expect(done).toContainText(`${UNTIL}, in Settings under Your data.`);
   await expect(done).toContainText(AI_COPIES);
-  await expect(page.locator('#live')).toContainText('Your meals are erased.');
+  await expect(page.locator('#live')).toContainText('Meals erased.');
   expect(state.erases).toEqual(['DELETE meals meals']);
   await expect(page.getByRole('heading', {level: 2, name: /^Your next 7 days/})).toBeVisible();
   await expect(page.getByRole('button', {name: 'Erase my data'})).toBeFocused();
@@ -105,10 +110,10 @@ test('the part chosen changes what is named; Everything erases both, and Setting
   const state = await openPrivacy(page);
   await page.getByRole('button', {name: 'Erase my data'}).click();
   await sheet(page).getByRole('radio', {name: 'Targets'}).check();
-  await expect(page.locator('#er-what')).toContainText('your body data (height, body weight, birth date, sex, time zone)');
-  await expect(page.locator('#er-what')).toContainText('Your meals stay.');
+  await expect(page.locator('#er-what')).toContainText('your body data and every settings version.');
+  await expect(page.locator('#er-what')).toContainText('Your meals, medication and care stay, and TopEnd asks for your body data again before it shows them.');
   await sheet(page).getByRole('radio', {name: 'Everything'}).check();
-  await expect(page.locator('#er-what')).toContainText('every meal photo, and your body data');
+  await expect(page.locator('#er-what')).toContainText('every meal photo, your body data and every settings version, and every plan and routine');
   await sheet(page).getByRole('button', {name: 'Erase everything'}).click();
   await expect(sheet(page).getByRole('heading', {name: 'Erase all your data?'})).toBeVisible();
   await sheet(page).getByRole('button', {name: 'Erase everything'}).click();
@@ -143,7 +148,7 @@ test('an erase that does not finish says so', async ({page}) => {
   await page.getByRole('button', {name: 'Erase my data'}).click();
   await sheet(page).getByRole('button', {name: 'Erase meals'}).click();
   await sheet(page).getByRole('button', {name: 'Erase meals'}).click();
-  await expect(toast(page, 'The erase did not finish')).toContainText('Some records or backups may remain. Erase again.');
+  await expect(toast(page, 'The erase did not finish')).toContainText('Nothing is erased. Erase again.');
 });
 
 const goTo = (page, name) => page.getByRole('button', {name, exact: true}).filter({visible: true}).press('Enter');
@@ -173,7 +178,7 @@ async function erase(page, part, go) {
   await sheet(page).getByRole('button', {name: go}).click();
 }
 
-for (const [part, go, title, eraseStatus] of [['Meals', 'Erase meals', 'Your meals are erased', 200], ['Everything', 'Erase everything', 'Everything is erased', 200], ['Meals', 'Erase meals', 'The erase did not finish', 503]]) {
+for (const [part, go, title, eraseStatus] of [['Meals', 'Erase meals', 'Meals erased', 200], ['Everything', 'Erase everything', 'Everything is erased', 200], ['Meals', 'Erase meals', 'The erase did not finish', 503]]) {
   test(`"${title}": Nutrition never shows an erased meal again, not on first paint and not when the reload fails`, async ({page}) => {
     const state = await openWithLoadedWeek(page);
     state.eraseStatus = eraseStatus;
@@ -194,7 +199,7 @@ for (const [part, go, title, eraseStatus] of [['Meals', 'Erase meals', 'Your mea
 test('after the targets are erased Nutrition drops the target it showed and keeps the meals', async ({page}) => {
   const state = await openWithLoadedWeek(page);
   await erase(page, 'Targets', 'Erase targets');
-  await toast(page, 'Your targets are erased').getByRole('button', {name: 'Close'}).click();
+  await toast(page, 'Targets erased').getByRole('button', {name: 'Close'}).click();
   const wait = held();
   state.holdDays = wait.until;
   await goTo(page, 'Nutrition');
@@ -213,7 +218,7 @@ test('an erase that finishes while Nutrition is on screen takes the meal off it'
   await goTo(page, 'Nutrition');
   await expect(oats(page)).toBeVisible();
   wait.release();
-  await expect(toast(page, 'Your meals are erased')).toBeVisible();
+  await expect(toast(page, 'Meals erased')).toBeVisible();
   await expect(oats(page)).toHaveCount(0);
   await expect(page.getByText('No meals yet. Tap + to log one.')).toBeVisible();
 });
@@ -227,14 +232,14 @@ test('a week read before the erase and answered after it is not shown', async ({
   await asked;
   await openSettings(page);
   await erase(page, 'Meals', 'Erase meals');
-  await toast(page, 'Your meals are erased').getByRole('button', {name: 'Close'}).click();
+  await toast(page, 'Meals erased').getByRole('button', {name: 'Close'}).click();
   await goTo(page, 'Nutrition');
   wait.release();
   await expect(page.getByText('No meals yet. Tap + to log one.')).toBeVisible();
   await expect(oats(page)).toHaveCount(0);
 });
 
-for (const [part, go, title] of [['Meals', 'Erase meals', 'Your meals are erased'], ['Targets', 'Erase targets', 'Your targets are erased']]) {
+for (const [part, go, title] of [['Meals', 'Erase meals', 'Meals erased'], ['Targets', 'Erase targets', 'Targets erased']]) {
   test(`"${title}": an open proposal ${part === 'Meals' ? 'goes with the meals' : 'stays'}`, async ({page}) => {
     await openPrivacy(page);
     await page.route('**/api/nutrition/proposals', route => json(route, 201, {id: 'p1', source: 'typed', provider: 'Claude', durationMs: 3000, tokens: 8000, items: MEAL.items, status: 'unconfirmed', createdAt: MEAL.eatenAt}));
@@ -274,7 +279,7 @@ for (const colorScheme of ['dark', 'light']) {
       await page.locator('#pd-h').scrollIntoViewIfNeeded();
       await clean();
       await page.getByRole('button', {name: 'Erase my data'}).click();
-      for (const control of await sheet(page).locator('button, .te-seg label').all()) {
+      for (const control of await sheet(page).locator('button, .ca-seg label').all()) {
         const box = await control.boundingBox();
         expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
       }
@@ -282,7 +287,7 @@ for (const colorScheme of ['dark', 'light']) {
       await sheet(page).getByRole('button', {name: 'Erase meals'}).click();
       await clean();
       await sheet(page).getByRole('button', {name: 'Erase meals'}).click();
-      await expect(toast(page, 'Your meals are erased')).toBeVisible();
+      await expect(toast(page, 'Meals erased')).toBeVisible();
       await clean();
     });
   }
