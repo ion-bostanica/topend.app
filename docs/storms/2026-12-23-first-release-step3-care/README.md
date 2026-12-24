@@ -4,7 +4,7 @@ reason:
 approved_by: Ion Bostanica
 approved_on: 2026-12-23
 approval_digest: sha256:82bcd83b8828c4c7e3e1df5e9b78e4182643f2b00ec21e2b038d30c51cb38d61
-state: open
+state: closed
 design_manifest: docs/design/2026-12-23-first-release-step3/README.md
 ---
 # Storm: First release step 3, medication, supplements and care routines
@@ -142,6 +142,13 @@ None.
 | Plan | IDs | State |
 |---|---|---|
 | `docs/plans/2026-12-23-001-feat-encrypted-database-plan.md` | R101, R102, R103, R107, R108, AD3, D5 | shipped |
-| `docs/plans/2026-12-23-002-feat-medication-care-plan.md` | R30, R31, R32, R33, R34, R35, R77, R78, R82, R88, R89, R90, R91, R92, R93, R94, R95, R96, R97, R98, R99, R100, R104, R105, R106, R109, AD1, AD2, AD4, D1, D2, D3, D4, D5 | open |
+| `docs/plans/2026-12-23-002-feat-medication-care-plan.md` | R30, R31, R32, R33, R34, R35, R77, R78, R82, R88, R89, R90, R91, R92, R93, R94, R95, R96, R97, R98, R99, R100, R104, R105, R106, R109, AD1, AD2, AD4, D1, D2, D3, D4, D5 | shipped |
 
 ## Permanent documents
+
+- Functional spec: [docs/specs/topend.md](../../specs/topend.md)
+- AD1: [docs/adr/0017-plans-and-marks-keep-every-version.md](../../adr/0017-plans-and-marks-keep-every-version.md)
+- AD2: [docs/adr/0018-export-and-erase-are-their-own-module.md](../../adr/0018-export-and-erase-are-their-own-module.md)
+- AD3: [docs/adr/0019-the-database-and-its-backups-are-encrypted.md](../../adr/0019-the-database-and-its-backups-are-encrypted.md)
+- AD4: [docs/adr/0020-erased-records-wait-seven-days.md](../../adr/0020-erased-records-wait-seven-days.md)
+- Designs: [docs/design/2026-12-23-first-release-step3/README.md](../../design/2026-12-23-first-release-step3/README.md)
