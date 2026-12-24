@@ -141,7 +141,7 @@ None.
 
 | Plan | IDs | State |
 |---|---|---|
-| `docs/plans/2026-12-23-001-feat-encrypted-database-plan.md` | R101, R102, R103, R107, R108, AD3, D5 | open |
+| `docs/plans/2026-12-23-001-feat-encrypted-database-plan.md` | R101, R102, R103, R107, R108, AD3, D5 | shipped |
 | `docs/plans/2026-12-23-002-feat-medication-care-plan.md` | R30, R31, R32, R33, R34, R35, R77, R78, R82, R88, R89, R90, R91, R92, R93, R94, R95, R96, R97, R98, R99, R100, R104, R105, R106, R109, AD1, AD2, AD4, D1, D2, D3, D4, D5 | open |
 
 ## Permanent documents
