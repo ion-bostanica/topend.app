@@ -45,13 +45,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: (cd api && ./mvnw -q test -Dtest=MongoMealStoreTest)
 
-  # Real AI and food search calls, a few US cents a run (ADR 0016). The keys sit in an environment that only
-  # the default branch can use; this workflow must never get a pull request trigger.
+  # Real AI and food search calls, a few US cents a run (ADR 0016). The job reads the app's own two keys
+  # from Production and runs on the default branch only; this workflow must never get a pull request trigger.
   live-agent:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: live-agent-test
+    environment: Production
     permissions:
       contents: read
     steps:
