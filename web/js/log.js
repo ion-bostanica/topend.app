@@ -470,7 +470,7 @@ function go(stage, say, keep = '') {
 
 // ---------- the calls ----------
 async function refreshUnsent() {
-  S.unsent = await pending.list();
+  S.unsent = await pending.list(pending.MEALS);
 }
 
 async function keepCapture() {

@@ -2,11 +2,8 @@ package app.topend.api.data.application.port.in;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.util.Map;
 
-import reactor.core.publisher.Mono;
-
-/** Export and erasure of the records of every feature (R8, R9, R68, R95). */
+/** Export of the records of every feature (R8, R68, R95). */
 public interface DataUseCase {
 
 	/**
@@ -15,28 +12,12 @@ public interface DataUseCase {
 	 */
 	void export(OutputStream out) throws IOException;
 
-	/** Erases the part's records, then has the backups replaced; runs to its end once started. */
-	Mono<Erased> erase(Part part);
-
 	enum Part {
 
 		meals, targets, care, all;
 
 		public boolean covers(Part other) {
 			return this == all || this == other;
-		}
-
-	}
-
-	/** How many records of each kind were erased. */
-	record Erased(Map<String, Long> erased) {
-	}
-
-	/** The backups cannot be replaced, so the erase is not complete. */
-	class BackupsNotReplaced extends RuntimeException {
-
-		public BackupsNotReplaced(Throwable cause) {
-			super("backups cannot be replaced", cause);
 		}
 
 	}

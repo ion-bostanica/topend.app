@@ -1,0 +1,18 @@
+[
+  {
+    "id": "5b0c7f0e-6a55-4c0e-9a35-0f6a2a5f7c11",
+    "part": "meals",
+    "erasedAt": "2026-12-21T18:40:00Z",
+    "deleteAt": "2026-12-28T18:40:00Z",
+    "state": "waiting",
+    "added": { "plans": [], "bodyData": false, "meals": 2 }
+  },
+  {
+    "id": "c1f4a7d2-3f0b-4b3e-8d5c-2b9e61c0a4d8",
+    "part": "all",
+    "erasedAt": "2026-12-22T07:15:00Z",
+    "deleteAt": "2026-12-29T07:15:00Z",
+    "state": "waiting",
+    "added": { "plans": ["Vitamin D", "Evening care"], "bodyData": true, "meals": 2 }
+  }
+]

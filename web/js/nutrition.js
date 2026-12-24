@@ -220,7 +220,7 @@ async function fetchWeek() {
 }
 
 async function refreshUnsent() {
-  S.unsent = await pending.list();
+  S.unsent = await pending.list(pending.MEALS);
 }
 
 async function reload({say = ''} = {}) {

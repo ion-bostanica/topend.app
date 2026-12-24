@@ -15,6 +15,9 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
                 extraction = component "Extraction adapters" "Anthropic / OpenAI vision + tool-calling agent"
                 foodTool = component "FoodSearchTool" "@Tool the model calls once to resolve every food on the plate"
                 fdcClient = component "FdcClient" "WebClient consumer of USDA FDC search API"
+                targets = component "TargetsService" "Profile, target settings and daily targets; the profile holds the owner's time zone"
+                care = component "Care module" "/api/care/plans: plans for medication and supplements, care routines, every version of them, and what is due on a day"
+                data = component "Data module" "/api/nutrition/export and /api/nutrition/data/{part}: export, erase and replacement of the backups, for the records each feature module hands it"
                 security = component "Security" "Google sign-in (authorization code), server-side session cookie, owner-only check at sign-in and on every /api request; /api answers 401 without the owner's session"
             }
             db = container "MongoDB" "Runs in the production compose with its own credentials and no published port; encrypts its files with TopEnd's own key, a deploy secret whose second copy the owner keeps. Records are stored from step 2" "Percona Server for MongoDB 8.0" {
@@ -50,7 +53,7 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
         topend -> storage "Copies the encrypted backups" "HTTPS, S3-compatible"
 
         user -> webApp "Opens and installs" "HTTPS"
-        webApp -> api "GET /api/me, /api/nutrition/*; session cookie + CSRF header" "HTTPS, same origin"
+        webApp -> api "GET /api/me, /api/nutrition/*, /api/care/*; session cookie + CSRF header" "HTTPS, same origin"
         webApp -> google "Redirects to Google's sign-in" "HTTPS"
         api -> google "Exchanges the authorization code for the ID token" "HTTPS"
         api -> anthropic "chat w/ image + tools"
@@ -61,7 +64,13 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
         backups -> storage "Copies the encrypted archives, deletes the old ones" "HTTPS, S3-compatible"
 
         security -> controller "admits only the owner's session"
+        security -> care "admits only the owner's session"
+        security -> data "admits only the owner's session"
         controller -> service "delegates"
+        care -> targets "reads the profile's time zone"
+        care -> data "hands its records"
+        service -> data "hands its records"
+        targets -> data "hands its records"
         service -> extraction "VisionExtractionPort"
         extraction -> foodTool "model invokes"
         foodTool -> fdcClient "delegates"

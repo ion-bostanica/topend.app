@@ -2,52 +2,40 @@ package app.topend.api.data.application;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import app.topend.api.data.application.port.in.DataUseCase;
-import app.topend.api.data.application.port.out.BackupEraser;
 import app.topend.api.data.application.port.out.Records;
 import app.topend.api.data.application.port.out.Records.Kind;
 import app.topend.api.data.application.port.out.Records.Photo;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Every store that keeps owner records is a {@link Records}, so export and erasure reach each
- * of them (R68). An erase is logged by part and count only, never by content (R9).
+ * Every store that keeps owner records is a {@link Records}, so the export reaches each of them
+ * (R68). Erased records are in no store, so they are not in the export (R105).
  */
 @Service
 public class DataService implements DataUseCase {
-
-	private static final Logger log = LoggerFactory.getLogger(DataService.class);
 
 	private static final int BATCH = 16;
 
 	private final List<Records> stores;
 
-	private final BackupEraser backups;
-
 	private final JsonMapper json;
 
-	public DataService(List<Records> stores, BackupEraser backups, JsonMapper json) {
+	public DataService(List<Records> stores, JsonMapper json) {
 		this.stores = stores;
-		this.backups = backups;
 		this.json = json;
 	}
 
 	@Override
 	public void export(OutputStream out) throws IOException {
 		ZipOutputStream zip = new ZipOutputStream(out);
-		for (Kind kind : kinds(Part.all)) {
+		for (Kind kind : this.stores.stream().flatMap(store -> store.kinds().stream()).toList()) {
 			if (kind.photos()) {
 				for (Object photo : kind.all().toIterable(1)) {
 					zip.putNextEntry(new ZipEntry("photos/" + ((Photo) photo).id() + ".jpg"));
@@ -76,32 +64,6 @@ public class DataService implements DataUseCase {
 		}
 		zip.write((separator.equals("[") ? "[]" : "]").getBytes());
 		zip.closeEntry();
-	}
-
-	@Override
-	public Mono<Erased> erase(Part part) {
-		Mono<Erased> whole = this.backups.check()
-			.onErrorMap(BackupsNotReplaced::new)
-			.then(Flux.fromIterable(kinds(part))
-				.concatMap(kind -> kind.erase().map(count -> Map.entry(kind.name(), count)))
-				.collectList())
-			.flatMap(counts -> {
-				Map<String, Long> erased = new LinkedHashMap<>();
-				counts.forEach(count -> erased.put(count.getKey(), count.getValue()));
-				log.info("Erased part={} records={}", part, erased.values().stream().mapToLong(Long::longValue).sum());
-				return this.backups.replaceBackups()
-					.onErrorMap(BackupsNotReplaced::new)
-					.thenReturn(new Erased(erased));
-			});
-		// A closed browser cancels the request: the erase must still reach the backups.
-		return Mono.fromFuture(whole::toFuture, true);
-	}
-
-	private List<Kind> kinds(Part part) {
-		return this.stores.stream()
-			.filter(store -> part.covers(store.part()))
-			.flatMap(store -> store.kinds().stream())
-			.toList();
 	}
 
 }

@@ -163,6 +163,47 @@ test('a successful /api/me sets the flag that tells "signed out" from "sign-in e
   await expect.poll(() => page.evaluate(() => localStorage.getItem('topend.signedIn'))).toBe('1');
 });
 
+for (const how of ['Sign out', 'a 401']) {
+  test(`${how}: the list kept on this device is gone, also one that arrives late; waiting marks stay (R96)`, async ({page}) => {
+    await mockMe(page, 200);
+    await page.route('**/api/nutrition/**', route => route.fulfill({status: 200, contentType: 'application/json', body: '[]'}));
+    await page.route('**/api/nutrition/days?*', route => route.fulfill({status: 401, body: ''}));
+    await page.route('**/logout', route => route.fulfill({status: 204}));
+    await page.goto('/');
+    await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'home');
+    const device = (name, ...args) => page.evaluate(([fn, given]) => import('/js/pending.js').then(p => p[fn](...given)), [name, args]);
+    const kept = {date: new Date().toISOString().slice(0, 10), zone: 'UTC', list: {items: ['magnesium']}};
+    expect(await device('keepList', kept)).toBe(true);
+    await device('keep', {kind: 'mark', about: 'magnesium today', state: 'done', takenAt: new Date().toISOString()});
+    if (how === 'Sign out') {
+      await page.locator('.s1-who').filter({visible: true}).click();
+      await page.getByRole('button', {name: 'Sign out'}).click();
+      await expect(screen(page, 'out')).toBeVisible();
+    } else {
+      await page.getByRole('button', {name: 'Nutrition', exact: true}).filter({visible: true}).click();
+      await expect(screen(page, 'ended')).toBeVisible();
+    }
+    expect(await device('readList')).toBeNull();
+    expect(await device('keepList', kept)).toBe(false);
+    await page.reload();
+    await expect(page.locator('.s1-app')).toBeVisible();
+    expect(await device('readList')).toBeNull();
+    expect((await device('list', ['mark'])).map(m => m.about)).toEqual(['magnesium today']);
+  });
+}
+
+test('a start that answers 401 takes the list kept on this device away (R96)', async ({page}) => {
+  let status = 200;
+  await page.route('**/api/me', route => route.fulfill({status, contentType: 'application/json', body: JSON.stringify({email: OWNER})}));
+  await page.goto('/');
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'home');
+  await page.evaluate(date => import('/js/pending.js').then(p => p.keepList({date, zone: 'UTC', list: {}})), new Date().toISOString().slice(0, 10));
+  status = 401;
+  await page.reload();
+  await expect(screen(page, 'ended')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => new Promise(ok => { const r = indexedDB.open('topend'); r.onsuccess = () => { const q = r.result.transaction('lists').objectStore('lists').count(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; }))).toBe(0);
+});
+
 test('keyboard: focus order is wordmark, then the button, then the small print', async ({page}) => {
   await mockMe(page, 401);
   await page.goto('/');

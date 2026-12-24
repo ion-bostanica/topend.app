@@ -10,22 +10,14 @@ import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
-/** The owner's export zip (R8) and erasure by part (R9, R66). */
+/** The owner's export zip (R8). */
 @RestController
 public class DataController {
 
@@ -55,20 +47,6 @@ public class DataController {
 		catch (IOException failed) {
 			throw new UncheckedIOException(failed);
 		}
-	}
-
-	@DeleteMapping("/nutrition/data/{part}")
-	public Mono<DataUseCase.Erased> erase(@PathVariable DataUseCase.Part part,
-			@RequestParam(required = false) String confirm) {
-		if (!part.name().equals(confirm)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "confirm must repeat the part to erase");
-		}
-		return this.data.erase(part);
-	}
-
-	@ExceptionHandler(DataUseCase.BackupsNotReplaced.class)
-	@ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
-	void backupsNotReplaced() {
 	}
 
 }

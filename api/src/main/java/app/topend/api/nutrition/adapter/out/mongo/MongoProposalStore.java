@@ -8,6 +8,8 @@ import app.topend.api.nutrition.application.port.out.ProposalStore;
 import app.topend.api.nutrition.domain.MealProposal;
 import com.mongodb.client.result.DeleteResult;
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
+import org.springframework.data.mongodb.core.ReplaceOptions;
+import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -23,9 +25,18 @@ public class MongoProposalStore implements ProposalStore, Records {
 		this.mongo = mongo;
 	}
 
+	/**
+	 * A proposal starts unconfirmed; every later status changes the stored one only where it still
+	 * exists, so a confirmation in flight during an erase does not bring it back (R105).
+	 */
 	@Override
 	public Mono<MealProposal> save(MealProposal proposal) {
-		return this.mongo.save(proposal, COLLECTION);
+		if (proposal.status() == MealProposal.Status.unconfirmed) {
+			return this.mongo.save(proposal, COLLECTION);
+		}
+		return this.mongo
+			.replace(Query.query(Criteria.where("_id").is(proposal.id())), proposal, ReplaceOptions.none(), COLLECTION)
+			.thenReturn(proposal);
 	}
 
 	@Override

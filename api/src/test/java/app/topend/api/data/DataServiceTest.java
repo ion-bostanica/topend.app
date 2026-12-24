@@ -4,44 +4,33 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-import app.topend.api.data.adapter.out.backup.MarkerBackupEraser;
 import app.topend.api.nutrition.adapter.out.mongo.MongoMealStore;
 import app.topend.api.nutrition.adapter.out.mongo.MongoPhotoStore;
 import app.topend.api.nutrition.adapter.out.mongo.MongoProfileStore;
 import app.topend.api.nutrition.adapter.out.mongo.MongoProposalStore;
 import app.topend.api.nutrition.adapter.out.mongo.MongoSettingsStore;
 import app.topend.api.data.application.DataService;
-import app.topend.api.data.application.port.in.DataUseCase;
-import app.topend.api.data.application.port.in.DataUseCase.Part;
 import app.topend.api.nutrition.domain.ConsumptionProposal;
 import app.topend.api.nutrition.domain.Meal;
 import app.topend.api.nutrition.domain.MealProposal;
 import app.topend.api.nutrition.domain.targets.GoalPhase;
 import app.topend.api.nutrition.domain.targets.Profile;
 import app.topend.api.nutrition.domain.targets.TargetSettings;
-import com.mongodb.client.result.DeleteResult;
 import com.mongodb.client.result.UpdateResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentMatchers;
 import org.mockito.BDDMockito;
 import org.mockito.Mockito;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
 import org.springframework.data.mongodb.core.ReplaceOptions;
 import org.springframework.data.mongodb.core.query.Query;
@@ -54,16 +43,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The real stores over a template that keeps its collections in memory. */
-@ExtendWith(OutputCaptureExtension.class)
 class DataServiceTest {
 
 	static final Instant NOON = Instant.parse("2026-12-22T12:00:00Z");
 
 	static final String OWNER = "owner-sub";
-
-	static final List<String> MEAL_COLLECTIONS = List.of("meals", "meal_versions", "proposals", "photos");
-
-	static final List<String> TARGET_COLLECTIONS = List.of("profile_versions", "target_settings");
 
 	private final Map<String, List<Object>> collections = new LinkedHashMap<>();
 
@@ -81,14 +65,9 @@ class DataServiceTest {
 
 	private final MongoSettingsStore settings = new MongoSettingsStore(this.mongo);
 
-	@TempDir
-	Path markers;
-
 	private DataService service;
 
 	private String photoId;
-
-	private Meal corrected;
 
 	private ReactiveMongoTemplate inMemory() {
 		ReactiveMongoTemplate template = Mockito.mock(ReactiveMongoTemplate.class);
@@ -112,10 +91,7 @@ class DataServiceTest {
 					ArgumentMatchers.anyString()))
 			.willAnswer(call -> all(call.getArgument(2)));
 		BDDMockito.given(template.remove(ArgumentMatchers.any(Query.class), ArgumentMatchers.anyString()))
-			.willAnswer(call -> Mono.fromCallable(() -> {
-				List<Object> gone = this.collections.remove(call.<String>getArgument(1));
-				return DeleteResult.acknowledged(gone == null ? 0 : gone.size());
-			}));
+			.willReturn(Mono.empty());
 		return template;
 	}
 
@@ -155,10 +131,11 @@ class DataServiceTest {
 
 	@BeforeEach
 	void twoMealsAnEditAndASettingsChange() {
-		this.service = service(this.markers.toString());
+		this.service = new DataService(
+				List.of(this.meals, this.proposals, this.photos, this.profiles, this.settings), this.json);
 		this.photoId = this.photos.save(new byte[] { 1, 2, 3 }).block();
 		Meal first = eat("meal-1", MealProposal.Source.photo, this.photoId, null, "lasagne", 800);
-		this.corrected = this.meals
+		this.meals
 			.save(first.correct(NOON, dish("lasagne", 700), first.totals(), OWNER, NOON.plusSeconds(60)))
 			.block();
 		eat("meal-2", MealProposal.Source.typed, null, "porridge with honey", "porridge", 350);
@@ -176,12 +153,6 @@ class DataServiceTest {
 			.block();
 	}
 
-	private DataService service(String markerFolder) {
-		return new DataService(
-				List.of(this.meals, this.proposals, this.photos, this.profiles, this.settings),
-				new MarkerBackupEraser(markerFolder), this.json);
-	}
-
 	private Map<String, byte[]> export() throws IOException {
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		this.service.export(out);
@@ -192,12 +163,6 @@ class DataServiceTest {
 			}
 		}
 		return entries;
-	}
-
-	private List<Path> markerFiles() throws IOException {
-		try (Stream<Path> files = Files.list(this.markers)) {
-			return files.toList();
-		}
 	}
 
 	@Test
@@ -257,69 +222,6 @@ class DataServiceTest {
 
 		assertThatThrownBy(() -> this.service.export(out)).hasMessageContaining("gone");
 		assertThat(closed[0]).isFalse();
-	}
-
-	@Test
-	void erasingMealsKeepsTargetsAndLeavesOneMarker() throws IOException {
-		DataUseCase.Erased erased = this.service.erase(Part.meals).block();
-
-		assertThat(erased.erased())
-			.isEqualTo(Map.of("meals", 2L, "mealVersions", 3L, "proposals", 2L, "photos", 1L));
-		assertThat(this.collections).containsOnlyKeys(TARGET_COLLECTIONS);
-		assertThat(markerFiles()).singleElement()
-			.satisfies(marker -> assertThat(marker).hasExtension("marker").isEmptyFile());
-	}
-
-	@Test
-	void erasingTargetsKeepsMeals() {
-		assertThat(this.service.erase(Part.targets).block().erased()).isEqualTo(Map.of("profile", 1L, "settings", 2L));
-		assertThat(this.collections).containsOnlyKeys(MEAL_COLLECTIONS);
-	}
-
-	@Test
-	void erasingCareErasesNothingWhileNoFeatureHasCareRecords() {
-		assertThat(this.service.erase(Part.care).block().erased()).isEmpty();
-		assertThat(this.collections).hasSize(6);
-	}
-
-	@Test
-	void erasingAllErasesBothAndEachEraseLeavesItsOwnMarker() throws IOException {
-		assertThat(this.service.erase(Part.all).block().erased()).hasSize(6);
-		assertThat(this.collections).isEmpty();
-
-		assertThat(this.service.erase(Part.all).block().erased().values()).containsOnly(0L);
-		assertThat(markerFiles()).hasSize(2);
-	}
-
-	@Test
-	void nothingIsErasedWhenTheBackupsCannotBeReplaced() {
-		DataService withoutFolder = service(this.markers.resolve("missing").toString());
-
-		assertThatThrownBy(() -> withoutFolder.erase(Part.all).block())
-			.isInstanceOf(DataUseCase.BackupsNotReplaced.class);
-		assertThat(this.collections).hasSize(6);
-	}
-
-	@Test
-	void anEraseWhoseCallerLeftStillReachesTheBackups() throws Exception {
-		BDDMockito.given(this.mongo.remove(ArgumentMatchers.any(Query.class), ArgumentMatchers.eq("meals")))
-			.willReturn(Mono.delay(java.time.Duration.ofMillis(200)).map(tick -> DeleteResult.acknowledged(2)));
-
-		this.service.erase(Part.meals).subscribe().dispose();
-
-		for (int i = 0; i < 100 && markerFiles().isEmpty(); i++) {
-			Thread.sleep(50);
-		}
-		assertThat(markerFiles()).hasSize(1);
-	}
-
-	@Test
-	void theLogsNameThePartAndTheCountAndNoRecordValue(CapturedOutput logs) {
-		this.service.erase(Part.all).block();
-
-		assertThat(logs.getAll()).contains("Erased part=all records=11")
-			.doesNotContain("lasagne", "porridge", "honey", OWNER, "81.5", "1996", "Europe/London", this.photoId,
-					this.corrected.id());
 	}
 
 }

@@ -1,0 +1,300 @@
+{
+  "today": "2026-12-23",
+  "zone": "Europe/Berlin",
+  "plans": [
+    {
+      "id": "pre",
+      "kind": "medication",
+      "name": "Prednisolone",
+      "purpose": "Course from the doctor",
+      "start": "2026-12-16",
+      "ended": false,
+      "versions": [
+        {
+          "versionId": "pre-1",
+          "from": "2026-12-16",
+          "countedFrom": null,
+          "kind": "medication",
+          "name": "Prednisolone",
+          "purpose": "Course from the doctor",
+          "note": "With breakfast",
+          "unit": "mg",
+          "doses": [
+            {
+              "day": "2026-12-16",
+              "amount": 10
+            },
+            {
+              "day": "2026-12-28",
+              "amount": 5
+            }
+          ],
+          "schedule": "daily",
+          "weekdays": [],
+          "every": null,
+          "parts": [
+            {
+              "part": "morning",
+              "time": "07:30"
+            }
+          ],
+          "end": "2027-01-05",
+          "steps": []
+        }
+      ]
+    },
+    {
+      "id": "ibu",
+      "kind": "medication",
+      "name": "Ibuprofen",
+      "purpose": "Headache",
+      "start": "2026-10-24",
+      "ended": false,
+      "versions": [
+        {
+          "versionId": "ibu-1",
+          "from": "2026-10-24",
+          "countedFrom": null,
+          "kind": "medication",
+          "name": "Ibuprofen",
+          "purpose": "Headache",
+          "note": null,
+          "unit": "mg",
+          "doses": [
+            {
+              "day": "2026-10-24",
+              "amount": 400
+            }
+          ],
+          "schedule": "need",
+          "weekdays": [],
+          "every": null,
+          "parts": [],
+          "end": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "id": "vid",
+      "kind": "supplement",
+      "name": "Vitamin D3",
+      "purpose": null,
+      "start": "2026-10-24",
+      "ended": false,
+      "versions": [
+        {
+          "versionId": "vid-1",
+          "from": "2026-10-24",
+          "countedFrom": null,
+          "kind": "supplement",
+          "name": "Vitamin D",
+          "purpose": null,
+          "note": "With breakfast",
+          "unit": "µg",
+          "doses": [
+            {
+              "day": "2026-10-24",
+              "amount": 50
+            }
+          ],
+          "schedule": "daily",
+          "weekdays": [],
+          "every": null,
+          "parts": [
+            {
+              "part": "morning",
+              "time": null
+            }
+          ],
+          "end": null,
+          "steps": []
+        },
+        {
+          "versionId": "vid-2",
+          "from": "2026-12-28",
+          "countedFrom": null,
+          "kind": "supplement",
+          "name": "Vitamin D3",
+          "purpose": null,
+          "note": "With breakfast",
+          "unit": "µg",
+          "doses": [
+            {
+              "day": "2026-12-28",
+              "amount": 25
+            }
+          ],
+          "schedule": "daily",
+          "weekdays": [],
+          "every": null,
+          "parts": [
+            {
+              "part": "morning",
+              "time": null
+            }
+          ],
+          "end": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "id": "b12",
+      "kind": "supplement",
+      "name": "Vitamin B12",
+      "purpose": null,
+      "start": "2026-12-14",
+      "ended": false,
+      "versions": [
+        {
+          "versionId": "b12-1",
+          "from": "2026-12-14",
+          "countedFrom": "2026-12-14",
+          "kind": "supplement",
+          "name": "Vitamin B12",
+          "purpose": null,
+          "note": null,
+          "unit": "µg",
+          "doses": [
+            {
+              "day": "2026-12-14",
+              "amount": 500
+            }
+          ],
+          "schedule": "every",
+          "weekdays": [],
+          "every": 3,
+          "parts": [
+            {
+              "part": "midday",
+              "time": null
+            }
+          ],
+          "end": null,
+          "steps": []
+        },
+        {
+          "versionId": "b12-2",
+          "from": "2026-12-23",
+          "countedFrom": "2026-12-14",
+          "kind": "supplement",
+          "name": "Vitamin B12",
+          "purpose": null,
+          "note": null,
+          "unit": "µg",
+          "doses": [
+            {
+              "day": "2026-12-23",
+              "amount": 250
+            }
+          ],
+          "schedule": "every",
+          "weekdays": [],
+          "every": 3,
+          "parts": [
+            {
+              "part": "midday",
+              "time": null
+            }
+          ],
+          "end": null,
+          "steps": []
+        }
+      ]
+    },
+    {
+      "id": "fee",
+      "kind": "routine",
+      "name": "Foot care",
+      "purpose": null,
+      "start": "2026-10-24",
+      "ended": false,
+      "versions": [
+        {
+          "versionId": "fee-1",
+          "from": "2026-10-24",
+          "countedFrom": null,
+          "kind": "routine",
+          "name": "Foot care",
+          "purpose": null,
+          "note": null,
+          "unit": null,
+          "doses": [],
+          "schedule": "days",
+          "weekdays": [
+            "WEDNESDAY",
+            "SATURDAY"
+          ],
+          "every": null,
+          "parts": [
+            {
+              "part": "evening",
+              "time": null
+            }
+          ],
+          "end": null,
+          "steps": [
+            {
+              "id": "fee0",
+              "text": "Soak"
+            },
+            {
+              "id": "fee1",
+              "text": "File"
+            },
+            {
+              "id": "fee2",
+              "text": "Cream"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "amo",
+      "kind": "medication",
+      "name": "Amoxicillin",
+      "purpose": "Course from the doctor",
+      "start": "2026-12-01",
+      "ended": true,
+      "versions": [
+        {
+          "versionId": "amo-2",
+          "from": "2026-12-01",
+          "countedFrom": null,
+          "kind": "medication",
+          "name": "Amoxicillin",
+          "purpose": "Course from the doctor",
+          "note": null,
+          "unit": "mg",
+          "doses": [
+            {
+              "day": "2026-12-01",
+              "amount": 500
+            }
+          ],
+          "schedule": "daily",
+          "weekdays": [],
+          "every": null,
+          "parts": [
+            {
+              "part": "morning",
+              "time": null
+            },
+            {
+              "part": "midday",
+              "time": null
+            },
+            {
+              "part": "bedtime",
+              "time": null
+            }
+          ],
+          "end": "2026-12-07",
+          "steps": []
+        }
+      ]
+    }
+  ]
+}

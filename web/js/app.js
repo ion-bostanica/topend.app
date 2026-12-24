@@ -1,4 +1,5 @@
 import {renderSignIn, resetSignIn, announcement, wordmark} from './signin.js';
+import * as pending from './pending.js';
 
 const FLAG = 'topend.signedIn';
 const GOOGLE_CHECK = 'https://accounts.google.com/';
@@ -48,6 +49,43 @@ function dropSignInParam() {
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
 }
 
+// ---------- the list kept on this device: gone after the day that follows its own, and with the sign-in ----------
+const DROP_WAIT = 1000;
+let shell = null;
+let listDue = null;
+let listTimer = 0;
+let listEnded = false;
+
+const tellShell = () => shell?.listDropped();
+
+function watchList(due) {
+  clearTimeout(listTimer);
+  listDue = due;
+  if (due !== null) listTimer = setTimeout(checkList, Math.max(0, due - Date.now()));
+}
+
+// A list known to be over leaves the screen at once: reading it again waits for the removal (pending.js).
+async function checkList() {
+  const late = listDue !== null && Date.now() >= listDue, going = pending.dropDueList();
+  if (late) { watchList(null); tellShell(); }
+  const {dropped, due} = await going;
+  if (listEnded) return;
+  if (due !== null) watchList(due);
+  if (dropped && !late) tellShell();
+}
+
+function endList() {
+  if (listEnded) return;
+  listEnded = true;
+  watchList(null);
+  pending.endList();
+  tellShell();
+}
+
+pending.whenKept(due => { if (!listEnded) watchList(due); });
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkList(); });
+addEventListener('pageshow', e => { if (e.persisted) checkList(); });
+
 const actions = {
   continue: () => continueWithGoogle(false),
   retry: () => continueWithGoogle(false),
@@ -85,6 +123,7 @@ export async function api(path, options = {}) {
   }
   if (res.status === 401) {
     showSignIn(flagSet() ? 'ended' : 'out');
+    endList();
     throw new SignedOut();
   }
   return res;
@@ -100,6 +139,7 @@ export async function signOut() {
   if (res && !res.ok) return false;
   setFlag(false);
   showSignIn('out');
+  endList();
   return true;
 }
 
@@ -144,7 +184,7 @@ async function showShell(state, me) {
   resetSignIn();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   try {
-    const shell = await import('./shell.js');
+    shell = await import('./shell.js');
     await shell.renderShell(root, {state, me, say, signOut, askMe, install, api, SignedOut, TimedOut});
   } catch {
     const h = document.createElement('h1');
@@ -155,11 +195,13 @@ async function showShell(state, me) {
 }
 
 async function start() {
+  await Promise.race([checkList(), new Promise(ok => setTimeout(ok, DROP_WAIT))]);
   const signin = new URLSearchParams(location.search).get('signin');
   if (signin === 'refused') {
     const email = readCookie('te_refused');
     deleteCookie('te_refused');
     setFlag(false);
+    pending.dropList();
     if (email) { showSignIn('refused', {email}); return; }
     dropSignInParam();
   }

@@ -251,8 +251,7 @@ for (const width of [375, 1440]) {
       await page.getByRole('button', {name: 'Nutrition', exact: true}).filter({visible: true}).click();
       await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeVisible();
       await page.evaluate(() => new Promise((ok, no) => {
-        const req = indexedDB.open('topend', 1);
-        req.onupgradeneeded = () => req.result.createObjectStore('unsent', {keyPath: 'id'});
+        const req = indexedDB.open('topend');
         req.onsuccess = () => {
           const tx = req.result.transaction('unsent', 'readwrite');
           tx.objectStore('unsent').put({id: 'u1', kind: 'typed', photo: null, text: 'porridge with berries', takenAt: '2026-12-22T07:05:00Z', keptAt: '2026-12-22T07:05:01Z'});

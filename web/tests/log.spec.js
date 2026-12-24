@@ -364,7 +364,7 @@ for (const width of [375, 1440]) {
       await list.getByRole('button', {name: /^Discard porridge with berries, made at/}).click();
       await expect(page.getByRole('region', {name: 'Not sent yet'})).toHaveCount(0);
       await expect(page.locator('#live')).toHaveText('Discarded.');
-      expect(await page.evaluate(() => new Promise(ok => { const r = indexedDB.open('topend', 1); r.onsuccess = () => { const q = r.result.transaction('unsent').objectStore('unsent').count(); q.onsuccess = () => ok(q.result); }; }))).toBe(0);
+      expect(await page.evaluate(() => new Promise(ok => { const r = indexedDB.open('topend'); r.onsuccess = () => { const q = r.result.transaction('unsent').objectStore('unsent').count(); q.onsuccess = () => ok(q.result); }; }))).toBe(0);
     });
 
     test('without a day target the check still works, with no level', async ({page}) => {

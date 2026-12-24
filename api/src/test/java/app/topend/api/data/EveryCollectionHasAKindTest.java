@@ -6,6 +6,12 @@ import java.util.List;
 import java.util.Set;
 
 import app.topend.api.MongoContainerConfig;
+import app.topend.api.data.adapter.out.backup.MarkerBackupEraser;
+import app.topend.api.data.adapter.out.mongo.MongoEraseLedger;
+import app.topend.api.data.adapter.out.mongo.MongoErasedRecords;
+import app.topend.api.data.application.EraseService;
+import app.topend.api.data.application.port.in.DataUseCase.Part;
+import app.topend.api.data.application.port.in.EraseUseCase;
 import app.topend.api.data.application.port.out.Records;
 import app.topend.api.data.application.port.out.Records.Kind;
 import app.topend.api.nutrition.adapter.out.activity.PlannedActivityEnergy;
@@ -46,7 +52,7 @@ class EveryCollectionHasAKindTest {
 	static final String OWNER = "owner-sub";
 
 	/** Collections of the data module itself, which hold no kind of their own. */
-	static final Set<String> OF_DATA = Set.of();
+	static final Set<String> OF_DATA = Set.of(MongoEraseLedger.COLLECTION);
 
 	@Autowired
 	List<Records> stores;
@@ -70,6 +76,14 @@ class EveryCollectionHasAKindTest {
 		assertThat(collections()).contains("meals", "meal_versions", "proposals", "photos", "profile_versions",
 				"target_settings");
 		everyCollectionHasOneKind();
+		EraseService erases = new EraseService(this.stores, new MongoEraseLedger(this.mongo),
+				new MongoErasedRecords(this.mongo), new MarkerBackupEraser(""));
+		String erase = erases.erase(Part.all, OWNER).block().erase().id();
+		assertThat(this.stores).allSatisfy(
+				store -> assertThat(store.live().block()).as(store.toString()).isEqualTo(Records.Live.NOTHING));
+		assertThat(collections()).contains("erases", "erased_meals");
+		everyCollectionHasOneKind();
+		assertThat(erases.undo(erase).block()).isEqualTo(EraseUseCase.Progress.done);
 		for (Kind kind : kinds()) {
 			for (Document saved : this.mongo.findAll(Document.class, kind.collection()).toIterable()) {
 				assertThat(kind.savedAt()).as("saved time of " + kind.collection())
@@ -92,6 +106,8 @@ class EveryCollectionHasAKindTest {
 		assertThat(owned).doesNotHaveDuplicates();
 		assertThat(OF_DATA).as("collections of the data module").doesNotContainAnyElementsOf(owned);
 		assertThat(collections()).filteredOn(name -> !OF_DATA.contains(name))
+			.map(name -> name.startsWith(MongoErasedRecords.PREFIX) ? name.substring(MongoErasedRecords.PREFIX.length())
+					: name)
 			.as("collections without a kind")
 			.allSatisfy(name -> assertThat(owned).contains(name));
 	}
