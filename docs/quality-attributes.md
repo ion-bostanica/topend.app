@@ -54,14 +54,16 @@ Where no step can run it, the cell says why.
 FF-C2, FF-R1 and FF-E1 come from one weekly run of `ExtractionAgentIT` with two photos (ADR 0016), on the
 default branch only. It needs the GitHub environment `live-agent-test`, limited to `main`, with the secrets
 `ANTHROPIC_API_KEY` (a key of its own, with a monthly spending limit of at most 5 US dollars) and
-`FDC_API_KEY`. Without a key, or without an answer from a service, all three read "not measured".
+`FDC_API_KEY`. Without a key, or without an answer from a service, all three read "not measured". They
+have no local command here: by hand, `(cd api && ./mvnw test -Dtest=ExtractionAgentIT)` skips the test without
+`FDC_API_KEY`, and Maven still reports success.
 
 | Id | Check | Attribute | Runs in | Status today | Local command | Unit | Target | Warning level | CI step |
 |---|---|---|---|---|---|---|---|---|---|
 | FF-P1 | Both providers have an extraction adapter | Provider portability | Local, weekly in GitHub | Live | `grep -q 'implements VisionExtractionPort' api/src/main/java/app/topend/api/nutrition/adapter/out/ai/AnthropicExtractionAdapter.java && grep -q 'implements VisionExtractionPort' api/src/main/java/app/topend/api/nutrition/adapter/out/ai/OpenAiExtractionAdapter.java` | | | | quality.yml / checks / FF-P1 both providers have an extraction adapter |
 | FF-S1 | No provider key committed | Security | Local, weekly in GitHub | Live | `! git grep -nE -e 'sk-ant-[A-Za-z0-9_-]{20,}' -e 'sk-(proj-)?[A-Za-z0-9]{32,}' -- .` | | | | quality.yml / checks / FF-S1 no provider key committed |
 | FF-C1 | API compiles | Correctness | Local, weekly in GitHub | Live | `(cd api && ./mvnw -q compile)` | | | | quality.yml / checks / FF-C1 API compiles |
-| FF-C2 | Live agent test finds at least one food in FoodData Central for each of its two photos (`ExtractionAgentIT`); not whether it is the right food or amount | Correctness | Local with keys, weekly in GitHub | Not measured until the keys exist | `(cd api && ./mvnw test -Dtest=ExtractionAgentIT)` | | | | quality.yml / live-agent / FF-C2 each photo gives a food |
+| FF-C2 | Live agent test finds at least one food in FoodData Central for each of its two photos (`ExtractionAgentIT`); not whether it is the right food or amount | Correctness | Local with keys, weekly in GitHub | Not measured until the keys exist | | | | | quality.yml / live-agent / FF-C2 each photo gives a food |
 | FF-D1 | Confirmed meals are read back over a new database connection (`MongoMealStoreTest`); no restart of the API or the database | Durability | Local with Docker, weekly in GitHub | Live | `(cd api && ./mvnw -q test -Dtest=MongoMealStoreTest)` | | | | quality.yml / checks / FF-D1 confirmed meals are read back by a new connection |
-| FF-R1 | One-food photo to proposal, seconds in the agent alone | Responsiveness | Local with keys, weekly in GitHub | Not measured until the keys exist | `(cd api && ./mvnw test -Dtest=ExtractionAgentIT)` | seconds | 5 | 8 | quality.yml / live-agent / FF-R1 seconds for a one-food photo |
-| FF-E1 | Tokens for one photo of a full plate | Cost efficiency | Local with keys, weekly in GitHub | Not measured until the keys exist | `(cd api && ./mvnw test -Dtest=ExtractionAgentIT)` | tokens | 15000 | 20000 | quality.yml / live-agent / FF-E1 tokens for a full plate |
+| FF-R1 | One-food photo to proposal, seconds in the agent alone | Responsiveness | Local with keys, weekly in GitHub | Not measured until the keys exist | | seconds | 5 | 8 | quality.yml / live-agent / FF-R1 seconds for a one-food photo |
+| FF-E1 | Tokens for one photo of a full plate | Cost efficiency | Local with keys, weekly in GitHub | Not measured until the keys exist | | tokens | 15000 | 20000 | quality.yml / live-agent / FF-E1 tokens for a full plate |
