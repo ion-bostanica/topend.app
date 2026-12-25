@@ -1,0 +1,125 @@
+{
+  "today": "2026-12-23",
+  "zone": "Europe/Berlin",
+  "firstDay": "2026-10-24",
+  "next": {"name": "Cetirizine", "date": "2026-12-24"},
+  "days": [
+    {
+      "date": "2026-12-17",
+      "items": [
+        {"plan": "cet", "versionId": "cet-1", "kind": "medication", "name": "Cetirizine", "amount": 10, "unit": "mg", "part": "morning", "parts": 1, "time": "07:30", "note": null, "steps": [], "mark": {"id": "cet-2026-12-17-morning", "state": "done", "steps": {}, "madeAt": "2026-12-17T06:42:00Z"}},
+        {"plan": "pre", "versionId": "pre-1", "kind": "medication", "name": "Prednisolone", "amount": 10, "unit": "mg", "part": "morning", "parts": 1, "time": null, "note": "With breakfast", "steps": [], "mark": {"id": "pre-2026-12-17-morning", "state": "done", "steps": {}, "madeAt": "2026-12-17T06:42:00Z"}},
+        {"plan": "vid", "versionId": "vid-1", "kind": "supplement", "name": "Vitamin D", "amount": 50, "unit": "µg", "part": "morning", "parts": 1, "time": null, "note": "With breakfast", "steps": [], "mark": {"id": "vid-2026-12-17-morning", "state": "done", "steps": {}, "madeAt": "2026-12-17T06:42:00Z"}},
+        {"plan": "skm", "versionId": "skm-1", "kind": "routine", "name": "Skin care", "amount": null, "unit": null, "part": "morning", "parts": 1, "time": null, "note": null, "steps": [{"id": "skm0", "text": "Cleanse"}, {"id": "skm1", "text": "Moisturise"}, {"id": "skm2", "text": "Sunscreen"}], "mark": {"id": "skm-2026-12-17-morning", "state": "done", "steps": {"skm0": "done", "skm1": "done", "skm2": "done"}, "madeAt": "2026-12-17T06:42:00Z"}},
+        {"plan": "cre", "versionId": "cre-1", "kind": "supplement", "name": "Creatine", "amount": 5, "unit": "g", "part": "midday", "parts": 1, "time": null, "note": null, "steps": [], "mark": {"id": "cre-2026-12-17-midday", "state": "done", "steps": {}, "madeAt": "2026-12-17T11:55:00Z"}},
+        {"plan": "ome", "versionId": "ome-1", "kind": "supplement", "name": "Omega-3", "amount": 2, "unit": "g", "part": "midday", "parts": 1, "time": null, "note": "With lunch", "steps": [], "mark": {"id": "ome-2026-12-17-midday", "state": "done", "steps": {}, "madeAt": "2026-12-17T11:55:00Z"}},
+        {"plan": "b12", "versionId": "b12-1", "kind": "supplement", "name": "Vitamin B12", "amount": 500, "unit": "µg", "part": "midday", "parts": 1, "time": null, "note": null, "steps": [], "mark": {"id": "b12-2026-12-17-midday", "state": "done", "steps": {}, "madeAt": "2026-12-17T11:55:00Z"}},
+        {"plan": "mag", "versionId": "mag-1", "kind": "supplement", "name": "Magnesium", "amount": 300, "unit": "mg", "part": "bedtime", "parts": 1, "time": null, "note": null, "steps": [], "mark": {"id": "mag-2026-12-17-bedtime", "state": "done", "steps": {}, "madeAt": "2026-12-17T21:20:00Z"}},
+        {"plan": "tee", "versionId": "tee-1", "kind": "routine", "name": "Teeth", "amount": null, "unit": null, "part": "bedtime", "parts": 1, "time": "22:15", "note": null, "steps": [{"id": "tee0", "text": "Floss"}, {"id": "tee1", "text": "Brush"}, {"id": "tee2", "text": "Mouthguard"}], "mark": {"id": "tee-2026-12-17-bedtime", "state": "done", "steps": {"tee0": "done", "tee1": "done", "tee2": "done"}, "madeAt": "2026-12-17T21:20:00Z"}}
+      ],
+      "asNeeded": [
+        {"plan": "ibu", "versionId": "ibu-1", "kind": "medication", "name": "Ibuprofen", "amount": 400, "unit": "mg", "steps": [], "offered": true, "notOffered": null, "lastUse": null, "uses": []}
+      ]
+    },
+    {
+      "date": "2026-12-18",
+      "items": [
+        {"plan": "cet", "versionId": "cet-1", "kind": "medication", "name": "Cetirizine", "amount": 10, "unit": "mg", "part": "morning", "parts": 1, "time": "07:30", "note": null, "steps": [], "mark": {"id": "cet-2026-12-18-morning", "state": "done", "steps": {}, "madeAt": "2026-12-18T06:42:00Z"}},
+        {"plan": "pre", "versionId": "pre-1", "kind": "medication", "name": "Prednisolone", "amount": 10, "unit": "mg", "part": "morning", "parts": 1, "time": null, "note": "With breakfast", "steps": [], "mark": {"id": "pre-2026-12-18-morning", "state": "done", "steps": {}, "madeAt": "2026-12-18T06:42:00Z"}},
+        {"plan": "vid", "versionId": "vid-1", "kind": "supplement", "name": "Vitamin D", "amount": 50, "unit": "µg", "part": "morning", "parts": 1, "time": null, "note": "With breakfast", "steps": [], "mark": {"id": "vid-2026-12-18-morning", "state": "done", "steps": {}, "madeAt": "2026-12-18T06:42:00Z"}},
+        {"plan": "skm", "versionId": "skm-1", "kind": "routine", "name": "Skin care", "amount": null, "unit": null, "part": "morning", "parts": 1, "time": null, "note": null, "steps": [{"id": "skm0", "text": "Cleanse"}, {"id": "skm1", "text": "Moisturise"}, {"id": "skm2", "text": "Sunscreen"}], "mark": {"id": "skm-2026-12-18-morning", "state": "done", "steps": {"skm0": "done", "skm1": "done", "skm2": "done"}, "madeAt": "2026-12-18T06:42:00Z"}},
+        {"plan": "cre", "versionId": "cre-1", "kind": "supplement", "name": "Creatine", "amount": 5, "unit": "g", "part": "midday", "parts": 1, "time": null, "note": null, "steps": [], "mark": null},
+        {"plan": "ome", "versionId": "ome-1", "kind": "supplement", "name": "Omega-3", "amount": 2, "unit": "g", "part": "midday", "parts": 1, "time": null, "note": "With lunch", "steps": [], "mark": {"id": "ome-2026-12-18-midday", "state": "done", "steps": {}, "madeAt": "2026-12-18T11:55:00Z"}},
+        {"plan": "mag", "versionId": "mag-1", "kind": "supplement", "name": "Magnesium", "amount": 300, "unit": "mg", "part": "bedtime", "parts": 1, "time": null, "note": null, "steps": [], "mark": {"id": "mag-2026-12-18-bedtime", "state": "done", "steps": {}, "madeAt": "2026-12-18T21:20:00Z"}},
+        {"plan": "tee", "versionId": "tee-1", "kind": "routine", "name": "Teeth", "amount": null, "unit": null, "part": "bedtime", "parts": 1, "time": "22:15", "note": null, "steps": [{"id": "tee0", "text": "Floss"}, {"id": "tee1", "text": "Brush"}, {"id": "tee2", "text": "Mouthguard"}], "mark": {"id": "tee-2026-12-18-bedtime", "state": "done", "steps": {"tee0": "done", "tee1": "done", "tee2": "done"}, "madeAt": "2026-12-18T21:20:00Z"}}
+      ],
+      "asNeeded": [
+        {"plan": "ibu", "versionId": "ibu-1", "kind": "medication", "name": "Ibuprofen", "amount": 400, "unit": "mg", "steps": [], "offered": true, "notOffered": null, "lastUse": null, "uses": []}
+      ]
+    },
+    {
+      "date": "2026-12-19",
+      "items": [
+        {"plan": "cet", "versionId": "cet-1", "kind": "medication", "name": "Cetirizine", "amount": 10, "unit": "mg", "part": "morning", "parts": 1, "time": "07:30", "note": null, "steps": [], "mark": {"id": "cet-2026-12-19-morning", "state": "done", "steps": {}, "madeAt": "2026-12-19T06:42:00Z"}},
+        {"plan": "pre", "versionId": "pre-1", "kind": "medication", "name": "Prednisolone", "amount": 10, "unit": "mg", "part": "morning", "parts": 1, "time": null, "note": "With breakfast", "steps": [], "mark": {"id": "pre-2026-12-19-morning", "state": "done", "steps": {}, "madeAt": "2026-12-19T06:42:00Z"}},
+        {"plan": "vid", "versionId": "vid-1", "kind": "supplement", "name": "Vitamin D", "amount": 50, "unit": "µg", "part": "morning", "parts": 1, "time": null, "note": "With breakfast", "steps": [], "mark": {"id": "vid-2026-12-19-morning", "state": "done", "steps": {}, "madeAt": "2026-12-19T06:42:00Z"}},
+        {"plan": "skm", "versionId": "skm-1", "kind": "routine", "name": "Skin care", "amount": null, "unit": null, "part": "morning", "parts": 1, "time": null, "note": null, "steps": [{"id": "skm0", "text": "Cleanse"}, {"id": "skm1", "text": "Moisturise"}, {"id": "skm2", "text": "Sunscreen"}], "mark": {"id": "skm-2026-12-19-morning", "state": "done", "steps": {"skm0": "done", "skm1": "done", "skm2": "done"}, "madeAt": "2026-12-19T06:42:00Z"}},
+        {"plan": "cre", "versionId": "cre-1", "kind": "supplement", "name": "Creatine", "amount": 5, "unit": "g", "part": "midday", "parts": 1, "time": null, "note": null, "steps": [], "mark": {"id": "cre-2026-12-19-midday", "state": "done", "steps": {}, "madeAt": "2026-12-19T11:55:00Z"}},
+        {"plan": "ome", "versionId": "ome-1", "kind": "supplement", "name": "Omega-3", "amount": 2, "unit": "g", "part": "midday", "parts": 1, "time": null, "note": "With lunch", "steps": [], "mark": {"id": "ome-2026-12-19-midday", "state": "done", "steps": {}, "madeAt": "2026-12-19T11:55:00Z"}},
+        {"plan": "fee", "versionId": "fee-1", "kind": "routine", "name": "Foot care", "amount": null, "unit": null, "part": "evening", "parts": 1, "time": null, "note": null, "steps": [{"id": "fee0", "text": "Soak"}, {"id": "fee1", "text": "File"}, {"id": "fee2", "text": "Cream"}], "mark": {"id": "fee-2026-12-19-evening", "state": "done", "steps": {"fee0": "done", "fee1": "done", "fee2": "done"}, "madeAt": "2026-12-19T17:40:00Z"}},
+        {"plan": "mag", "versionId": "mag-1", "kind": "supplement", "name": "Magnesium", "amount": 300, "unit": "mg", "part": "bedtime", "parts": 1, "time": null, "note": null, "steps": [], "mark": {"id": "mag-2026-12-19-bedtime", "state": "done", "steps": {}, "madeAt": "2026-12-19T21:20:00Z"}},
+        {"plan": "tee", "versionId": "tee-1", "kind": "routine", "name": "Teeth", "amount": null, "unit": null, "part": "bedtime", "parts": 1, "time": "22:15", "note": null, "steps": [{"id": "tee0", "text": "Floss"}, {"id": "tee1", "text": "Brush"}, {"id": "tee2", "text": "Mouthguard"}], "mark": {"id": "tee-2026-12-19-bedtime", "state": "done", "steps": {"tee0": "done", "tee1": "done", "tee2": "done"}, "madeAt": "2026-12-19T21:20:00Z"}}
+      ],
+      "asNeeded": [
+        {"plan": "ibu", "versionId": "ibu-1", "kind": "medication", "name": "Ibuprofen", "amount": 400, "unit": "mg", "steps": [], "offered": true, "notOffered": null, "lastUse": null, "uses": [{"useId": "u2", "id": "u2-1", "time": "21:30", "amount": 400, "unit": "mg"}]}
+      ]
+    },
+    {
+      "date": "2026-12-20",
+      "items": [
+        {"plan": "cet", "versionId": "cet-1", "kind": "medication", "name": "Cetirizine", "amount": 10, "unit": "mg", "part": "morning", "parts": 1, "time": "07:30", "note": null, "steps": [], "mark": {"id": "cet-2026-12-20-morning", "state": "done", "steps": {}, "madeAt": "2026-12-20T06:42:00Z"}},
+        {"plan": "pre", "versionId": "pre-1", "kind": "medication", "name": "Prednisolone", "amount": 10, "unit": "mg", "part": "morning", "parts": 1, "time": null, "note": "With breakfast", "steps": [], "mark": {"id": "pre-2026-12-20-morning", "state": "done", "steps": {}, "madeAt": "2026-12-20T06:42:00Z"}},
+        {"plan": "vid", "versionId": "vid-1", "kind": "supplement", "name": "Vitamin D", "amount": 50, "unit": "µg", "part": "morning", "parts": 1, "time": null, "note": "With breakfast", "steps": [], "mark": {"id": "vid-2026-12-20-morning", "state": "done", "steps": {}, "madeAt": "2026-12-20T06:42:00Z"}},
+        {"plan": "skm", "versionId": "skm-1", "kind": "routine", "name": "Skin care", "amount": null, "unit": null, "part": "morning", "parts": 1, "time": null, "note": null, "steps": [{"id": "skm0", "text": "Cleanse"}, {"id": "skm1", "text": "Moisturise"}, {"id": "skm2", "text": "Sunscreen"}], "mark": {"id": "skm-2026-12-20-morning", "state": "done", "steps": {"skm0": "done", "skm1": "done", "skm2": "done"}, "madeAt": "2026-12-20T06:42:00Z"}},
+        {"plan": "cre", "versionId": "cre-1", "kind": "supplement", "name": "Creatine", "amount": 5, "unit": "g", "part": "midday", "parts": 1, "time": null, "note": null, "steps": [], "mark": null},
+        {"plan": "ome", "versionId": "ome-1", "kind": "supplement", "name": "Omega-3", "amount": 2, "unit": "g", "part": "midday", "parts": 1, "time": null, "note": "With lunch", "steps": [], "mark": null},
+        {"plan": "b12", "versionId": "b12-1", "kind": "supplement", "name": "Vitamin B12", "amount": 500, "unit": "µg", "part": "midday", "parts": 1, "time": null, "note": null, "steps": [], "mark": null},
+        {"plan": "mag", "versionId": "mag-1", "kind": "supplement", "name": "Magnesium", "amount": 300, "unit": "mg", "part": "bedtime", "parts": 1, "time": null, "note": null, "steps": [], "mark": null},
+        {"plan": "tee", "versionId": "tee-1", "kind": "routine", "name": "Teeth", "amount": null, "unit": null, "part": "bedtime", "parts": 1, "time": "22:15", "note": null, "steps": [{"id": "tee0", "text": "Floss"}, {"id": "tee1", "text": "Brush"}, {"id": "tee2", "text": "Mouthguard"}], "mark": null}
+      ],
+      "asNeeded": [
+        {"plan": "ibu", "versionId": "ibu-1", "kind": "medication", "name": "Ibuprofen", "amount": 400, "unit": "mg", "steps": [], "offered": true, "notOffered": null, "lastUse": {"date": "2026-12-19", "time": "21:30"}, "uses": []}
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "items": [
+        {"plan": "cet", "versionId": "cet-1", "kind": "medication", "name": "Cetirizine", "amount": 10, "unit": "mg", "part": "morning", "parts": 1, "time": "07:30", "note": null, "steps": [], "mark": {"id": "cet-2026-12-21-morning", "state": "done", "steps": {}, "madeAt": "2026-12-21T06:42:00Z"}},
+        {"plan": "pre", "versionId": "pre-1", "kind": "medication", "name": "Prednisolone", "amount": 10, "unit": "mg", "part": "morning", "parts": 1, "time": null, "note": "With breakfast", "steps": [], "mark": {"id": "pre-2026-12-21-morning", "state": "done", "steps": {}, "madeAt": "2026-12-21T06:42:00Z"}},
+        {"plan": "vid", "versionId": "vid-1", "kind": "supplement", "name": "Vitamin D", "amount": 50, "unit": "µg", "part": "morning", "parts": 1, "time": null, "note": "With breakfast", "steps": [], "mark": {"id": "vid-2026-12-21-morning", "state": "done", "steps": {}, "madeAt": "2026-12-21T06:42:00Z"}},
+        {"plan": "skm", "versionId": "skm-1", "kind": "routine", "name": "Skin care", "amount": null, "unit": null, "part": "morning", "parts": 1, "time": null, "note": null, "steps": [{"id": "skm0", "text": "Cleanse"}, {"id": "skm1", "text": "Moisturise"}, {"id": "skm2", "text": "Sunscreen"}], "mark": {"id": "skm-2026-12-21-morning", "state": "done", "steps": {"skm0": "done", "skm1": "done", "skm2": "done"}, "madeAt": "2026-12-21T06:42:00Z"}},
+        {"plan": "cre", "versionId": "cre-1", "kind": "supplement", "name": "Creatine", "amount": 5, "unit": "g", "part": "midday", "parts": 1, "time": null, "note": null, "steps": [], "mark": {"id": "cre-2026-12-21-midday", "state": "done", "steps": {}, "madeAt": "2026-12-21T11:55:00Z"}},
+        {"plan": "ome", "versionId": "ome-1", "kind": "supplement", "name": "Omega-3", "amount": 2, "unit": "g", "part": "midday", "parts": 1, "time": null, "note": "With lunch", "steps": [], "mark": {"id": "ome-2026-12-21-midday", "state": "skipped", "steps": {}, "madeAt": "2026-12-21T11:55:00Z"}},
+        {"plan": "mag", "versionId": "mag-1", "kind": "supplement", "name": "Magnesium", "amount": 300, "unit": "mg", "part": "bedtime", "parts": 1, "time": null, "note": null, "steps": [], "mark": {"id": "mag-2026-12-21-bedtime", "state": "done", "steps": {}, "madeAt": "2026-12-21T21:20:00Z"}},
+        {"plan": "tee", "versionId": "tee-1", "kind": "routine", "name": "Teeth", "amount": null, "unit": null, "part": "bedtime", "parts": 1, "time": "22:15", "note": null, "steps": [{"id": "tee0", "text": "Floss"}, {"id": "tee1", "text": "Brush"}, {"id": "tee2", "text": "Mouthguard"}], "mark": {"id": "tee-2026-12-21-bedtime", "state": "done", "steps": {"tee0": "done", "tee1": "done", "tee2": "done"}, "madeAt": "2026-12-21T21:20:00Z"}}
+      ],
+      "asNeeded": [
+        {"plan": "ibu", "versionId": "ibu-1", "kind": "medication", "name": "Ibuprofen", "amount": 400, "unit": "mg", "steps": [], "offered": true, "notOffered": null, "lastUse": {"date": "2026-12-19", "time": "21:30"}, "uses": []}
+      ]
+    },
+    {
+      "date": "2026-12-22",
+      "items": [
+        {"plan": "cet", "versionId": "cet-1", "kind": "medication", "name": "Cetirizine", "amount": 10, "unit": "mg", "part": "morning", "parts": 1, "time": "07:30", "note": null, "steps": [], "mark": {"id": "cet-2026-12-22-morning", "state": "done", "steps": {}, "madeAt": "2026-12-22T06:42:00Z"}},
+        {"plan": "pre", "versionId": "pre-1", "kind": "medication", "name": "Prednisolone", "amount": 10, "unit": "mg", "part": "morning", "parts": 1, "time": null, "note": "With breakfast", "steps": [], "mark": {"id": "pre-2026-12-22-morning", "state": "done", "steps": {}, "madeAt": "2026-12-22T06:42:00Z"}},
+        {"plan": "vid", "versionId": "vid-1", "kind": "supplement", "name": "Vitamin D", "amount": 50, "unit": "µg", "part": "morning", "parts": 1, "time": null, "note": "With breakfast", "steps": [], "mark": {"id": "vid-2026-12-22-morning", "state": "done", "steps": {}, "madeAt": "2026-12-22T06:42:00Z"}},
+        {"plan": "skm", "versionId": "skm-1", "kind": "routine", "name": "Skin care", "amount": null, "unit": null, "part": "morning", "parts": 1, "time": null, "note": null, "steps": [{"id": "skm0", "text": "Cleanse"}, {"id": "skm1", "text": "Moisturise"}, {"id": "skm2", "text": "Sunscreen"}], "mark": {"id": "skm-2026-12-22-morning", "state": "done", "steps": {"skm0": "done", "skm1": "done", "skm2": "done"}, "madeAt": "2026-12-22T06:42:00Z"}},
+        {"plan": "cre", "versionId": "cre-1", "kind": "supplement", "name": "Creatine", "amount": 5, "unit": "g", "part": "midday", "parts": 1, "time": null, "note": null, "steps": [], "mark": {"id": "cre-2026-12-22-midday", "state": "done", "steps": {}, "madeAt": "2026-12-22T11:55:00Z"}},
+        {"plan": "ome", "versionId": "ome-1", "kind": "supplement", "name": "Omega-3", "amount": 2, "unit": "g", "part": "midday", "parts": 1, "time": null, "note": "With lunch", "steps": [], "mark": {"id": "ome-2026-12-22-midday", "state": "done", "steps": {}, "madeAt": "2026-12-22T11:55:00Z"}},
+        {"plan": "mag", "versionId": "mag-1", "kind": "supplement", "name": "Magnesium", "amount": 300, "unit": "mg", "part": "bedtime", "parts": 1, "time": null, "note": null, "steps": [], "mark": null},
+        {"plan": "tee", "versionId": "tee-1", "kind": "routine", "name": "Teeth", "amount": null, "unit": null, "part": "bedtime", "parts": 1, "time": "22:15", "note": null, "steps": [{"id": "tee0", "text": "Floss"}, {"id": "tee1", "text": "Brush"}, {"id": "tee2", "text": "Mouthguard"}], "mark": null}
+      ],
+      "asNeeded": [
+        {"plan": "ibu", "versionId": "ibu-1", "kind": "medication", "name": "Ibuprofen", "amount": 400, "unit": "mg", "steps": [], "offered": true, "notOffered": null, "lastUse": {"date": "2026-12-19", "time": "21:30"}, "uses": []}
+      ]
+    },
+    {
+      "date": "2026-12-23",
+      "items": [
+        {"plan": "cet", "versionId": "cet-1", "kind": "medication", "name": "Cetirizine", "amount": 10, "unit": "mg", "part": "morning", "parts": 1, "time": "07:30", "note": null, "steps": [], "mark": {"id": "cet-2026-12-23-morning", "state": "done", "steps": {}, "madeAt": "2026-12-23T06:42:00Z"}},
+        {"plan": "pre", "versionId": "pre-1", "kind": "medication", "name": "Prednisolone", "amount": 5, "unit": "mg", "part": "morning", "parts": 1, "time": null, "note": "With breakfast", "steps": [], "mark": {"id": "pre-2026-12-23-morning", "state": "done", "steps": {}, "madeAt": "2026-12-23T06:42:00Z"}},
+        {"plan": "vid", "versionId": "vid-1", "kind": "supplement", "name": "Vitamin D", "amount": 50, "unit": "µg", "part": "morning", "parts": 1, "time": null, "note": "With breakfast", "steps": [], "mark": {"id": "vid-2026-12-23-morning", "state": "done", "steps": {}, "madeAt": "2026-12-23T06:42:00Z"}},
+        {"plan": "skm", "versionId": "skm-1", "kind": "routine", "name": "Skin care", "amount": null, "unit": null, "part": "morning", "parts": 1, "time": null, "note": null, "steps": [{"id": "skm0", "text": "Cleanse"}, {"id": "skm1", "text": "Moisturise"}, {"id": "skm2", "text": "Sunscreen"}], "mark": {"id": "skm-2026-12-23-morning", "state": "done", "steps": {"skm0": "done", "skm1": "done", "skm2": "done"}, "madeAt": "2026-12-23T06:42:00Z"}},
+        {"plan": "cre", "versionId": "cre-1", "kind": "supplement", "name": "Creatine", "amount": 5, "unit": "g", "part": "midday", "parts": 1, "time": null, "note": null, "steps": [], "mark": {"id": "cre-2026-12-23-midday", "state": "done", "steps": {}, "madeAt": "2026-12-23T12:05:00Z"}},
+        {"plan": "ome", "versionId": "ome-1", "kind": "supplement", "name": "Omega-3", "amount": 2, "unit": "g", "part": "midday", "parts": 1, "time": null, "note": "With lunch", "steps": [], "mark": {"id": "ome-2026-12-23-midday", "state": "skipped", "steps": {}, "madeAt": "2026-12-23T12:05:00Z"}},
+        {"plan": "b12", "versionId": "b12-1", "kind": "supplement", "name": "Vitamin B12", "amount": 500, "unit": "µg", "part": "midday", "parts": 1, "time": null, "note": null, "steps": [], "mark": null},
+        {"plan": "fee", "versionId": "fee-1", "kind": "routine", "name": "Foot care", "amount": null, "unit": null, "part": "evening", "parts": 1, "time": null, "note": null, "steps": [{"id": "fee0", "text": "Soak"}, {"id": "fee1", "text": "File"}, {"id": "fee2", "text": "Cream"}], "mark": null},
+        {"plan": "mag", "versionId": "mag-1", "kind": "supplement", "name": "Magnesium", "amount": 300, "unit": "mg", "part": "bedtime", "parts": 1, "time": null, "note": null, "steps": [], "mark": null},
+        {"plan": "tee", "versionId": "tee-1", "kind": "routine", "name": "Teeth", "amount": null, "unit": null, "part": "bedtime", "parts": 1, "time": "22:15", "note": null, "steps": [{"id": "tee0", "text": "Floss"}, {"id": "tee1", "text": "Brush"}, {"id": "tee2", "text": "Mouthguard"}], "mark": null}
+      ],
+      "asNeeded": [
+        {"plan": "ibu", "versionId": "ibu-1", "kind": "medication", "name": "Ibuprofen", "amount": 400, "unit": "mg", "steps": [], "offered": true, "notOffered": null, "lastUse": {"date": "2026-12-19", "time": "21:30"}, "uses": [{"useId": "u1", "id": "u1-1", "time": "09:10", "amount": 400, "unit": "mg"}]}
+      ]
+    }
+  ]
+}

@@ -3,8 +3,8 @@ package app.topend.api.nutrition.adapter.out.mongo;
 import java.time.LocalDate;
 import java.util.List;
 
-import app.topend.api.nutrition.application.NutritionDataService;
-import app.topend.api.nutrition.application.port.in.NutritionDataUseCase;
+import app.topend.api.data.application.port.in.DataUseCase;
+import app.topend.api.data.application.port.out.Records;
 import app.topend.api.nutrition.application.port.out.SettingsStore;
 import app.topend.api.nutrition.domain.targets.TargetSettings;
 import com.mongodb.client.result.DeleteResult;
@@ -20,7 +20,7 @@ import reactor.core.publisher.Mono;
  * date, and every version is kept with its time and author (R6, R80).
  */
 @Component
-public class MongoSettingsStore implements SettingsStore, NutritionDataService.Records {
+public class MongoSettingsStore implements SettingsStore, Records {
 
 	static final String VERSIONS = "target_settings";
 
@@ -53,13 +53,18 @@ public class MongoSettingsStore implements SettingsStore, NutritionDataService.R
 	}
 
 	@Override
-	public NutritionDataUseCase.Part part() {
-		return NutritionDataUseCase.Part.targets;
+	public DataUseCase.Part part() {
+		return DataUseCase.Part.targets;
 	}
 
 	@Override
-	public List<NutritionDataService.Kind> kinds() {
-		return List.of(new NutritionDataService.Kind("settings", history(),
+	public Mono<Live> live() {
+		return this.mongo.exists(new Query(), VERSIONS).map(Live::ofBodyData);
+	}
+
+	@Override
+	public List<Kind> kinds() {
+		return List.of(new Kind("settings", VERSIONS, List.of("savedAt"), history(),
 				this.mongo.remove(new Query(), VERSIONS).map(DeleteResult::getDeletedCount)));
 	}
 

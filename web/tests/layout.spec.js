@@ -35,10 +35,13 @@ async function setup(page, {target = true} = {}) {
   await page.route('**/api/nutrition/proposals', route => json(route, 201, PROPOSAL));
   await page.route('**/api/nutrition/export', route => json(route, 500, {}));
   await page.goto('/');
-  await expect(page.locator('.te-week')).toBeVisible();
+  await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeVisible();
 }
 
 const heading = (page, name) => expect(page.getByRole('heading', {level: 1, name})).toBeVisible();
+const go = (page, name) => page.getByRole('button', {name, exact: true}).filter({visible: true}).click();
+const openNutrition = async page => { await go(page, 'Nutrition'); await expect(page.locator('.te-week')).toBeVisible(); };
+const openMore = async page => { await go(page, 'More'); await heading(page, 'More'); };
 const openLog = async page => { await page.locator('.tab-log').filter({visible: true}).click(); await heading(page, 'Log a meal'); };
 const openProposal = async page => {
   await openLog(page);
@@ -63,7 +66,9 @@ const gauge = page => page.evaluate(() => {
 const STILL = {scrolled: [0, 0], over: [0, 0, 0], bar: 0};
 
 const SCREENS = {
-  Nutrition: {open: async () => {}, grid: '.nu-grid'},
+  Today: {open: async () => {}, grid: '#td-part'},
+  Nutrition: {open: openNutrition, grid: '.nu-grid'},
+  More: {open: openMore, grid: '.mo-grid'},
   'Log a meal': {open: openLog, grid: '.lg-grid'},
   'Check the proposal': {open: openProposal, grid: '.lg-grid'},
   Settings: {open: openSettings, grid: '.se-grid'},
@@ -127,6 +132,50 @@ for (const width of WIDTHS) {
     else expect(said.y).toBe(12);
     expect(await gauge(page)).toEqual(STILL);
   });
+}
+
+test('at 1440 px Today and More are as wide as Nutrition (R88)', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 900});
+  await setup(page);
+  const at = {Today: await box(page.locator('#td-part'))};
+  await openNutrition(page);
+  at.Nutrition = await box(page.locator('#nu-part'));
+  await openMore(page);
+  at.More = await box(page.locator('.mo-grid'));
+  for (const name of ['Today', 'More']) expect([at[name].x, at[name].width], name).toEqual([at.Nutrition.x, at.Nutrition.width]);
+});
+
+for (const [width, height] of [[375, 812], [375, 667], [1440, 900], [1440, 600]]) {
+  for (const part of ['Meals', 'Everything']) {
+    test(`two stacked messages leave the "Your data" buttons fully visible at ${width}x${height}, after erasing ${part.toLowerCase()} (R89)`, async ({page}) => {
+      await page.setViewportSize({width, height});
+      await page.emulateMedia({reducedMotion: 'reduce'});
+      await setup(page);
+      await page.route('**/api/nutrition/data/**', async route => {
+        if (part === 'Everything') { await page.unroute('**/api/nutrition/profile'); await page.route('**/api/nutrition/profile', r => json(r, 404, {})); }
+        return json(route, 200, {erased: {meals: 12, mealVersions: 31, proposals: 14, photos: 11, profile: 3, settings: 9}});
+      });
+      await openErase(page);
+      const go = part === 'Meals' ? 'Erase meals' : 'Erase everything', sheet = page.getByRole('dialog');
+      await sheet.getByRole('radio', {name: part}).check();
+      await sheet.getByRole('button', {name: go}).click();
+      await sheet.getByRole('button', {name: go}).click();
+      await expect(page.locator('.te-toast--done')).toHaveCount(1);
+      if (part === 'Everything') await expect(page.getByRole('heading', {name: 'No body data or targets.'})).toBeVisible();
+      await page.getByRole('button', {name: 'Export my data'}).click();
+      await expect(page.locator('.te-toast--done')).toHaveCount(2);
+      const stack = await box(page.locator('#toasts')), tabs = page.locator('.s1-tabs');
+      const end = await tabs.isVisible() ? (await box(tabs)).y : height;
+      for (const name of ['Export my data', 'Erase my data']) {
+        const at = await box(page.getByRole('button', {name}));
+        expect(apart(at, stack), `${name} ${JSON.stringify([at, stack])}`).toBe(true);
+        expect([at.y >= 0, at.bottom <= end], `${name} ${JSON.stringify([at, end])}`).toEqual([true, true]);
+      }
+      expect((await gauge(page)).over).toEqual([0, 0, 0]);
+      for (let left = 1; left >= 0; left--) { await page.locator('.te-toast').first().getByRole('button', {name: 'Close'}).click(); await expect(page.locator('.te-toast')).toHaveCount(left); }
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--said'))).toBe('0px');
+    });
+  }
 }
 
 test('at 1000 px, with the side menu, a message covers neither the menu nor the heading', async ({page}) => {

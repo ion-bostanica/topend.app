@@ -7,6 +7,8 @@ const STEPS = 3;
 let ctx = null;
 let root = null;
 let S = fresh();
+// The erases that took the body data and can still be undone.
+let again = [];
 
 function fresh() {
   return {step: 0, busy: false, goal: 'staySteady', heightCm: '', birthDate: '', sex: '', weightKg: '', weightDate: '', zone: deviceZone()};
@@ -52,9 +54,37 @@ function body() {
   }
 }
 
+// ---------- after an erase of the targets or of everything ----------
+const againHtml = () => again.map(e => `<section class="s1-note" aria-labelledby="ag-${esc(e.id)}"><h2 id="ag-${esc(e.id)}">${e.title}</h2><p class="te-small te-soft">${e.text}</p>${e.waits ? `<div class="te-row"><button class="te-btn te-btn--primary te-btn--small" type="button" data-act="ob-undo" data-id="${esc(e.id)}"${S.busy ? ' disabled' : ''}>Undo</button></div>` : ''}</section>`).join('');
+
+// Settings takes its fields from this module, so it is fetched when needed.
+const erases = () => import('./settings.js');
+
+// Put above the step without a redraw: the owner may be typing in it.
+async function readAgain() {
+  const had = again.length;
+  try {
+    again = await (await erases()).bodyErases(ctx);
+  } catch { return; }
+  const form = root.isConnected && root.querySelector('form');
+  if (!form) return;
+  const on = document.activeElement, id = form.contains(on) && on.dataset.act === 'ob-undo' ? on.dataset.id : '';
+  for (const note of form.querySelectorAll('.s1-note')) note.remove();
+  form.insertAdjacentHTML('afterbegin', againHtml());
+  if (id) (form.querySelector(`[data-act="ob-undo"][data-id="${CSS.escape(id)}"]`) || form.querySelector('#s1-h')).focus({preventScroll: true});
+  if (again.length && !had) ctx.say(again.map(e => `${e.title}. ${e.text}`).join(' '));
+}
+
+// An undo that is done opens Today (shell.js); any other end leaves the set-up, with what the list then says.
+async function undo(id) {
+  if (S.busy) return;
+  await (await erases()).undoErase(id);
+  if (root.isConnected) readAgain(); else reset();
+}
+
 function render({focus = true} = {}) {
   const lv = S.step ? S.step / STEPS : 0.14;
-  root.innerHTML = `<form class="ob" novalidate aria-label="Set up TopEnd">${body()}</form>`;
+  root.innerHTML = `<form class="ob" novalidate aria-label="Set up TopEnd">${againHtml()}${body()}</form>`;
   const form = root.firstElementChild;
   form.style.setProperty('--lv', String(+lv.toFixed(4)));
   form.addEventListener('submit', onSubmit);
@@ -127,6 +157,7 @@ async function save() {
 }
 
 const ACTS = {
+  'ob-undo': b => undo(b.dataset.id),
   'ob-back': () => { S.step = Math.max(0, S.step - 1); render(); ctx.say(S.step ? root.querySelector('#s1-h').textContent : 'Set up TopEnd'); },
 };
 
@@ -135,7 +166,7 @@ function onClick(e) {
   if (b && ACTS[b.dataset.act] && !b.disabled) ACTS[b.dataset.act](b);
 }
 
-export function mount(el, shellCtx, {focus = true} = {}) {
+export function mount(el, shellCtx, {focus = true, state = 'home'} = {}) {
   ctx = shellCtx;
   if (root !== el) {
     root = el;
@@ -144,8 +175,10 @@ export function mount(el, shellCtx, {focus = true} = {}) {
     el.addEventListener('change', onInput);
   }
   render({focus});
+  if (state === 'home') readAgain();
 }
 
 export function reset() {
   S = fresh();
+  again = [];
 }

@@ -2,8 +2,8 @@ package app.topend.api.nutrition.adapter.out.mongo;
 
 import java.util.List;
 
-import app.topend.api.nutrition.application.NutritionDataService;
-import app.topend.api.nutrition.application.port.in.NutritionDataUseCase;
+import app.topend.api.data.application.port.in.DataUseCase;
+import app.topend.api.data.application.port.out.Records;
 import app.topend.api.nutrition.application.port.out.ProfileStore;
 import app.topend.api.nutrition.domain.targets.Profile;
 import com.mongodb.client.result.DeleteResult;
@@ -16,7 +16,7 @@ import reactor.core.publisher.Mono;
 
 /** {@code profile_versions} is append-only: every profile save is kept (R6). */
 @Component
-public class MongoProfileStore implements ProfileStore, NutritionDataService.Records {
+public class MongoProfileStore implements ProfileStore, Records {
 
 	static final String VERSIONS = "profile_versions";
 
@@ -43,13 +43,18 @@ public class MongoProfileStore implements ProfileStore, NutritionDataService.Rec
 	}
 
 	@Override
-	public NutritionDataUseCase.Part part() {
-		return NutritionDataUseCase.Part.targets;
+	public DataUseCase.Part part() {
+		return DataUseCase.Part.targets;
 	}
 
 	@Override
-	public List<NutritionDataService.Kind> kinds() {
-		return List.of(new NutritionDataService.Kind("profile", history(),
+	public Mono<Live> live() {
+		return this.mongo.exists(new Query(), VERSIONS).map(Live::ofBodyData);
+	}
+
+	@Override
+	public List<Kind> kinds() {
+		return List.of(new Kind("profile", VERSIONS, List.of("savedAt"), history(),
 				this.mongo.remove(new Query(), VERSIONS).map(DeleteResult::getDeletedCount)));
 	}
 

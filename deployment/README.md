@@ -412,40 +412,39 @@ is in `/srv/topend/delete-old.log`.
 
 ### Restore an encrypted backup into production
 
-This replaces the records in production with those of the archive; what was saved since is lost,
-except in a collection that did not exist yet when the archive was made: that one stays as it is.
-The archive is opened to its end before anything is replaced, and its text is in no file.
+This replaces the records in production with those of the archive: **everything saved since that
+backup is lost.** `deployment/topend-restore.sh` opens the archive to its end before it drops
+anything, and refuses while TopEnd runs. Do not deploy or restart the server until the restore is
+done: both start TopEnd and the backup units again.
 
 ```bash
-# as topend-runner
+# as topend-runner, in the checkout
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
 ls /srv/topend/backups
-F=topend-<UTC time>.archive.gz.gpg
-systemctl --user stop topend-backup.timer topend-erase.path
 docker stop topend-api
-flock -o /srv/topend/backup.lock docker exec -i topend-mongo bash -euo pipefail -c '
-  umask 077
-  work=$(mktemp -d)
-  trap "rm -rf $work" EXIT
-  cat > "$work/archive"
-  printf "password: \"%s\"\n" "$TOPEND_DB_PASSWORD" > "$work/login.yaml"
-  open() {
-    gpg --batch --quiet --homedir "$work" --pinentry-mode loopback --passphrase-file /keys/data-key \
-      --decrypt "$work/archive"
-  }
-  open > /dev/null
-  open | mongorestore --quiet --host 127.0.0.1 --username topend --authenticationDatabase topend \
-    --config "$work/login.yaml" --drop --gzip --archive
-  echo restored' < "/srv/topend/backups/$F"
+bash deployment/topend-restore.sh topend-<UTC time>.archive.gz.gpg
 ```
 
-It prints `restored`. When `gpg` refused the archive, production still holds its records; when
-`mongorestore` failed, run it again or take another archive before going on. Then:
+It stops the backup units, waits for a run of theirs, and holds the backup lock to the end, so an
+erase marker cannot replace the backups with a half-loaded database. Every erase that waited in the
+backup, also one whose time was over, gets **a new seven days** from the restore. An undo that was
+under way goes on.
 
-```bash
-systemctl --user restart topend.service
-systemctl --user start topend-backup.timer topend-erase.path
-```
+When it says that the backup units run again:
+
+1. Start TopEnd: `systemctl --user restart topend.service`.
+2. **Repeat every erase made since that backup.** The backup does not know them, so their records are
+   back: in the app, erase the same parts again. An erase you ended with **Delete now** since that
+   backup is waiting or back too: end it again. One you undid since can be waiting again: undo it again.
+
+When it fails, it says which of the two holds, and `/srv/topend/restore.log` has the detail:
+
+- **The records are as they were** (another key, or a damaged archive): run it with another archive,
+  or go back to the present records:
+  `systemctl --user restart topend.service && systemctl --user start topend-backup.timer topend-erase.path`.
+- **The records are not complete** (the load failed): every backup is still there. TopEnd and the
+  backup units stay stopped; do not start them, a start could delete erased records or replace the
+  backups. Run the restore again, with the same or another archive.
 
 **The server is lost.** Before the first deploy on the new one, download the newest archive from the
 bucket in the Oracle console (Object Storage → the bucket → the object → Download): the new, empty
@@ -494,7 +493,7 @@ sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$U systemctl --user status topen
 sudo -u topend-runner XDG_RUNTIME_DIR=/run/user/$U journalctl --user -u topend-erase.service -n 50
 ls -l /srv/topend/erase   # empty when every erase has reached the backups
 ls -l /srv/topend/status  # database-moved, last-copy, key-proven
-less /srv/topend/backups/backup.log   # also move.log, prove-key.log and delete-old.log in /srv/topend
+less /srv/topend/backups/backup.log   # also move.log, prove-key.log, delete-old.log and restore.log in /srv/topend
 systemctl status "$(cat /home/topend-runner/actions-runner/.service)"   # the runner itself
 ```
 

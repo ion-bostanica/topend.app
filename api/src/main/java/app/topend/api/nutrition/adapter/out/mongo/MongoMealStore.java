@@ -3,8 +3,8 @@ package app.topend.api.nutrition.adapter.out.mongo;
 import java.time.Instant;
 import java.util.List;
 
-import app.topend.api.nutrition.application.NutritionDataService;
-import app.topend.api.nutrition.application.port.in.NutritionDataUseCase;
+import app.topend.api.data.application.port.in.DataUseCase;
+import app.topend.api.data.application.port.out.Records;
 import app.topend.api.nutrition.application.port.out.MealStore;
 import app.topend.api.nutrition.domain.Meal;
 import app.topend.api.nutrition.domain.MealVersion;
@@ -27,7 +27,7 @@ import reactor.core.publisher.Mono;
  * has no next write, so deleting it again does.
  */
 @Component
-public class MongoMealStore implements MealStore, NutritionDataService.Records {
+public class MongoMealStore implements MealStore, Records {
 
 	static final String MEALS = "meals";
 
@@ -77,13 +77,13 @@ public class MongoMealStore implements MealStore, NutritionDataService.Records {
 
 	@Override
 	public Flux<Meal> findLive(Instant from, Instant to) {
-		return this.mongo.find(live().addCriteria(Criteria.where("eatenAt").gte(from).lt(to))
+		return this.mongo.find(counting().addCriteria(Criteria.where("eatenAt").gte(from).lt(to))
 			.with(Sort.by("eatenAt")), Meal.class, MEALS);
 	}
 
 	@Override
 	public Flux<Meal> findAllLive() {
-		return this.mongo.find(live().with(Sort.by("eatenAt")), Meal.class, MEALS);
+		return this.mongo.find(counting().with(Sort.by("eatenAt")), Meal.class, MEALS);
 	}
 
 	@Override
@@ -93,22 +93,28 @@ public class MongoMealStore implements MealStore, NutritionDataService.Records {
 	}
 
 	@Override
-	public NutritionDataUseCase.Part part() {
-		return NutritionDataUseCase.Part.meals;
+	public DataUseCase.Part part() {
+		return DataUseCase.Part.meals;
 	}
 
 	@Override
-	public List<NutritionDataService.Kind> kinds() {
-		return List.of(new NutritionDataService.Kind(MEALS, this.mongo.findAll(Meal.class, MEALS), erase(MEALS)),
-				new NutritionDataService.Kind("mealVersions", this.mongo.findAll(MealVersion.class, VERSIONS),
-						erase(VERSIONS)));
+	public Mono<Live> live() {
+		return this.mongo.count(counting(), MEALS).map(Live::ofMeals);
+	}
+
+	@Override
+	public List<Kind> kinds() {
+		return List.of(new Kind(MEALS, MEALS, List.of("changedAt", "createdAt"),
+				this.mongo.findAll(Meal.class, MEALS), erase(MEALS)),
+				new Kind("mealVersions", VERSIONS, List.of("savedAt"),
+						this.mongo.findAll(MealVersion.class, VERSIONS), erase(VERSIONS)));
 	}
 
 	private Mono<Long> erase(String collection) {
 		return this.mongo.remove(new Query(), collection).map(DeleteResult::getDeletedCount);
 	}
 
-	private static Query live() {
+	private static Query counting() {
 		return Query.query(Criteria.where("deleted").is(false).and("proposalId").ne(null));
 	}
 

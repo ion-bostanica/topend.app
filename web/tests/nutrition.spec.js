@@ -68,6 +68,7 @@ async function setup(page, {meals = [], fast = [], ai = avg([0, 0], [0, 0]), tar
 
 async function open(page) {
   await page.goto('/');
+  await page.getByRole('button', {name: 'Nutrition', exact: true}).filter({visible: true}).click();
   await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeFocused();
   await expect(page.locator('.te-week')).toBeVisible();
 }
@@ -247,10 +248,10 @@ for (const width of [375, 1440]) {
     test('captures not sent yet are listed on Nutrition with Send and Discard (R78)', async ({page}) => {
       const calls = await setup(page);
       await page.goto('/');
+      await page.getByRole('button', {name: 'Nutrition', exact: true}).filter({visible: true}).click();
       await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeVisible();
       await page.evaluate(() => new Promise((ok, no) => {
-        const req = indexedDB.open('topend', 1);
-        req.onupgradeneeded = () => req.result.createObjectStore('unsent', {keyPath: 'id'});
+        const req = indexedDB.open('topend');
         req.onsuccess = () => {
           const tx = req.result.transaction('unsent', 'readwrite');
           tx.objectStore('unsent').put({id: 'u1', kind: 'typed', photo: null, text: 'porridge with berries', takenAt: '2026-12-22T07:05:00Z', keptAt: '2026-12-22T07:05:01Z'});
@@ -260,6 +261,7 @@ for (const width of [375, 1440]) {
         };
       }));
       await page.reload();
+      await page.getByRole('button', {name: 'Nutrition', exact: true}).filter({visible: true}).click();
       const list = page.getByRole('region', {name: 'Not sent yet'});
       await expect(list.locator('.s1-row')).toHaveCount(2);
       await expect(list).toContainText('Made at 08:05');
@@ -309,7 +311,7 @@ for (const write of ['Delete', 'Change']) {
     await open(page);
     const wait = held(), before = calls.days;
     calls.holdDays = wait.until;
-    await goTo(page, 'Home');
+    await goTo(page, 'Today');
     await goTo(page, 'Nutrition');
     await expect.poll(() => calls.days).toBe(before + 1);
     calls.holdDays = null;

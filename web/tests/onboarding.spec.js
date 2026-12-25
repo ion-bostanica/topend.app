@@ -54,7 +54,7 @@ async function fillBody(page) {
 }
 
 for (const width of [375, 1440]) {
-  test(`first login at ${width}: no profile, so onboarding asks main goal, body and time zone, saves, opens Nutrition; the next login skips it (R84)`, async ({page}) => {
+  test(`first login at ${width}: no profile, so onboarding asks main goal, body and time zone, saves, opens Today; the next login skips it (R84)`, async ({page}) => {
     await page.setViewportSize({width, height: 900});
     const calls = await setup(page);
     await page.goto('/');
@@ -78,12 +78,12 @@ for (const width of [375, 1440]) {
     await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Berlin');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.getByRole('button', {name: 'Open TopEnd'}).click();
-    await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeFocused();
-    await expect(page.locator('#live')).toHaveText('Nutrition');
+    await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeFocused();
+    await expect(page.locator('#live')).toHaveText('Today');
     expect(calls.profile).toEqual([{heightCm: 182, birthDate: '1990-04-02', sex: 'male', weightKg: 81.5, weightDate: '2026-12-22', zone: 'Europe/Berlin'}]);
     expect(calls.settings).toEqual([{goalPhase: 'loseFat'}]);
     await page.reload();
-    await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeVisible();
+    await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeVisible();
     await expect(ob(page)).toHaveCount(0);
   });
 }
@@ -132,6 +132,28 @@ test('each step starts at the top, forward and back', async ({page}) => {
   expect(await top()).toBe(0);
 });
 
+test('a lost connection and a reconnect keep the field or button in focus and the scroll position (R89)', async ({page, context}) => {
+  await page.setViewportSize({width: 375, height: 300});
+  await setup(page);
+  await toBody(page);
+  await fillBody(page);
+  const lose = async held => {
+    await held.focus();
+    await ob(page).evaluate(el => { el.scrollTop = 200; });
+    for (const [offline, state] of [[true, 'offline'], [false, 'home']]) {
+      await context.setOffline(offline);
+      await expect(ob(page)).toHaveAttribute('data-state', state);
+      await expect(held).toBeFocused();
+      expect(await ob(page).evaluate(el => el.scrollTop)).toBe(200);
+    }
+  };
+  await lose(page.getByLabel('Height'));
+  await expect(page.getByLabel('Height')).toHaveValue('182');
+  await lose(ob(page).getByRole('button', {name: 'Back'}));
+  await lose(next(page));
+  await expect(page.getByRole('radio', {name: 'Male', exact: true})).toBeChecked();
+});
+
 test('a save that cannot reach the server stays on the last step and says so', async ({page}) => {
   await setup(page, {failPut: true});
   await toBody(page);
@@ -142,10 +164,10 @@ test('a save that cannot reach the server stays on the last step and says so', a
   await expect(page.getByRole('heading', {level: 1, name: 'Your time zone'})).toBeVisible();
 });
 
-test('with a profile, the app opens on Nutrition and never shows onboarding', async ({page}) => {
+test('with a profile, the app opens on Today and never shows onboarding', async ({page}) => {
   await setup(page, {profileStatus: 200});
   await page.goto('/');
-  await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeFocused();
+  await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeFocused();
   await expect(ob(page)).toHaveCount(0);
 });
 

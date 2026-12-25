@@ -39,11 +39,18 @@ jobs:
       - if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@v4
       - if: steps.gate.outputs.run == 'true'
-        uses: actions/setup-java@v4
+        run: |
+          image=docker.io/library/eclipse-temurin@sha256:ab88465c0e1d882dabfc07c59040c0174e87412830114a151a7b2e325b61e7a0
+          id=$(docker create "$image")
+          docker cp "$id:/opt/java/openjdk" "$RUNNER_TEMP/jdk"
+          docker rm "$id"
+          echo "JAVA_HOME=$RUNNER_TEMP/jdk" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/jdk/bin" >> "$GITHUB_PATH"
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/cache@v4
         with:
-          distribution: temurin
-          java-version: '26'
-          cache: maven
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('api/pom.xml') }}
       - if: steps.gate.outputs.run == 'true'
         working-directory: api
         run: ./mvnw -B verify

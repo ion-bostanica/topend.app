@@ -1,0 +1,129 @@
+// TopEnd — Care data model (medication, supplements, care routines)
+// Canonical source. ER diagram rendered via dbdiagram.io.
+// Stored in MongoDB (ADR 0007): one collection per table with a primary key; all are append-only
+// (ADR 0017, R91, R95). Doses, parts and steps are embedded documents, drawn as tables for the diagram.
+// Ids are made on the device, so a repeated send meets the record that is there.
+// The author of every record is the signed-in owner's Google sub, never the request body (R7).
+// What is due, and which versions count, is worked out on read and never stored.
+// Of an item's marks, or a use's records, the one made last counts, never one that another names in after.
+
+Enum plan_action {
+  version
+  stop
+  removal
+}
+
+Enum plan_kind {
+  medication
+  supplement
+  routine
+}
+
+Enum schedule {
+  daily
+  days
+  every
+  need
+}
+
+Enum day_part {
+  morning
+  midday
+  evening
+  bedtime
+}
+
+Enum mark_state {
+  done
+  skipped
+  open
+}
+
+// One record per version, stop and removal of a plan, in the order of saved_at. A later one replaces
+// every version from its from_day on, and every one that had not started on its saved_on.
+Table plan_versions {
+  id varchar [pk, note: '_id = the versionId of the device']
+  plan_id varchar [not null, note: 'made on the device with the first version; there is no table of plans']
+  action plan_action [not null, note: 'stop = the version in force on the last day, with end set and later doses left out; removal = no field below but saved_on, author, saved_at']
+  from_day date [null, note: 'stored as from; the first day this version holds for']
+  counted_from date [null, note: 'every only: the day the count starts, set by the service (R90)']
+  kind plan_kind [null]
+  name varchar [null, note: '1 to 80 characters']
+  purpose varchar [null, note: 'at most 80 characters']
+  note varchar [null, note: 'at most 80 characters']
+  unit varchar [null, note: 'mg | µg | g | ml | IU | tablet | capsule | drop | puff; null for a routine']
+  doses embedded [not null, note: 'array of dose; the first starts on from_day; empty for a routine']
+  schedule schedule [null]
+  weekdays "varchar[]" [not null, note: 'days only: MONDAY .. SUNDAY']
+  every int [null, note: 'every only: 2 to 90 days']
+  parts embedded [not null, note: 'array of part; empty for need']
+  end date [null, note: 'the last day it is due']
+  steps embedded [not null, note: 'array of step, in order; routines only']
+  saved_on date [not null, note: 'local date of the save in the profile zone']
+  author varchar [not null]
+  saved_at timestamp [not null, note: 'later than every earlier record of the plan that the save read']
+}
+
+Table dose {
+  day date [not null]
+  amount decimal [not null, note: 'above 0; holds until the next dose']
+}
+
+Table part {
+  part day_part [not null]
+  time time [null]
+}
+
+Table step {
+  id varchar [not null, note: 'made on the device; stays when the step moves or is renamed']
+  text varchar [not null, note: '1 to 80 characters']
+}
+
+// A mark for one item of one day, with what it was made for (R34, R91, R94, R97).
+Table care_marks {
+  id varchar [pk, note: '_id, made on the device']
+  after varchar [null, ref: - care_marks.id, note: 'this device\'s previous mark of the item, which never counts again']
+  plan_id varchar [not null]
+  version_id varchar [not null, ref: > plan_versions.id]
+  date date [not null, note: 'the day the mark applies to']
+  part day_part [not null]
+  state mark_state [not null, note: 'open = cleared; for a routine the state its steps share, open when they differ']
+  steps embedded [not null, note: 'array of step_mark, one per step of made_for; empty without steps']
+  made_for made_for [not null, note: 'embedded; the item as the version lists it on that day']
+  made_at timestamp [not null, note: 'the service\'s clock minus the age the device sent; the latest counts']
+  author varchar [not null]
+  saved_at timestamp [not null, note: 'later than every earlier mark of the day that the save read']
+}
+
+Table step_mark {
+  id varchar [not null, note: 'the id of the step']
+  state mark_state [not null]
+}
+
+Table made_for {
+  kind plan_kind [not null]
+  name varchar [not null]
+  amount decimal [null, note: 'null for a routine']
+  unit varchar [null]
+  parts int [not null, note: 'how many parts of that day the version is due in']
+  time time [null]
+  note varchar [null]
+  steps embedded [not null, note: 'array of step']
+}
+
+// A logged use of an as-needed plan or routine (R93); one record per change of it.
+Table care_uses {
+  id varchar [pk, note: '_id, made on the device']
+  after varchar [null, ref: - care_uses.id]
+  use_id varchar [not null, note: 'made on the device; the same for every change of one use']
+  plan_id varchar [not null]
+  version_id varchar [not null, ref: > plan_versions.id]
+  date date [not null]
+  time time [not null]
+  amount decimal [null, note: 'null for a routine']
+  unit varchar [null, note: 'the unit it was logged in; a change of the plan leaves it']
+  removed boolean [not null]
+  made_at timestamp [not null]
+  author varchar [not null]
+  saved_at timestamp [not null]
+}
