@@ -44,7 +44,7 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 | 5 | AI proposes meals from photos and writes training and day plans; the owner confirms. | Matches "AI proposes, the human confirms". No coach chat and no specialised coaches in this release. |
 | 6 | Every record, including medication and dependency records, may be sent to Claude and OpenAI. | Plans can take everything into account. Accepted risk: the most sensitive records leave the server for a hosted AI provider. This replaces the spec's default of keeping them from hosted models. |
 | 7 | Dropped on 2026-12-23 (decision 39). Was: past data is imported, each part in the step that owns it. | The prototype has no files (decision 33). |
-| 8 | Garmin data comes through the owner's own Garmin sign-in, synced daily. | No partner agreement needed. Accepted: unofficial, it can break without notice. |
+| 8 | Garmin data comes through Garmin's official personal key, which the owner makes in Garmin Connect, synced daily. Amended 2026-12-28; before that, through the owner's unofficial sign-in. | No password on the server and a supported way in. Accepted: Training Readiness is not offered; the recovery measures stand in for it. |
 | 9 | No reminders or notifications. The app shows a today list when opened. | The owner chose the simpler form. |
 | 10 | Build order: foundation; meals and targets; medication, supplements and care routines; Garmin sleep and training; goals, habits and dependency tracking; training and day plans; dashboards. | Daily capture first, so the app is used from the second step on. |
 | 11 | Sign-in uses Google directly and admits only the owner's Google account. | Changed on 2026-12-13 after the review, replacing sign-in through Sport Hub's sign-in server. TopEnd does not wait for Sport Hub and does not depend on it at run time. Accepted: moving to Sport Hub's sign-in later is rework. |
@@ -62,7 +62,7 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 | 23 | Step 2 shows each meal's AI error and a running average; step 7 adds the view over time. | Review, 2026-12-13. The proof point is visible with the meals step. Accepted: an average over few meals misleads early (P2×I1 = 2). |
 | 24 | The service stores each AI proposal, photo or typed, as an unconfirmed proposal with provider, model, time and tokens, apart from meals; confirming links the meal to it (ADR 0011 amended). | Owner, 2026-12-22. R14 and R81 need the proposal beside the meal. |
 | 25 | Targets: Mifflin-St Jeor resting energy from weight, height, age and sex (asked at first login) × a daily-living factor + the day's activity energy; protein and fat in g/kg per day type; carbs the rest; goal phase ± a share of energy; editable defaults with history. | Owner, 2026-12-22: "the most reliable formula", adjusting with the day's activities. |
-| 26 | Activity energy comes through a port: the day type's planned estimate until a recorded activity replaces it; Garmin joins in step 4. | Owner, 2026-12-22. |
+| 26 | Activity energy comes through a port: today the higher of the day type's planned estimate and the recording; for a complete day the recording, or the plan if nothing was recorded. | Owner, 2026-12-22; amended by the owner 2026-12-28, so that a morning walk does not take a planned workout's energy away. |
 | 27 | Day types are Hard, Easy and Rest. | Owner, 2026-12-22. Step 6 reuses them. |
 | 28 | A fasting window is a start (weekday and local time) and a length; a day is a fast when a window covers the whole local day. | Owner, 2026-12-22. |
 | 29 | The owner waits on screen for a photo proposal; time and tokens are shown against 5,000 ms and 15,000 tokens, over shown as over; the call fails only past 60 s. | Owner, 2026-12-22. R17 and R70 amended. |
@@ -77,6 +77,7 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 | 38 | Step 2 is accepted on production. Step 3 also makes Home and More fill a wide window and fixes the four open review findings of PR #34. | Owner, 2026-12-23. Step 3 changes Home anyway. Accepted: these flaws stay visible until step 3 is live (P1×I1 = 1). |
 | 39 | No step imports anything: R40, R59, R60, R61, R72, R74 and R76 are withdrawn. | Owner, 2026-12-23. The prototype has no files. History starts in the app; a running course is entered with its real first day, and step 4 can fetch past days from Garmin itself. |
 | 40 | Step 3's shape: schedules by day, weekday, interval or as needed; parts of the day with an optional clock time; one tap per routine; Today replaces Home; a change starts on a picked day. | Owner, 2026-12-23 (`docs/storms/2026-12-23-first-release-step3-care/`). |
+| 41 | Step 4's shape: a tab of its own for sleep and training; the Garmin key is typed into Settings and kept in the encrypted database; earlier days that are not complete are fetched again. | Owner, 2026-12-28 (`docs/storms/2026-12-28-first-release-step4-garmin/`). |
 | 41 | The database and its backups are encrypted with TopEnd's own key, before the first medication record, and each backup is also copied to Oracle storage outside the server. | Owner, 2026-12-23 (ADR 0019). Accepted: the owner's one copy of the key is in the password manager (P2×I3 = 6). |
 | 42 | An erase can be undone for seven days, for every part; then the records are deleted for good. | Owner, 2026-12-23 (ADR 0020). Accepted: erased records stay on the server and in the backups for that time (P1×I2 = 2). |
 | 43 | The list kept on a device for offline use lasts until the end of the next day. | Owner, 2026-12-23. Accepted: it is deleted only when the app is opened or running (P1×I2 = 2). |
@@ -87,7 +88,7 @@ Decisions 24 to 37 are built; `docs/specs/topend.md` describes the result. The s
 
 - A1. The owner: the only person who uses the app; captures, confirms, plans and reads the dashboards.
 - A2. The hosted AI providers (Claude and OpenAI): produce meal proposals and plans from the records they are sent.
-- A3. Garmin: source of sleep and training data, reached with the owner's own account.
+- A3. Garmin: source of sleep and training data, reached with a key the owner makes in Garmin Connect.
 - A4. Google sign-in: proves who is signing in.
 
 ### Key Flows
@@ -107,9 +108,9 @@ Decisions 24 to 37 are built; `docs/specs/topend.md` describes the result. The s
 - F3. Garmin daily sync
   - **Trigger:** Once a day, and when the owner asks.
   - **Actors:** A3
-  - **Steps:** The app signs in to Garmin as the owner, fetches the days it does not have yet and today and yesterday again, and saves sleep and training records.
+  - **Steps:** The app asks Garmin with the owner's key for the days it does not have yet and for today, yesterday and every earlier day that is not complete again, and saves sleep and training records.
   - **Outcome:** Sleep and training are on the same timeline as meals and intake.
-  - **Covered by:** R36 to R39, R73
+  - **Covered by:** R36 to R39, R73, R110 to R128
 - F4. Goals, habits and dependency tracking
   - **Trigger:** The owner sets or reviews a goal, a habit or a dependency track, or logs a value.
   - **Actors:** A1
@@ -154,7 +155,7 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - R66. Before erasing, the app shall name what will be erased, offer the export in R8, and ask the owner to confirm twice.
 - R10. The app shall show times in the owner's time zone and amounts in metric units.
 - R11. The repository, its test data and its articles shall hold no real personal or health data.
-- R12. The Garmin sign-in and the AI providers' keys shall be kept in a secret store, never in a repository file and never shown or logged.
+- R12. The sign-in secrets and the AI providers' keys shall be kept in a secret store and the Garmin key in the encrypted database; none of them shall be in a repository file, shown or logged.
 - R67. The database shall require a sign-in of its own and shall be reachable only by the TopEnd service. Its data and its backups shall be encrypted at rest.
 - R101. The production database shall encrypt its own files, and every backup shall be encrypted before it is written, with a key of TopEnd's own that is kept out of the database, the backups, the logs and the repository.
 - R102. When the data moves to the encrypted database, the move shall compare the number of records in every collection, and the service shall accept no new records until they match. If they do not match, then the move shall go back to the old database by itself.
@@ -199,7 +200,7 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - R84. When the owner opens the app without a profile, the app shall ask for height, birth date, sex, body weight and time zone before showing targets (decision 25).
 - R85. When the owner corrects or deletes a confirmed meal, the app shall save a new version and keep the earlier ones; a deleted meal leaves totals and averages but stays saved until erased (decision 30).
 - R86. The service shall keep a reduced copy of each meal photo with its proposal and never the original (decision 32).
-- R87. While no activity is recorded for a day, the targets shall use the day type's planned activity energy, and a recorded activity shall replace it (decision 26).
+- R87. While a day is not complete, the app shall use in its target the higher of the day type's planned activity energy and the energy recorded for the day. For a complete day the app shall use the recorded energy, or the planned energy if nothing was recorded.
 - R71. A meal's time shall default to the photo's capture time, or to now for a typed meal, and the owner shall be able to change it before confirming.
 
 **Step 3: medication, supplements and care routines**
@@ -229,12 +230,31 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 
 **Step 4: Garmin sleep and training**
 
-- R36. The app shall sign in to Garmin with the owner's account and sync sleep and training data once a day and on request.
-- R37. The app shall save sleep sessions with their stages and recovery measures, and training activities with their load and readiness measures.
-- R38. On every sync the app shall fetch today and yesterday again and replace what it saved for them. It shall not fetch an earlier day it has already saved. A repeated sync shall create no duplicates.
-- R39. If a sync fails or Garmin refuses the sign-in, then the app shall keep showing the last saved data and shall say when the last sync worked.
+- R36. The app shall read sleep and training data from Garmin with the owner's key once a day, in the morning of the profile's time zone, and on request.
+- R37. The app shall save each night with its start and end, its minutes of deep, light and REM sleep, awake and not measured, its naps, sleep score, Body Battery, heart rate variability and resting heart rate, and each activity with its kind, start, length, distance, energy, heart rate, load and training effect, as far as Garmin has them.
+- R38. When a sync runs, the app shall fetch today, yesterday and every earlier day that is not complete, and replace what it saved for them. A day is complete when it was fetched after it ended, every kind of data was read for it in that fetch, and Garmin then held watch data for a later day. A day is Garmin's own calendar day, and the app shall fetch up to the latest day Garmin has begun; clock times are shown in the profile's time zone. A complete day shall be fetched again only when the owner asks for it. A repeated sync shall create no duplicates.
+- R39. If a sync fails or Garmin refuses the key, then the app shall keep showing the last saved data and shall say when the last sync worked. If Garmin could not be reached, then the service shall try again after an hour.
 - R40. Withdrawn on 2026-12-23 (decision 39).
-- R73. The app shall show the saved sleep sessions and training activities by day, with the date of the last sync that worked.
+- R73. The app shall show the saved nights and activities by day, with the date of the last sync that worked, on a tab of its own between Nutrition and More, with the last seven nights and any older day back to the first day fetched.
+- R110. When the owner enters a Garmin key with its last day and the first day to fetch, the app shall check the key with Garmin and save it only if Garmin accepts it. If not, then the app shall say whether Garmin refused the key or could not be reached, and shall keep what was entered in the fields.
+- R111. The service shall never send the saved key to the browser, to the export or to a log. When the owner removes the key, the service shall delete it at once and stop the sync, the saved nights and activities shall stay, and Sleep and training shall say that Garmin is not connected.
+- R112. From fourteen days before the key's last day, the app shall name that day on Sleep and training and in Settings and offer to enter a new key. If Garmin refuses the key, then the app shall say that a new key is needed, apart from the message that Garmin could not be reached.
+- R113. When Garmin is connected, the service shall fetch today and yesterday first and then earlier days back to the first day, on its own and also after a restart, and the app shall show how far it has come. When the owner sets an earlier first day, the service shall fetch the days in between.
+- R114. If last night is not in the morning's sync, then the service shall ask again every hour until noon.
+- R115. If one kind of data cannot be read, then the service shall save the others, keep what it has of that kind, say which kind is missing, not count the sync as one that worked, and try again after an hour.
+- R116. If Garmin answers that there were too many requests, then the service shall stop, keep every day it has completed, go on no earlier than the time Garmin names, or after an hour if it names none, and the app shall name that time.
+- R117. When a complete answer for a day no longer holds an activity saved for it, the service shall remove that activity. If a saved night is missing from a later answer, then the service shall keep it.
+- R118. The service shall save none of Garmin's positions, place names, activity names, photos or account names; an activity shall go by its kind.
+- R119. The service shall save an activity's energy without its resting part, once a real activity has shown that Garmin's figure contains it, and shall count a session of several sports once.
+- R120. If a sync is asked for while one runs, then it shall join the running one if that still has to fetch the days asked for; otherwise those days shall be fetched next, before any earlier day of a first fetch. If the service was down at the time of the daily sync, then it shall run it at its next start.
+- R121. The app shall include nights and activities in the export, and shall erase them as the part "Sleep and training" or with everything. Before that erase the app shall say that the sync stops, that past targets return to the planned energy and that Garmin keeps its own copy. Erasing everything shall also delete the Garmin key at once, and an undo shall not bring it back; the app shall say that encrypted backups keep it, normally for seven days.
+- R122. When sleep and training are erased, the sync shall stop until the owner starts it again with a first day, also after an undo or a new key, and Sleep and training shall say that it is stopped. A sync that runs at that moment shall save nothing more. If days were fetched again before an undo, then the app shall say so first and the newer record of a day shall stay. After such an undo those days shall count as not complete, so that the next sync compares them with Garmin again.
+- R123. The service shall send no night, recovery measure or activity to an AI provider in step 4; the Settings text shall say so for as long as that holds, and the privacy page shall name Garmin as a source.
+- R124. While no profile is saved, the service shall not sync.
+- R125. When the owner asks to fetch an earlier day again, the service shall replace that day with what Garmin holds then.
+- R126. Nutrition and Sleep and training shall name the training energy in a day's target and whether it is planned or recorded.
+- R127. When an erase is asked for, the service shall save that the sync is stopped, and for "Everything" delete the key, before the first record is set aside.
+- R128. When a backup has been restored, the service shall keep the sync stopped until the owner starts it, and the restore steps in the runbook shall name the Garmin key.
 
 **Step 5: goals, habits and dependency tracking**
 
@@ -286,8 +306,8 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - AE3. **Covers R15.** Given the setting is switched from Claude to OpenAI, when the owner submits a meal photo and asks for a day plan, then both work without any other change.
 - AE4. **Covers R28.** Given a standing fasting window that covers a whole day with no meals logged, when the day ends, then the day shows as a fast and not as a missed target.
 - AE5. **Covers R31, R33.** Given a course that halves its dose in its second week and ends after the third, when the owner opens the app in the second week, then the today list shows the halved dose, and in the fourth week it shows nothing for that course.
-- AE6. **Covers R38.** Given a sync that already saved the last seven days, when the sync runs again, then only today and yesterday are fetched again, no day appears twice and no value older than yesterday changes.
-- AE7. **Covers R39.** Given Garmin refuses the sign-in, when the owner opens the sleep view, then yesterday's saved data is shown with the date of the last sync that worked.
+- AE6. **Covers R38.** Given a sync that already saved the last seven days, all complete but today and yesterday, when the sync runs again, then only today and yesterday are fetched again, no day appears twice and no complete day changes. Given an earlier day that is not complete, that day is fetched again too.
+- AE7. **Covers R39.** Given Garmin refuses the key, when the owner opens the sleep view, then yesterday's saved data is shown with the date of the last sync that worked.
 - AE8. **Covers R50.** Given a rule that forbids two hard days in a row, when the AI writes a week with hard sessions on two days in a row, then the owner never sees that plan and receives one that keeps the rule.
 - AE9. Withdrawn on 2026-12-22 (decision 33).
 - AE10. **Covers R38.** Given a sync at noon and a workout that evening, when the next sync runs, then that day shows the workout.
@@ -332,7 +352,7 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - Assumption: TopEnd runs on the Oracle machine that also hosts Sport Hub. The go-live work is an open pull request and is not merged.
 - The prototype has no files (owner, 2026-12-22, decision 33), so nothing is imported (decision 39).
 - Step 2's planning starts by measuring the present photo proposal on both providers against the limits in R17 (5,000 ms, 15,000 tokens), and cuts what the food database sends back if it is over.
-- Garmin's unofficial sign-in can stop working without notice; step 4 can then only show saved data.
+- Garmin's key ends after a year at the latest, and Garmin names no limit on requests; without a key step 4 can only show saved data.
 - `docs/adr/0007-mongodb-persistence.md` already decides the database and requires export and erasure from the first saved record.
 - TopEnd has no UI kit yet. One is designed and approved before the first screen is built.
 
@@ -346,7 +366,6 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 
 - [Affects R23 to R58][Product] Per-step detail is settled when that step is planned: one-tap repeat of an earlier meal, logging sessions the watch does not record (taekwondo, mobility), urge and trigger logging, streak policies, which areas the main view shows.
 - [Affects R6, R7][Product] Whether a correction keeps the earlier version of a record (the spec's append-only principle) in this release.
-- [Affects R12, R36][Technical] Where the Garmin sign-in is stored and how it is renewed.
 - [Affects R1][Technical] How the web app is built and served beside the service.
 - [Affects R3, R4, R65][Technical] How the service checks that a Google sign-in was issued for TopEnd and carries the owner's account identifier.
 - [Affects R15, R17][Technical] How both providers are exercised in the checks without spending on every run.

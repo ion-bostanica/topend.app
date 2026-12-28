@@ -1,6 +1,6 @@
 // Example data for the app's own code: a fixed clock, answers for /api, and the clicks that open the state named in the hash.
 {
-const [name, theme] = (location.hash.slice(1) || 'home').split('.');
+const [name, theme] = (location.hash.slice(1) || 'nutrition').split('.');
 
 const shift = new Date(2026, 11, 23, 19, 10).getTime() - Date.now(), Real = Date;
 globalThis.Date = class extends Real { constructor(...a) { a.length ? super(...a) : super(Real.now() + shift); } static now() { return Real.now() + shift; } };
@@ -51,6 +51,9 @@ const answer = async (method, url, body) => {
   if (path === '/api/nutrition/meals') { const m = {...meal(back(0), '19:05', body.items, {typed: 1, err: 0}), eatenAt: body.eatenAt}; meals.push(m); return [201, m]; }
   if (path.startsWith('/api/nutrition/meals/')) { const at = meals.findIndex(m => m.id === path.split('/').pop()); if (method === 'DELETE') { meals.splice(at, 1); return [204]; } meals[at] = {...meals[at], ...body, totals: sums(body.items), changedAt: new Date().toISOString()}; return [200, meals[at]]; }
   if (path.startsWith('/api/nutrition/data/')) return [200, {erased: {meals: 9, mealVersions: 11, proposals: 12, photos: 7}}];
+  if (path === '/api/care/plans') return [200, {today: back(0), zone, plans: []}];
+  if (path === '/api/care/days') { const days = []; for (let d = q.get('from'); d <= q.get('to'); d = plus(d, 1)) days.push({date: d, items: [], uses: []}); return [200, {today: back(0), zone, firstDay: null, next: null, days, asNeeded: []}]; }
+  if (path === '/api/data/erases') return [200, []];
   return [path === '/logout' ? 204 : 404, {}];
 };
 const real = globalThis.fetch;
@@ -67,8 +70,8 @@ const press = async sel => (await wait(sel)).click(), part = id => press(`[data-
 const typed = async () => { await press('.tab-log'); const el = await wait('#lg-text'); el.value = 'Salmon with potatoes and broccoli'; el.dispatchEvent(new Event('input', {bubbles: true})); await press('#lg-typed button[type=submit]'); };
 const set = async (sel, v) => { const el = await wait(sel); el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); };
 const OPEN = {
-  home: () => part('home'), offline: () => part('home'), more: () => part('more'), account: () => press('.s1-who'),
-  'nutrition-edit': () => press('[data-act="n-edit"]'),
+  offline: () => part('nutrition'), more: () => part('more'), account: () => press('.s1-who'),
+  'nutrition-edit': async () => { await part('nutrition'); await press('[data-act="n-edit"]'); },
   log: () => press('.tab-log'), 'log-wait': typed, 'log-check': typed, 'log-failed': typed,
   'log-cost': async () => { await typed(); await press('[data-act="lg-cost"]'); },
   'log-saved': async () => { await typed(); await press('[data-act="lg-save"]'); },
@@ -84,6 +87,7 @@ addEventListener('load', async () => {
   if (name === 'nutrition-unsent') { await pending.keep({kind: 'typed', text: 'Two eggs and toast', takenAt: new Date(back(0) + 'T18:20').toISOString()}); await part('more'); await part('nutrition'); }
   await wait('.s1-app');
   if (OPEN[name]) await OPEN[name]();
+  else if (name.startsWith('nutrition')) await part('nutrition');
   document.documentElement.dataset.ready = '1';
 });
 addEventListener('hashchange', () => location.reload());

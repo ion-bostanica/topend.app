@@ -1,0 +1,15 @@
+flowchart LR
+  subgraph Once["Once, about every year"]
+    A[Make a key in Garmin Connect] --> B[Enter it in Settings]
+    B --> C[Earlier days arrive by themselves]
+  end
+  subgraph Morning["Every morning"]
+    D[TopEnd asks Garmin from 07:00] --> E[Open Sleep and training]
+    E --> F[See the night and recovery]
+  end
+  subgraph Day["During the day"]
+    G[Finish a workout] --> H[Press Sync now]
+    H --> I[Calorie target rises if it beats the plan]
+  end
+  C --> D
+  F --> G
