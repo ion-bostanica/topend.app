@@ -5,9 +5,9 @@ Plan: pending
 
 | D-ID | screen / flow | prompt | kit page | approved | artefacts |
 |---|---|---|---|---|---|
-| D1 | Sleep and training: the day, the week, an older day, the sync | D1-sleep-and-training.prompt.md | https://claude.ai/artifact/L6eRiLGvsPF2QDHgdnBRot#step4-day | pending | D1-sleep-and-training/ |
-| D2 | Garmin in Settings: connect, the key, the sync | D2-garmin-settings.prompt.md | https://claude.ai/artifact/L6eRiLGvsPF2QDHgdnBRot#step4-connect | pending | D2-garmin-settings/ |
-| D3 | Nutrition's training line, More, erasing sleep and training | D3-nutrition-more-erase.prompt.md | https://claude.ai/artifact/L6eRiLGvsPF2QDHgdnBRot#step4-nutrition-plan | pending | D3-nutrition-more-erase/ |
+| D1 | Sleep and training: the day, the week, an older day, the sync | D1-sleep-and-training.prompt.md | https://claude.ai/artifact/L6eRiLGvsPF2QDHgdnBRot#step4-day | 2026-12-28 | D1-sleep-and-training/ |
+| D2 | Garmin in Settings: connect, the key, the sync | D2-garmin-settings.prompt.md | https://claude.ai/artifact/L6eRiLGvsPF2QDHgdnBRot#step4-connect | 2026-12-28 | D2-garmin-settings/ |
+| D3 | Nutrition's training line, More, erasing sleep and training | D3-nutrition-more-erase.prompt.md | https://claude.ai/artifact/L6eRiLGvsPF2QDHgdnBRot#step4-nutrition-plan | 2026-12-28 | D3-nutrition-more-erase/ |
 
 The three share one page of the kit, `docs/design/kit/step4/`, so each folder names its states there instead of holding a copy.
 

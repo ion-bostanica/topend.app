@@ -1,6 +1,6 @@
 # ADR 0022: A wearable module records training, nutrition decides what counts
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-28
 **Deciders:** Owner
 **Supersedes:** none

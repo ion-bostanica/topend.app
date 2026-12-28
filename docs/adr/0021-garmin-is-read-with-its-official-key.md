@@ -1,6 +1,6 @@
 # ADR 0021: Garmin is read with its official key, kept in the database
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-28
 **Deciders:** Owner
 **Supersedes:** none
