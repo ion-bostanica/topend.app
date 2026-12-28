@@ -66,6 +66,7 @@ Where the key is kept:
 - TopEnd names the key's last day on screen from fourteen days before it.
 - Remove the key deletes it at once, and so does erasing everything. Settings tells the owner to remove it in Garmin too, which makes copies in backups useless.
 - Garmin sits behind one out-adapter, so another source replaces one class.
-- The first unit of the build calls Garmin with the owner's real key before anything else depends on it.
+- The connection ships first. The owner's real key then shows what Garmin answers before the screens and the target depend on it.
+- After a restored backup the sync stays stopped until the owner starts it, because the backup can hold a removed key.
 
-Where: the `wearable` module; ADR 0010, ADR 0019; requirements R12, R36, R37, R110, R111, R112.
+Where: the `wearable` module; ADR 0010, ADR 0019; requirements R12, R36, R37, R110, R111, R112, R128.

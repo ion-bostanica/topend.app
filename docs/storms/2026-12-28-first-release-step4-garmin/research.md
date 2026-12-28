@@ -18,7 +18,9 @@ Nothing here was tested with a real Garmin account yet.
 |---|---|---|
 | Sleep: start, end, deep, light, REM, awake, naps, score, SpO2, respiration, stress | `/sleep-service/sleep/dailySleepSummariesByDate` | 31 days |
 | HRV of the night, weekly average, baseline, status | `/hrv-service/hrv/daily/{from}/{to}` | not stated |
-| Body Battery charged and drained | `/wellness-service/wellness/bodyBattery/reports/daily` | 31 days |
+| Body Battery on waking (`bodyBatteryAtWakeTime`) | `/usersummary-service/usersummary/daily` | 1 day |
+| Body Battery readings of the day (`bodyBatteryValuesArray`; the one nearest the start of the night is "at bedtime") | `/wellness-service/wellness/bodyBattery/reports/daily` | 31 days |
+| Proof that the watch sent data for a day (`includesWellnessData`) | `/usersummary-service/v2/dailysummaries` | 1 year |
 | Resting heart rate, active calories, stress of the day | `/usersummary-service/v2/dailysummaries` | 1 year |
 | Activities: type, start, duration, distance, calories, resting calories, heart rate, training load, training effect, zones | `/activitylist-service/activities/search/activities` | pages, 99 by default |
 | VO2 max | `/metrics-service/metrics/maxmet/daily/{from}/{to}` | not stated |

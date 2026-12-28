@@ -15,7 +15,7 @@ Nutrition decides: until the day is over and synced, the higher of plan and reco
 
 - When: 2026-12-28 — step 4 adds the first recorded activities; the daily target uses the planned training energy so far.
 - The plan had a recording replace the planned energy at once, so a short walk in the morning would cut the target of a hard day.
-- Garmin's calories contain the resting part, and TopEnd's target already counts resting energy for the whole day.
+- Garmin's calories are expected to contain the resting part (not checked yet), and TopEnd's target already counts resting energy for the whole day.
 
 ## Before / After
 
@@ -46,14 +46,14 @@ flowchart LR
 - Only `wearable` depends on `nutrition`: it reads the time zone and hands in the recorded energy. Nutrition knows no Garmin.
 - Past targets change where the watch recorded training, because targets are worked out on read.
 - One record per day and one per activity is kept and replaced, with its source and the time it was fetched. Earlier values are not kept.
-- An activity counts without its resting part, and a session of several sports counts once.
-- Erase gets a fifth part, "Sleep and training". Erasing it stops the sync, and past targets return to the plan.
+- An activity counts without its resting part once a real one has shown that Garmin's figure contains it, and a session of several sports counts once.
+- Erase gets a fifth part, "Sleep and training". Erasing it stops the sync, and past targets return to the plan. The data module gets a step each feature is told of before the first record is set aside: `wearable` saves there that the sync is stopped and, for everything, deletes the key.
 
 ## Mitigations
 
 - Nutrition and the new screen name the energy that counts and where it comes from.
-- A day counts as over only when it was fetched after it ended and Garmin then held watch data for a later day.
+- A day counts as over only when it was fetched after it ended with every kind of data, and Garmin then held watch data for a later day.
 - One real activity is compared with Garmin Connect before the resting part is taken off.
 - A test fails when a saved collection belongs to no part of the export and erase. The key's collection is the one named exception to the export.
 
-Where: the `wearable` module, `ActivityEnergyPort`, `TargetsService`; ADR 0010, ADR 0018, ADR 0020; requirements R38, R87, R117 to R122.
+Where: the `wearable` module, `ActivityEnergyPort`, `TargetsService`; ADR 0010, ADR 0018, ADR 0020; requirements R38, R87, R117 to R122, R127.

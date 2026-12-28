@@ -4,7 +4,7 @@ flowchart LR
   B -->|no| D[Saved days stay, last sync named]
   D -->|an hour later| A
   B -->|key not accepted| E[Asks for a new key]
-  B -->|too many requests| F[Waits as long as Garmin says]
+  B -->|too many requests| F[Waits as long as Garmin says, or an hour]
   F --> A
   C --> G{Night there?}
   G -->|no, before noon| A

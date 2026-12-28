@@ -9,7 +9,7 @@ Three small changes: Nutrition names the training energy in the day's target, Mo
 ## Content and data
 - Nutrition: the training energy in the target and whether it is planned or recorded.
 - More: four of seven steps live, step 5 next.
-- Erase: what goes, that the sync stops, that past targets return to the planned energy, that Garmin keeps its own copy, and until when it can be undone. Everything also deletes the Garmin key at once; encrypted backups keep it for up to seven days. The texts about marks and meals not sent yet and about copies at the AI providers stay as built.
+- Erase: what goes, that the sync stops, that past targets return to the planned energy, that Garmin keeps its own copy, and until when it can be undone. Everything also deletes the Garmin key at once; encrypted backups keep it, normally for seven days. The texts about marks and meals not sent yet and about copies at the AI providers stay as built.
 
 ## States
 1. Nutrition with the planned and with the recorded energy.
