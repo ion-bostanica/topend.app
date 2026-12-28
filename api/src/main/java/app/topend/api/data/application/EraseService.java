@@ -18,6 +18,7 @@ import app.topend.api.data.application.port.out.BackupEraser;
 import app.topend.api.data.application.port.out.EraseLedger;
 import app.topend.api.data.application.port.out.EraseLedger.Erase;
 import app.topend.api.data.application.port.out.EraseLedger.State;
+import app.topend.api.data.application.port.out.EraseSteps;
 import app.topend.api.data.application.port.out.ErasedRecords;
 import app.topend.api.data.application.port.out.ErasedRecords.Saved;
 import app.topend.api.data.application.port.out.Records;
@@ -46,6 +47,8 @@ public class EraseService implements EraseUseCase {
 
 	private final List<Records> stores;
 
+	private final List<EraseSteps> steps;
+
 	private final EraseLedger ledger;
 
 	private final ErasedRecords records;
@@ -59,14 +62,16 @@ public class EraseService implements EraseUseCase {
 	private final MoveQueue queue = new MoveQueue();
 
 	@Autowired
-	public EraseService(List<Records> stores, EraseLedger ledger, ErasedRecords records, BackupEraser backups) {
-		this(stores, ledger, records, backups, Clock.systemUTC(), PATIENCE);
+	public EraseService(List<Records> stores, List<EraseSteps> steps, EraseLedger ledger, ErasedRecords records,
+			BackupEraser backups) {
+		this(stores, steps, ledger, records, backups, Clock.systemUTC(), PATIENCE);
 	}
 
 	/** @param patience how long a request waits for its move before it answers that the move goes on */
-	public EraseService(List<Records> stores, EraseLedger ledger, ErasedRecords records, BackupEraser backups,
-			Clock clock, Duration patience) {
+	public EraseService(List<Records> stores, List<EraseSteps> steps, EraseLedger ledger, ErasedRecords records,
+			BackupEraser backups, Clock clock, Duration patience) {
 		this.stores = stores;
+		this.steps = steps;
 		this.ledger = ledger;
 		this.records = records;
 		this.backups = backups;
@@ -76,14 +81,14 @@ public class EraseService implements EraseUseCase {
 
 	@Override
 	public Mono<Erased> erase(Part part, String author) {
-		return toItsEnd(Mono.defer(() -> {
+		return toItsEnd(steps(part).concatMap(step -> step.beforeErase(part)).then(Mono.defer(() -> {
 			Instant now = now();
 			Erase erase = new Erase(UUID.randomUUID().toString(), part, now, now.plus(TIME_TO_UNDO), State.erasing,
 					now, author);
 			return this.ledger.save(erase)
 				.then(Mono.defer(() -> progress(erase, moves(), State.waiting)))
 				.flatMap(progress -> counts(erase).map(counts -> new Erased(erase, counts, progress)));
-		}));
+		})));
 	}
 
 	@Override
@@ -101,7 +106,8 @@ public class EraseService implements EraseUseCase {
 			.reduce(Live.NOTHING, (one, other) -> {
 				List<String> plans = new ArrayList<>(one.plans());
 				plans.addAll(other.plans());
-				return new Live(List.copyOf(plans), one.bodyData() || other.bodyData(), one.meals() + other.meals());
+				return new Live(List.copyOf(plans), one.bodyData() || other.bodyData(), one.meals() + other.meals(),
+						one.days() + other.days());
 			});
 	}
 
@@ -198,6 +204,7 @@ public class EraseService implements EraseUseCase {
 			.concatMap(kind -> this.records.aside(erase.id(), kind)
 				.concatMap(saved -> this.records.bringBack(kind, saved)
 					.then(Mono.defer(() -> this.records.dropCopy(erase.id(), kind, saved))), 1))
+			.thenMany(steps(erase.part()).concatMap(step -> step.afterUndo(erase.erasedAt())))
 			.then(Mono.defer(() -> this.ledger.change(erase.id(), Set.of(State.undoing), State.undone, now())))
 			.doOnNext(changed -> log.info("Undone part={} records={}", erase.part(), count))
 			.then());
@@ -248,6 +255,10 @@ public class EraseService implements EraseUseCase {
 			.collect(LinkedHashMap<String, Long>::new, (counts, count) -> counts.put(count.getKey(), count.getValue()))
 			.<Map<String, Long>>map(counts -> counts)
 			.onErrorReturn(Map.of());
+	}
+
+	private Flux<EraseSteps> steps(Part part) {
+		return Flux.fromIterable(this.steps).filter(step -> part.covers(step.part()));
 	}
 
 	private List<Kind> kinds(Part part) {

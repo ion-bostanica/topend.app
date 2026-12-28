@@ -1,0 +1,479 @@
+package app.topend.api.wearable.adapter.out.garmin;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.LongStream;
+
+import app.topend.api.wearable.adapter.out.garmin.FakeGarmin.Request;
+import app.topend.api.wearable.adapter.out.garmin.FakeGarmin.Response;
+import app.topend.api.wearable.application.port.out.WatchSource.Accepted;
+import app.topend.api.wearable.application.port.out.WatchSource.Answer;
+import app.topend.api.wearable.application.port.out.WatchSource.Limited;
+import app.topend.api.wearable.application.port.out.WatchSource.Read;
+import app.topend.api.wearable.application.port.out.WatchSource.Refused;
+import app.topend.api.wearable.application.port.out.WatchSource.Unreachable;
+import app.topend.api.wearable.domain.Activity;
+import app.topend.api.wearable.domain.BodyBattery;
+import app.topend.api.wearable.domain.Hrv;
+import app.topend.api.wearable.domain.Night;
+import app.topend.api.wearable.domain.WatchDay;
+import app.topend.api.wearable.domain.WatchKey;
+import app.topend.api.wearable.domain.WatchKind;
+import app.topend.api.wearable.domain.WatchReading;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Against {@link FakeGarmin} only. */
+@ExtendWith(OutputCaptureExtension.class)
+class GarminClientTest {
+
+	private static final Instant NOW = Instant.parse("2026-12-28T09:00:00Z");
+
+	private static final LocalDate TODAY = LocalDate.parse("2026-12-28");
+
+	private static final WatchKey KEY = new WatchKey(FakeGarmin.KEY);
+
+	private final FakeGarmin garmin = new FakeGarmin();
+
+	private final GarminClient client = client(this.garmin.url());
+
+	@AfterEach
+	void stop() {
+		this.garmin.close();
+	}
+
+	@Test
+	void aWholeAnswerFor31DaysBecomesDaysWithEveryMeasure() {
+		LocalDate from = TODAY.minusDays(30);
+
+		WatchReading reading = read(from, TODAY);
+
+		assertThat(reading.failed()).isEmpty();
+		assertThat(reading.days()).extracting(WatchDay::date)
+			.containsExactlyElementsOf(from.datesUntil(TODAY.plusDays(1)).toList());
+		assertThat(reading.days()).allSatisfy(day -> {
+			LocalDate date = day.date();
+			assertThat(day).isEqualTo(new WatchDay(date,
+					new Night(Instant.parse(date.minusDays(1) + "T22:30:00Z"), Instant.parse(date + "T06:10:00Z"), 81,
+							254, 91, 19, 15, 82),
+					20, new Hrv(52, 45, 61, "BALANCED"), new BodyBattery(20, 75), 48));
+			Night night = day.night();
+			assertThat(night.deepMin() + night.lightMin() + night.remMin() + night.awakeMin() + night.unmeasuredMin())
+				.isEqualTo(460);
+		});
+		assertThat(reading.daysWithWatchData()).hasSize(31);
+		assertThat(reading.activities()).hasSize(31)
+			.contains(new Activity(String.valueOf(TODAY.toEpochDay()), "running", Instant.parse("2026-12-28T17:00:00Z"),
+					LocalDateTime.parse("2026-12-28T18:00:00"), 2711L, 8012.5, 612, 58, 148, 171, 131.4, 3.4, 0.6,
+					"TEMPO"));
+	}
+
+	@Test
+	void noRequestAsksForMoreThan31DaysAndTheEveningBeforeIsReadToo() {
+		read(TODAY.minusDays(30), TODAY);
+
+		assertThat(this.garmin.requests()).filteredOn(request -> request.kind() != null)
+			.allSatisfy(request -> assertThat(request.from().plusDays(30)).isAfterOrEqualTo(request.to()));
+		assertThat(this.garmin.requests(WatchKind.bodyBattery)).extracting(Request::from)
+			.containsExactly(TODAY.minusDays(31), TODAY.minusDays(30));
+		assertThatThrownBy(() -> this.client.read(KEY, TODAY.minusDays(31), TODAY, TODAY).block())
+			.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void aNightOverAClockChangeKeepsItsRealLength() {
+		LocalDate day = LocalDate.parse("2026-10-25");
+		this.garmin.answer(WatchKind.sleep, request -> Response.ok("""
+				[{"calendarDate":"2026-10-25","sleepStartTimestampGMT":%d,"sleepEndTimestampGMT":%d,
+				"deepSleepSeconds":7200,"lightSleepSeconds":18000,"remSleepSeconds":7200,"awakeSleepSeconds":0}]"""
+			.formatted(Instant.parse("2026-10-24T21:00:00Z").toEpochMilli(),
+					Instant.parse("2026-10-25T06:00:00Z").toEpochMilli())));
+
+		Night night = read(day, day).days().getFirst().night();
+
+		assertThat(Duration.between(night.start(), night.end())).isEqualTo(Duration.ofHours(9));
+		assertThat(night.deepMin() + night.lightMin() + night.remMin() + night.awakeMin()).isEqualTo(540);
+		assertThat(night.unmeasuredMin()).isNull();
+		assertThat(night.score()).isNull();
+	}
+
+	@Test
+	void aNapIsKeptAlsoWithoutANightAndAnEmptyRowIsNoNight() {
+		this.garmin.answer(WatchKind.sleep, request -> Response.ok("""
+				[{"calendarDate":"2026-12-27","napTimeSeconds":2700,"sleepStartTimestampGMT":null},
+				{"calendarDate":"2026-12-28","napTimeSeconds":0,"deepSleepSeconds":null}]"""));
+
+		List<WatchDay> days = read(TODAY.minusDays(1), TODAY).days();
+
+		assertThat(days).extracting(WatchDay::night).containsOnlyNulls();
+		assertThat(days).extracting(WatchDay::napMin).containsExactly(45, null);
+		assertThat(days).extracting(WatchDay::bodyBattery).containsOnlyNulls();
+	}
+
+	@Test
+	void minutesOfSleepWithoutATimeAreAFailureAndNotANightThatIsMissing() {
+		this.garmin.answer(WatchKind.sleep,
+				request -> Response.ok("[{\"calendarDate\":\"2026-12-28\",\"deepSleepSeconds\":4800}]"));
+
+		assertThat(read(TODAY, TODAY).failed()).containsExactlyInAnyOrder(WatchKind.sleep, WatchKind.bodyBattery);
+	}
+
+	@Test
+	void heartRateVariabilityWith204IsNoData() {
+		this.garmin.answer(WatchKind.hrv, request -> new Response(204, "", null));
+
+		WatchReading reading = read(TODAY, TODAY);
+
+		assertThat(reading.failed()).isEmpty();
+		assertThat(reading.days().getFirst().hrv()).isNull();
+	}
+
+	@Test
+	void heartRateVariabilityWithoutABaselineAndWithAnUnknownStatus() {
+		this.garmin.answer(WatchKind.hrv, request -> Response.ok("""
+				{"hrvSummaries":[{"calendarDate":"2026-12-28","lastNightAvg":49,"status":"SOMETHING_NEW"}]}"""));
+
+		assertThat(read(TODAY, TODAY).days().getFirst().hrv()).isEqualTo(new Hrv(49, null, null, "SOMETHING_NEW"));
+	}
+
+	@Test
+	void bodyBatteryIsReadWithItsDescriptorsInAnyOrder() {
+		this.garmin.answer(WatchKind.bodyBattery, request -> Response.ok("""
+				[{"date":"2026-12-28","bodyBatteryValueDescriptorDTOList":[
+				{"bodyBatteryValueDescriptorIndex":2,"bodyBatteryValueDescriptorKey":"timestamp"},
+				{"bodyBatteryValueDescriptorIndex":1,"bodyBatteryValueDescriptorKey":"bodyBatteryLevel"},
+				{"bodyBatteryValueDescriptorIndex":0,"bodyBatteryValueDescriptorKey":"bodyBatteryStatus"}],
+				"bodyBatteryValuesArray":[["MEASURED",77,%d],["MEASURED",31,%d]]}]"""
+			.formatted(Instant.parse("2026-12-28T06:12:00Z").toEpochMilli(),
+					Instant.parse("2026-12-27T21:59:00Z").toEpochMilli())));
+
+		assertThat(read(TODAY, TODAY).days().getFirst().bodyBattery()).isEqualTo(new BodyBattery(null, 77));
+	}
+
+	@Test
+	void anEmptyListOfBodyBatteryIsNoDataAndOneWithoutDescriptorsIsAFailure() {
+		this.garmin.answer(WatchKind.bodyBattery,
+				request -> Response.ok("[{\"date\":\"2026-12-28\",\"bodyBatteryValuesArray\":[]}]"));
+		assertThat(read(TODAY, TODAY)).satisfies(reading -> {
+			assertThat(reading.failed()).isEmpty();
+			assertThat(reading.days().getFirst().bodyBattery()).isNull();
+		});
+
+		this.garmin.answer(WatchKind.bodyBattery,
+				request -> Response.ok("[{\"date\":\"2026-12-28\",\"bodyBatteryValuesArray\":[[1,2]]}]"));
+		assertThat(read(TODAY, TODAY).failed()).containsExactly(WatchKind.bodyBattery);
+	}
+
+	@Test
+	void activitiesOnTwoPagesAreAllRead() {
+		this.garmin.answer(WatchKind.activities, request -> page(request, 130));
+
+		assertThat(read(TODAY, TODAY).activities()).hasSize(130).extracting(Activity::id).doesNotHaveDuplicates();
+		assertThat(this.garmin.requests(WatchKind.activities)).extracting(request -> request.query().get("start"))
+			.containsExactly("0", "100");
+	}
+
+	@Test
+	void aPageThatFailsMakesTheKindAFailureAndNotAShortList() {
+		this.garmin.answer(WatchKind.activities,
+				request -> request.query().get("start").equals("0") ? page(request, 130) : Response.status(500));
+
+		WatchReading reading = read(TODAY, TODAY);
+
+		assertThat(reading.failed()).containsExactly(WatchKind.activities);
+		assertThat(reading.activities()).isEmpty();
+	}
+
+	@Test
+	void theSamePageAgainAndAgainEnds() {
+		this.garmin.answer(WatchKind.activities, request -> Response
+			.ok(FakeGarmin.list(LongStream.range(0, 100).boxed().toList(), id -> FakeGarmin.activity(id, TODAY))));
+
+		assertThat(read(TODAY, TODAY).failed()).containsExactly(WatchKind.activities);
+	}
+
+	@Test
+	void anActivityWithoutDistanceHeartRateOrLoad() {
+		this.garmin.answer(WatchKind.activities, request -> Response.ok("""
+				[{"activityId":21000000001,"activityType":{"typeKey":"strength_training"},
+				"startTimeGMT":"2026-12-28 06:00:00","startTimeLocal":"2026-12-28 07:00:00","duration":1800.0,
+				"distance":null}]"""));
+
+		assertThat(read(TODAY, TODAY).activities()).containsExactly(new Activity("21000000001", "strength_training",
+				Instant.parse("2026-12-28T06:00:00Z"), LocalDateTime.parse("2026-12-28T07:00:00"), 1800L, null, null,
+				null, null, null, null, null, null, null));
+	}
+
+	@Test
+	void aSessionOfSeveralSportsIsAskedForWithoutItsParts() {
+		read(TODAY, TODAY);
+
+		assertThat(this.garmin.requests(WatchKind.activities)).singleElement()
+			.satisfies(request -> assertThat(request.query()).containsEntry("excludeChildren", "true")
+				.containsEntry("limit", "100"));
+	}
+
+	@Test
+	void namesPositionsAndPhotosAreInNoResultAndInNoLog(CapturedOutput output) {
+		everythingLogged(() -> {
+			String result = read(TODAY.minusDays(3), TODAY).toString();
+			this.garmin.answer(WatchKind.sleep, request -> Response.ok("{\"Invented Owner\": Oldtown"));
+			this.garmin.answer(WatchKind.hrv, request -> Response.ok("[{\"calendarDate\":\"Oldtown\",\"status\":\"X\"}]"));
+			this.garmin.answer(WatchKind.activities, request -> Response.status(500));
+
+			assertThat(result + read(TODAY, TODAY) + output).contains("Garmin read").doesNotContain(FakeGarmin.PERSONAL);
+		});
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 400, 401, 403 })
+	void anExchangeThatIsRefused(int status) {
+		this.garmin.exchange(request -> Response.status(status));
+
+		assertThat(this.client.check(KEY).block()).isEqualTo(new Refused());
+		assertThat(answer(TODAY, TODAY)).isEqualTo(new Refused());
+		assertThat(this.garmin.requests()).hasSize(2).allMatch(request -> request.kind() == null);
+	}
+
+	@Test
+	void anAcceptedKeyIsCheckedOnceAndItsTokenIsUsed() {
+		assertThat(this.client.check(KEY).block()).isEqualTo(new Accepted());
+		read(TODAY, TODAY);
+		read(TODAY, TODAY);
+
+		assertThat(this.garmin.requests(null)).singleElement()
+			.satisfies(request -> assertThat(request.authorization()).isEqualTo("ApiKey " + FakeGarmin.KEY));
+	}
+
+	@Test
+	void aTokenIsNeverUsedForAnotherKey() {
+		read(TODAY, TODAY);
+
+		assertThat(this.client.read(new WatchKey("another-key"), TODAY, TODAY, TODAY).block()).isEqualTo(new Refused());
+	}
+
+	@Test
+	void aServerErrorATimeOutAndNoConnectionAreUnreachable() throws IOException {
+		this.garmin.exchange(request -> Response.status(500));
+		assertThat(this.client.check(KEY).block()).isEqualTo(new Unreachable());
+		assertThat(answer(TODAY, TODAY)).isEqualTo(new Unreachable());
+
+		this.garmin.exchange(request -> Response.ok("<html>"));
+		assertThat(this.client.check(KEY).block()).isEqualTo(new Unreachable());
+
+		this.garmin.exchange(request -> {
+			pause();
+			return this.garmin.newToken();
+		});
+		GarminClient impatient = new GarminClient(this.garmin.url(), JsonMapper.shared(), Clock.systemUTC(),
+				Duration.ofMillis(200), Duration.ofMillis(200));
+		assertThat(impatient.check(KEY).block()).isEqualTo(new Unreachable());
+
+		int free;
+		try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+			free = socket.getLocalPort();
+		}
+		assertThat(client("http://127.0.0.1:" + free).check(KEY).block()).isEqualTo(new Unreachable());
+	}
+
+	@Test
+	void aDataRequestWith401ExchangesOnceAndGoesOn() {
+		read(TODAY, TODAY);
+		this.garmin.endToken();
+
+		assertThat(read(TODAY, TODAY).failed()).isEmpty();
+		assertThat(this.garmin.requests(null)).hasSize(2);
+	}
+
+	@Test
+	void aSecond401MakesThatKindAFailure() {
+		this.garmin.answer(WatchKind.hrv, request -> Response.status(401));
+
+		WatchReading reading = read(TODAY, TODAY);
+
+		assertThat(reading.failed()).containsExactly(WatchKind.hrv);
+		assertThat(reading.days().getFirst().restingHeartRate()).isEqualTo(48);
+		assertThat(this.garmin.requests(WatchKind.hrv)).hasSize(2);
+	}
+
+	@Test
+	void aKeyThatIsRefusedInTheMiddleEndsTheRead() {
+		read(TODAY, TODAY);
+		this.garmin.endToken();
+		this.garmin.exchange(request -> Response.status(401));
+
+		assertThat(answer(TODAY, TODAY)).isEqualTo(new Refused());
+	}
+
+	@Test
+	void tooManyRequestsNameTheTimeToGoOn() {
+		assertLimited("120", NOW.plusSeconds(120));
+		assertLimited("Mon, 28 Dec 2026 11:30:00 GMT", Instant.parse("2026-12-28T11:30:00Z"));
+		Instant inAnHour = NOW.plus(Duration.ofHours(1));
+		assertLimited("Mon, 28 Dec 2026 08:59:00 GMT", inAnHour);
+		assertLimited(null, inAnHour);
+		assertLimited("soon", inAnHour);
+		assertLimited("99999999999999999999", inAnHour);
+	}
+
+	private void assertLimited(String retryAfter, Instant until) {
+		this.garmin.exchange(request -> Response.tooMany(retryAfter));
+		assertThat(this.client.check(KEY).block()).isEqualTo(new Limited(until));
+
+		this.garmin.exchange(request -> this.garmin.newToken());
+		AtomicBoolean asked = new AtomicBoolean();
+		this.garmin.answer(WatchKind.hrv, request -> Response.tooMany(retryAfter));
+		this.garmin.answer(WatchKind.activities, request -> {
+			asked.set(true);
+			return this.garmin.usual(request);
+		});
+		assertThat(answer(TODAY, TODAY)).isEqualTo(new Limited(until));
+		assertThat(asked).as("a request after 429").isFalse();
+	}
+
+	@ParameterizedTest
+	@EnumSource(WatchKind.class)
+	void anAnswerThatIsNoJsonMakesItsKindAFailure(WatchKind kind) {
+		for (String body : List.of("<html>maintenance</html>", "", "7", "{\"message\":\"later\"}", "[1]")) {
+			this.garmin.answer(kind, request -> Response.ok(body));
+
+			assertThat(read(TODAY, TODAY).failed()).as(body)
+				.contains(kind)
+				.hasSize(kind == WatchKind.sleep ? 2 : 1);
+		}
+	}
+
+	@Test
+	void aFailureOfEveryKindIsUnreachable() {
+		for (WatchKind kind : WatchKind.values()) {
+			this.garmin.answer(kind, request -> Response.status(503));
+		}
+
+		assertThat(answer(TODAY, TODAY)).isEqualTo(new Unreachable());
+	}
+
+	@Test
+	void aRangeAfterTodayThatIsRefusedIsAskedAgainUpToToday() {
+		this.garmin.lastDay(TODAY);
+
+		WatchReading reading = read(TODAY.minusDays(29), TODAY.plusDays(1));
+
+		assertThat(reading.failed()).isEmpty();
+		assertThat(reading.days()).hasSize(30).last().extracting(WatchDay::date).isEqualTo(TODAY);
+		assertThat(this.garmin.requests(WatchKind.sleep)).extracting(Request::to)
+			.containsExactly(TODAY.plusDays(1), TODAY);
+	}
+
+	@Test
+	void aDayAfterTodayIsReadWhenGarminHasIt() {
+		assertThat(read(TODAY, TODAY.plusDays(1)).days()).extracting(WatchDay::date)
+			.containsExactly(TODAY, TODAY.plusDays(1));
+	}
+
+	@Test
+	void aRangeUpToTodayThatIsRefusedIsNotAskedAgain() {
+		this.garmin.answer(WatchKind.sleep, request -> Response.status(400));
+
+		assertThat(read(TODAY, TODAY).failed()).contains(WatchKind.sleep);
+		assertThat(this.garmin.requests(WatchKind.sleep)).hasSize(1);
+	}
+
+	@Test
+	void aKeyWithSpacesAroundItIsTrimmed() {
+		assertThat(this.client.check(new WatchKey("  " + FakeGarmin.KEY + " ")).block()).isEqualTo(new Accepted());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "fake\nkey", "fake\r\nX-Other: 1", "schlüssel", "" })
+	void aKeyThatCannotBeOneIsRefusedWithoutARequest(String entered) {
+		assertThat(this.client.check(new WatchKey(entered)).block()).isEqualTo(new Refused());
+		assertThat(this.client.read(new WatchKey(entered), TODAY, TODAY, TODAY).block()).isEqualTo(new Refused());
+		assertThat(this.garmin.requests()).isEmpty();
+	}
+
+	@Test
+	void theKeyAndTheTokenAreInNoLogAndInNoException(CapturedOutput output) {
+		everythingLogged(() -> {
+			read(TODAY, TODAY);
+			this.garmin.answer(WatchKind.hrv, request -> Response.ok(request.authorization()));
+			read(TODAY, TODAY);
+			this.garmin.exchange(request -> new Response(500, request.authorization(), null));
+			this.client.check(KEY).block();
+			assertThatThrownBy(() -> this.client.read(KEY, TODAY, TODAY.minusDays(1), TODAY).block())
+				.satisfies(thrown -> {
+					for (Throwable at = thrown; at != null; at = at.getCause()) {
+						assertThat(String.valueOf(at)).doesNotContain(FakeGarmin.KEY, "fake-token");
+					}
+				});
+		});
+
+		assertThat(output).contains("Garmin").doesNotContain(FakeGarmin.KEY, "fake-token");
+	}
+
+	private static void everythingLogged(Runnable run) {
+		Logger root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+		Level before = root.getLevel();
+		root.setLevel(Level.TRACE);
+		try {
+			run.run();
+		}
+		finally {
+			root.setLevel(before);
+		}
+	}
+
+	private static Response page(Request request, int all) {
+		long start = Long.parseLong(request.query().get("start"));
+		long end = Math.min(all, start + Long.parseLong(request.query().get("limit")));
+		return Response
+			.ok(FakeGarmin.list(LongStream.range(start, end).boxed().toList(), id -> FakeGarmin.activity(id, TODAY)));
+	}
+
+	private static void pause() {
+		try {
+			Thread.sleep(1000);
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	private static GarminClient client(String url) {
+		return new GarminClient(url, JsonMapper.shared(), Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofSeconds(5),
+				Duration.ofSeconds(5));
+	}
+
+	private Answer answer(LocalDate from, LocalDate to) {
+		return this.client.read(KEY, from, to, TODAY).block();
+	}
+
+	private WatchReading read(LocalDate from, LocalDate to) {
+		return assertThat(answer(from, to)).asInstanceOf(
+				org.assertj.core.api.InstanceOfAssertFactories.type(Read.class))
+			.actual()
+			.reading();
+	}
+
+}

@@ -532,7 +532,7 @@ test('the erases that can be undone stand under the notice of the late copy, and
   await expect(notice(page)).toBeVisible();
   await page.getByLabel('Body weight').fill('79.5');
   answer();
-  await expect(page.locator('.se-data h2')).toHaveText(['Your data', 'The backup copy is late', 'Erased, can be undone']);
+  await expect(page.locator('.se-data h2')).toHaveText(['Garmin', 'Your data', 'The backup copy is late', 'Erased, can be undone']);
   await expect(page.locator('.se-data article')).toContainText('You can undo it until Tue 29 Dec at 21:15.');
   await expect(page.getByLabel('Body weight')).toBeFocused();
   await expect(page.getByLabel('Body weight')).toHaveValue('79.5');
@@ -550,3 +550,29 @@ for (const colorScheme of ['dark', 'light']) {
     });
   }
 }
+
+test('Garmin stands above "Your data", and a save keeps the key being typed there', async ({page}) => {
+  await setup(page);
+  await page.route('**/api/wearable/garmin', route => json(route, 200, {today: LOCAL_TODAY, zone: ZONE, connected: false, lastDay: null, firstDay: null, reachedDay: null, lastSyncAt: null, stoppedBy: null, trouble: null, missing: [], againAt: null, running: false, hasRecords: false}));
+  await openSettings(page);
+  await expect(page.locator('.se-data h2')).toHaveText(['Garmin', 'Your data']);
+  await expect(page.getByLabel('First day to fetch')).toHaveValue('2025-12-23');
+  await slowSaves(page);
+  await page.locator('label:has(#se-phase-loseFat)').click();
+  const key = page.getByLabel('Garmin key', {exact: true});
+  await key.fill('invented-key');
+  await page.getByLabel('Last day of the key').fill('2027-06-01');
+  await key.focus();
+  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
+  await expect(key).toBeFocused();
+  await expect(key).toHaveValue('invented-key');
+  await expect(page.getByLabel('Last day of the key')).toHaveValue('2027-06-01');
+});
+
+test('"Your data" names sleep and training as a part, and says that they go to no AI provider and the Garmin key to no export (R121, R123)', async ({page}) => {
+  await setup(page);
+  await openSettings(page);
+  const data = page.getByRole('region', {name: 'Your data', exact: true});
+  await expect(data).toContainText('or erase meals, targets, medication and care, sleep and training, or everything.');
+  await expect(data).toContainText('Medication, care, sleep and training are not sent to them. Your Garmin key is not in the export.');
+});

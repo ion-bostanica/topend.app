@@ -1,0 +1,494 @@
+package app.topend.api.wearable.adapter.out.garmin;
+
+import java.net.http.HttpClient;
+import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+import app.topend.api.wearable.application.port.out.WatchSource;
+import app.topend.api.wearable.domain.Activity;
+import app.topend.api.wearable.domain.BodyBattery;
+import app.topend.api.wearable.domain.Hrv;
+import app.topend.api.wearable.domain.Night;
+import app.topend.api.wearable.domain.WatchDay;
+import app.topend.api.wearable.domain.WatchKey;
+import app.topend.api.wearable.domain.WatchKind;
+import app.topend.api.wearable.domain.WatchReading;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Garmin's official personal API (ADR 0021). The token is kept in memory only. Logs hold a kind, a
+ * status code and counts: never the key, the token, a value or an answer's body.
+ */
+@Component
+public class GarminClient implements WatchSource {
+
+	private static final Logger log = LoggerFactory.getLogger(GarminClient.class);
+
+	private static final Duration CONNECT = Duration.ofSeconds(10);
+
+	private static final Duration ANSWER = Duration.ofSeconds(30);
+
+	private static final Duration WAIT = Duration.ofHours(1);
+
+	private static final int DAYS_PER_REQUEST = 31;
+
+	private static final int PAGE = 100;
+
+	private static final int NONE = 0;
+
+	private static final int NO_CONTENT = 204;
+
+	private static final int BAD_REQUEST = 400;
+
+	private static final int UNAUTHORIZED = 401;
+
+	private static final int FORBIDDEN = 403;
+
+	private static final int TOO_MANY = 429;
+
+	private record Token(WatchKey key, String value) {
+
+		@Override
+		public String toString() {
+			return "[token]";
+		}
+
+	}
+
+	/** @param status {@link #NONE} when no answer came */
+	private record Reply(int status, String retryAfter, byte[] body) {
+
+		boolean ok() {
+			return this.status >= 200 && this.status < 300;
+		}
+
+	}
+
+	/** @param token of this read alone, so that a check of another key cannot take it away */
+	private record Call(WatchKey key, LocalDate from, LocalDate to, LocalDate today, AtomicReference<Token> token) {
+	}
+
+	/** Ends the whole read. */
+	private static final class Ended extends RuntimeException {
+
+		private final transient Answer answer;
+
+		private Ended(Answer answer) {
+			super(answer.getClass().getSimpleName(), null, false, false);
+			this.answer = answer;
+		}
+
+	}
+
+	/** One kind could not be read. */
+	private static final class KindFailed extends RuntimeException {
+
+		private final int status;
+
+		private KindFailed(int status) {
+			super("status " + status, null, false, false);
+			this.status = status;
+		}
+
+	}
+
+	private final RestClient http;
+
+	private final JsonMapper json;
+
+	private final Clock clock;
+
+	private volatile Token token;
+
+	@Autowired
+	public GarminClient(@Value("${garmin.base-url:https://personal.connectapi.garmin.com}") String baseUrl,
+			JsonMapper json) {
+		this(baseUrl, json, Clock.systemUTC(), CONNECT, ANSWER);
+	}
+
+	public GarminClient(String baseUrl, JsonMapper json, Clock clock, Duration connect, Duration answer) {
+		JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(
+				HttpClient.newBuilder().connectTimeout(connect).build());
+		requests.setReadTimeout(answer);
+		this.http = RestClient.builder().baseUrl(baseUrl).requestFactory(requests).build();
+		this.json = json;
+		this.clock = clock;
+	}
+
+	@Override
+	public Mono<Check> check(WatchKey key) {
+		return Mono.<Check>fromCallable(() -> {
+			try {
+				this.token = exchange(key);
+				return new Accepted();
+			}
+			catch (Ended ended) {
+				return switch (ended.answer) {
+					case Refused refused -> refused;
+					case Limited limited -> limited;
+					case Unreachable unreachable -> unreachable;
+					case Read read -> throw new IllegalStateException("a check reads nothing");
+				};
+			}
+		}).subscribeOn(Schedulers.boundedElastic());
+	}
+
+	@Override
+	public Mono<Answer> read(WatchKey key, LocalDate from, LocalDate to, LocalDate today) {
+		if (to.isBefore(from) || !to.isBefore(from.plusDays(DAYS_PER_REQUEST))) {
+			return Mono.error(new IllegalArgumentException("a read takes 1 to " + DAYS_PER_REQUEST + " days"));
+		}
+		return Mono.fromCallable(() -> {
+			try {
+				return readAll(new Call(key, from, to, today, new AtomicReference<>(token(key))));
+			}
+			catch (Ended ended) {
+				return ended.answer;
+			}
+		}).subscribeOn(Schedulers.boundedElastic());
+	}
+
+	private Token token(WatchKey key) {
+		Token last = this.token;
+		if (last != null && last.key().equals(key)) {
+			return last;
+		}
+		Token next = exchange(key);
+		this.token = next;
+		return next;
+	}
+
+	private Answer readAll(Call call) {
+		Set<WatchKind> failed = EnumSet.noneOf(WatchKind.class);
+		Map<LocalDate, Integer> naps = new TreeMap<>();
+		Map<LocalDate, Night> nights = kind(WatchKind.sleep, failed, Map.of(), () -> nights(call, naps));
+		Map<LocalDate, Hrv> hrv = kind(WatchKind.hrv, failed, Map.of(), () -> hrv(call));
+		Map<LocalDate, BodyBattery> batteries = Map.of();
+		if (failed.contains(WatchKind.sleep)) {
+			// without the nights there is no bedtime to find a reading for
+			failed.add(WatchKind.bodyBattery);
+		}
+		else {
+			batteries = kind(WatchKind.bodyBattery, failed, Map.of(), () -> batteries(call, nights));
+		}
+		Set<LocalDate> withWatchData = new HashSet<>();
+		Map<LocalDate, Integer> resting = kind(WatchKind.restingHeartRate, failed, Map.of(),
+				() -> restingHeartRates(call, withWatchData));
+		Collection<Activity> activities = kind(WatchKind.activities, failed, List.of(), () -> activities(call));
+		if (failed.size() == WatchKind.values().length) {
+			return new Unreachable();
+		}
+		List<WatchDay> days = new ArrayList<>();
+		for (LocalDate date = call.from(); !date.isAfter(call.to()); date = date.plusDays(1)) {
+			WatchDay day = new WatchDay(date, nights.get(date), failed.contains(WatchKind.sleep) ? null : naps.get(date),
+					hrv.get(date), batteries.get(date), resting.get(date));
+			if (!day.equals(new WatchDay(date, null, null, null, null, null))) {
+				days.add(day);
+			}
+		}
+		log.info("Garmin read: {} days, {} activities, failed {}", days.size(), activities.size(), failed);
+		return new Read(new WatchReading(days, List.copyOf(activities), failed,
+				failed.contains(WatchKind.restingHeartRate) ? Set.of() : withWatchData));
+	}
+
+	private <T> T kind(WatchKind kind, Set<WatchKind> failed, T nothing, Supplier<T> read) {
+		try {
+			return read.get();
+		}
+		catch (KindFailed ex) {
+			log.warn("Garmin: {} could not be read, status {}", kind, ex.status);
+		}
+		catch (Rows.Unreadable | ArithmeticException ex) {
+			log.warn("Garmin: {} came in an unexpected shape", kind);
+		}
+		failed.add(kind);
+		return nothing;
+	}
+
+	private Map<LocalDate, Night> nights(Call call, Map<LocalDate, Integer> naps) {
+		Map<LocalDate, Night> nights = new TreeMap<>();
+		for (JsonNode row : daily(call, call.from(), "/sleep-service/sleep/dailySleepSummariesByDate")) {
+			LocalDate date = Rows.date(row, "calendarDate");
+			Instant start = Rows.instant(row.path("sleepStartTimestampGMT"));
+			Instant end = Rows.instant(row.path("sleepEndTimestampGMT"));
+			Long deep = Rows.seconds(row.path("deepSleepSeconds"));
+			Long light = Rows.seconds(row.path("lightSleepSeconds"));
+			Long rem = Rows.seconds(row.path("remSleepSeconds"));
+			if (start != null && end != null) {
+				nights.put(date,
+						Night.ofSeconds(start, end, deep, light, rem, Rows.seconds(row.path("awakeSleepSeconds")),
+								Rows.seconds(row.path("unmeasurableSleepSeconds")),
+								Rows.whole(row.path("sleepScores").path("overall").path("value"))));
+			}
+			else if (some(deep) || some(light) || some(rem)) {
+				throw new Rows.Unreadable();
+			}
+			Long nap = Rows.seconds(row.path("napTimeSeconds"));
+			if (some(nap) || nap != null && nights.containsKey(date)) {
+				naps.put(date, Math.toIntExact(Math.round(nap / 60.0)));
+			}
+		}
+		return nights;
+	}
+
+	private static boolean some(Long seconds) {
+		return seconds != null && seconds > 0;
+	}
+
+	private Map<LocalDate, Hrv> hrv(Call call) {
+		Map<LocalDate, Hrv> nights = new TreeMap<>();
+		for (JsonNode row : upToToday(call,
+				to -> rows(call, "/hrv-service/hrv/daily/{from}/{to}", call.from(), to))) {
+			JsonNode baseline = row.path("baseline");
+			Hrv hrv = new Hrv(Rows.whole(row.path("lastNightAvg")), Rows.whole(baseline.path("balancedLow")),
+					Rows.whole(baseline.path("balancedUpper")), Rows.word(row.path("status")));
+			if (!hrv.equals(new Hrv(null, null, null, null))) {
+				nights.put(Rows.date(row, "calendarDate"), hrv);
+			}
+		}
+		return nights;
+	}
+
+	/** The first night can begin on the evening before the range, so that day's report is read too. */
+	private Map<LocalDate, BodyBattery> batteries(Call call, Map<LocalDate, Night> nights) {
+		String path = "/wellness-service/wellness/bodyBattery/reports/daily";
+		LocalDate evening = call.from().minusDays(1);
+		List<JsonNode> reports = new ArrayList<>();
+		if (call.to().isBefore(evening.plusDays(DAYS_PER_REQUEST))) {
+			reports.addAll(daily(call, evening, path));
+		}
+		else {
+			reports.addAll(rows(call, path + "?startDate={from}&endDate={to}", evening, evening));
+			reports.addAll(daily(call, call.from(), path));
+		}
+		List<BodyBattery.Reading> readings = new ArrayList<>();
+		reports.forEach(report -> readings.addAll(readings(report)));
+		Map<LocalDate, BodyBattery> batteries = new TreeMap<>();
+		nights.forEach((date, night) -> {
+			BodyBattery battery = BodyBattery.of(night, readings);
+			if (battery != null) {
+				batteries.put(date, battery);
+			}
+		});
+		return batteries;
+	}
+
+	private static List<BodyBattery.Reading> readings(JsonNode report) {
+		JsonNode values = report.path("bodyBatteryValuesArray");
+		if (values.isMissingNode() || values.isNull() || values.isArray() && values.isEmpty()) {
+			return List.of();
+		}
+		int time = position(report, "timestamp");
+		int level = position(report, "bodyBatteryLevel");
+		List<BodyBattery.Reading> readings = new ArrayList<>();
+		for (JsonNode value : values) {
+			Instant at = Rows.instant(value.path(time));
+			Integer reading = Rows.whole(value.path(level));
+			if (at != null && reading != null && reading >= 0 && reading <= 100) {
+				readings.add(new BodyBattery.Reading(at, reading));
+			}
+		}
+		return readings;
+	}
+
+	private static int position(JsonNode report, String key) {
+		for (JsonNode descriptor : report.path("bodyBatteryValueDescriptorDTOList")) {
+			if (key.equals(Rows.word(descriptor.path("bodyBatteryValueDescriptorKey")))) {
+				Integer index = Rows.whole(descriptor.path("bodyBatteryValueDescriptorIndex"));
+				if (index != null) {
+					return index;
+				}
+			}
+		}
+		throw new Rows.Unreadable();
+	}
+
+	private Map<LocalDate, Integer> restingHeartRates(Call call, Set<LocalDate> withWatchData) {
+		Map<LocalDate, Integer> resting = new TreeMap<>();
+		for (JsonNode row : daily(call, call.from(), "/usersummary-service/v2/dailysummaries")) {
+			LocalDate date = Rows.date(row, "calendarDate");
+			if (row.path("includesWellnessData").asBoolean(false)) {
+				withWatchData.add(date);
+			}
+			Integer value = Rows.whole(row.path("heartRate").path("restingValue"));
+			if (value != null) {
+				resting.put(date, value);
+			}
+		}
+		return resting;
+	}
+
+	private Collection<Activity> activities(Call call) {
+		return upToToday(call, to -> {
+			Map<String, Activity> found = new LinkedHashMap<>();
+			int start = 0;
+			List<JsonNode> page;
+			do {
+				page = rows(call, "/activitylist-service/activities/search/activities"
+						+ "?start={start}&limit={limit}&startDate={from}&endDate={to}&excludeChildren=true", start,
+						PAGE, call.from(), to);
+				int before = found.size();
+				page.stream().map(GarminClient::activity).forEach(each -> found.put(each.id(), each));
+				if (!page.isEmpty() && found.size() == before) {
+					// the same page again: going on would never end
+					throw new Rows.Unreadable();
+				}
+				start += page.size();
+			}
+			while (page.size() >= PAGE);
+			found.values().removeIf(each -> each.day().isBefore(call.from()) || each.day().isAfter(call.to()));
+			return found.values();
+		});
+	}
+
+	private static Activity activity(JsonNode row) {
+		JsonNode id = row.path("activityId");
+		Instant start = Rows.instant(row.path("startTimeGMT"));
+		if (!id.isIntegralNumber() || start == null || Rows.dateTime(row.path("startTimeLocal")) == null) {
+			throw new Rows.Unreadable();
+		}
+		return new Activity(id.asString(), Rows.word(row.path("activityType").path("typeKey")), start,
+				Rows.dateTime(row.path("startTimeLocal")), Rows.seconds(row.path("duration")),
+				Rows.decimal(row.path("distance")), Rows.whole(row.path("calories")),
+				Rows.whole(row.path("bmrCalories")), Rows.whole(row.path("averageHR")), Rows.whole(row.path("maxHR")),
+				Rows.decimal(row.path("activityTrainingLoad")), Rows.decimal(row.path("aerobicTrainingEffect")),
+				Rows.decimal(row.path("anaerobicTrainingEffect")), Rows.word(row.path("trainingEffectLabel")));
+	}
+
+	private List<JsonNode> daily(Call call, LocalDate from, String path) {
+		return upToToday(call, to -> rows(call, path + "?startDate={from}&endDate={to}", from, to));
+	}
+
+	/** Garmin may refuse a range with a day that has not begun for the owner. */
+	private static <T> T upToToday(Call call, Function<LocalDate, T> read) {
+		try {
+			return read.apply(call.to());
+		}
+		catch (KindFailed ex) {
+			if (ex.status == BAD_REQUEST && call.to().isAfter(call.today()) && !call.from().isAfter(call.today())) {
+				return read.apply(call.today());
+			}
+			throw ex;
+		}
+	}
+
+	private List<JsonNode> rows(Call call, String uri, Object... variables) {
+		Reply reply = get(call, uri, variables);
+		if (reply.status() == UNAUTHORIZED) {
+			this.token = null;
+			call.token().set(token(call.key()));
+			reply = get(call, uri, variables);
+		}
+		if (reply.status() == TOO_MANY) {
+			throw new Ended(limited(reply));
+		}
+		if (reply.status() == NO_CONTENT) {
+			return List.of();
+		}
+		JsonNode answer = reply.ok() ? parse(reply) : null;
+		if (answer == null) {
+			throw new KindFailed(reply.status());
+		}
+		return Rows.of(answer);
+	}
+
+	private Reply get(Call call, String uri, Object... variables) {
+		return send(this.http.get().uri(uri, variables), "Bearer " + call.token().get().value());
+	}
+
+	private Token exchange(WatchKey key) {
+		if (!key.wellFormed()) {
+			throw new Ended(new Refused());
+		}
+		Reply reply = send(this.http.method(HttpMethod.POST)
+			.uri("/personalapitoken-service/personal-api/personal-api-key/token"), "ApiKey " + key.value());
+		if (!reply.ok()) {
+			log.warn("Garmin: no token, status {}", reply.status());
+		}
+		return switch (reply.status()) {
+			case BAD_REQUEST, UNAUTHORIZED, FORBIDDEN -> throw new Ended(new Refused());
+			case TOO_MANY -> throw new Ended(limited(reply));
+			default -> {
+				JsonNode answer = reply.ok() ? parse(reply) : null;
+				String value = answer == null ? null : Rows.word(answer.path("access_token"));
+				if (value == null || !new WatchKey(value).wellFormed()) {
+					throw new Ended(new Unreachable());
+				}
+				yield new Token(key, value);
+			}
+		};
+	}
+
+	private static Reply send(RestClient.RequestHeadersSpec<?> request, String authorization) {
+		try {
+			return request.header(HttpHeaders.AUTHORIZATION, authorization)
+				.exchange((sent, response) -> new Reply(response.getStatusCode().value(),
+						response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER), response.getBody().readAllBytes()));
+		}
+		catch (RestClientException ex) {
+			return new Reply(NONE, null, new byte[0]);
+		}
+	}
+
+	/** Null when it is no JSON; the parser's own message can quote the answer, so it goes no further. */
+	private JsonNode parse(Reply reply) {
+		try {
+			return this.json.readTree(reply.body());
+		}
+		catch (JacksonException ex) {
+			return null;
+		}
+	}
+
+	private Limited limited(Reply reply) {
+		Instant now = this.clock.instant();
+		Instant named = named(reply.retryAfter(), now);
+		return new Limited(named != null && named.isAfter(now) ? named : now.plus(WAIT));
+	}
+
+	private static Instant named(String retryAfter, Instant now) {
+		if (retryAfter == null) {
+			return null;
+		}
+		String text = retryAfter.strip();
+		try {
+			return text.chars().allMatch(Character::isDigit) ? now.plusSeconds(Long.parseLong(text))
+					: ZonedDateTime.parse(text, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
+		}
+		catch (DateTimeException | ArithmeticException | NumberFormatException ex) {
+			return null;
+		}
+	}
+
+}

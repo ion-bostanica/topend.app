@@ -8,6 +8,8 @@
 # The backup units stay stopped from before the load until it is complete: an erase marker would
 # otherwise replace every archive with a half-loaded database. Every erase that waits gets a new
 # seven days, so the service deletes nothing at its start that the owner could still undo (ADR 0020).
+# The sync with Garmin is stopped until the owner starts it, because the backup can hold a removed
+# key (ADR 0021).
 #
 # The tools write to restore.log (mode 600); this script prints only which step passed or failed,
 # never a record, a count or a key. TOPEND_ROOT, TOPEND_API and TOPEND_MONGO are set by the tests only.
@@ -125,6 +127,14 @@ new_deadlines='
     state: {$cond: [deleting, "waiting", "$state"]},
   }}]);'
 
+# The same change as the app's own stop. A backup without the document gets none.
+# shellcheck disable=SC2016
+stop_sync='
+  t.wearable_sync.updateOne({_id: "garmin"}, {
+    $set: {stoppedBy: "restore"},
+    $unset: {trouble: "", missing: "", againAt: ""},
+  });'
+
 in_container() { quiet docker exec -i "$mongo" bash -euo pipefail -c "$open_archive$1" < "$archive"; }
 
 case ${1:-} in
@@ -163,6 +173,8 @@ in_container "$load" || fail "the archive could not be loaded"
 say "the records are loaded"
 quiet as_topend "$new_deadlines" || fail "the waiting erases did not get their new seven days"
 say "every waiting erase has a new seven days"
+quiet as_topend "$stop_sync" || fail "the sync with Garmin could not be stopped"
+say "nothing is fetched from Garmin until you start the sync in Settings"
 
 state=restored
 say "restored: repeat every erase you made since that backup, its records are back"

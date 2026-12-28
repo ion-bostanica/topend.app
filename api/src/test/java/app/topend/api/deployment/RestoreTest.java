@@ -5,11 +5,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
@@ -22,6 +24,9 @@ import app.topend.api.data.application.port.out.EraseLedger.Erase;
 import app.topend.api.data.application.port.out.EraseLedger.State;
 import app.topend.api.data.application.port.out.Records;
 import app.topend.api.deployment.DatabaseMoveTest.Result;
+import app.topend.api.wearable.adapter.out.mongo.MongoSyncStateStore;
+import app.topend.api.wearable.domain.SyncState;
+import app.topend.api.wearable.domain.SyncState.StoppedBy;
 import com.mongodb.reactivestreams.client.MongoClient;
 import com.mongodb.reactivestreams.client.MongoClients;
 import org.junit.jupiter.api.AfterAll;
@@ -40,13 +45,16 @@ import static org.assertj.core.api.Assertions.within;
  * Runs deployment/topend-restore.sh against the mongo, backup and erase-backups services of
  * docker-compose.prod.yml in real containers, in a temporary folder. Only systemd is replaced: a
  * small systemctl writes down each call, and starting topend-erase.path with a marker there runs
- * the real replacement of the backups. A docker wrapper can hold the load or cut it off.
+ * the real replacement of the backups. A docker wrapper can hold the load, cut it
+ * off, or fail the stop of the sync.
  */
 class RestoreTest {
 
 	static final String MONGO = "topend-restore-test-mongo";
 
 	static final String API = "topend-restore-test-api";
+
+	static final String GARMIN_KEY = "abad1dea0garmin0key";
 
 	static final Duration SEVEN_DAYS = Duration.ofDays(7);
 
@@ -78,6 +86,8 @@ class RestoreTest {
 			  "cut the load:"*mongorestore*)
 			    head -c 100000 | "$REAL_DOCKER" "$@"
 			    exit ;;
+			  "fail the stop of the sync:"*wearable_sync*)
+			    exit 1 ;;
 			esac
 			exec "$REAL_DOCKER" "$@"
 			""";
@@ -303,6 +313,64 @@ class RestoreTest {
 		assertThat(eval("print(t.meals.countDocuments({}))")).isEqualTo("13");
 	}
 
+	@Test
+	void aRunningSyncIsStoppedByTheRestoreAndKeepsItsKeyAndRecords() throws Exception {
+		insertSync("trouble: 'limited', missing: ['sleep'], againAt: new Date('2026-02-01T09:00:00Z')");
+		String archive = backup();
+		eval("t.wearable_sync.updateOne({_id: 'garmin'}, {$unset: {key: '', lastDay: ''}});"
+				+ " t.wearable_days.deleteMany({}); t.wearable_activities.deleteMany({})");
+
+		Result result = restored(archive);
+
+		assertThat(result.output()).contains("nothing is fetched from Garmin until you start the sync in Settings");
+		assertStoppedByTheRestore();
+		assertThat(eval("print(t.wearable_days.find().toArray().map(d => d._id + d.note).join(),"
+				+ " t.wearable_activities.find().toArray().map(a => a._id + a.note).join())"))
+			.isEqualTo("2026-01-31kept activity-1kept");
+	}
+
+	@Test
+	void aSyncStoppedByAnEraseStaysStopped() throws Exception {
+		insertSync("stoppedBy: 'erase'");
+		String archive = backup();
+		eval("t.wearable_sync.updateOne({_id: 'garmin'}, {$unset: {stoppedBy: ''}})");
+
+		restored(archive);
+
+		assertStoppedByTheRestore();
+	}
+
+	@Test
+	void aBackupFromBeforeTheSyncGetsNoSync() throws Exception {
+		String archive = backup();
+		insertSync("");
+
+		restored(archive);
+
+		assertThat(eval("print(t.getCollectionNames().sort().join())")).isEqualTo("meals,photos");
+		assertHoldsTheBackup();
+	}
+
+	@Test
+	void aSyncThatCannotBeStoppedIsNoFinishedRestore() throws Exception {
+		insertSync("");
+		String archive = backup();
+		Files.writeString(root.resolve("fault"), "fail the stop of the sync");
+
+		Result result = restore(archive);
+
+		assertThat(result.exit()).as(withLog(result)).isEqualTo(1);
+		assertThat(result.output())
+			.contains("the sync with Garmin could not be stopped", "TopEnd and the backup units stay stopped")
+			.doesNotContain("restored", "nothing is fetched", "start TopEnd now");
+		assertThat(calls()).doesNotContain("start ");
+		assertThat(archives()).containsExactly(archive);
+
+		Files.delete(root.resolve("fault"));
+		restored(archive);
+		assertStoppedByTheRestore();
+	}
+
 	interface Check {
 
 		void run(ReactiveMongoTemplate mongo, EraseService service) throws Exception;
@@ -342,7 +410,7 @@ class RestoreTest {
 		try (MongoClient client = MongoClients
 			.create("mongodb://topend:" + DatabaseMoveTest.PASSWORD + "@" + address + "/topend?authSource=topend")) {
 			ReactiveMongoTemplate mongo = new ReactiveMongoTemplate(client, "topend");
-			check.run(mongo, new EraseService(List.of(meals), new MongoEraseLedger(mongo),
+			check.run(mongo, new EraseService(List.of(meals), List.of(), new MongoEraseLedger(mongo),
 					new MongoErasedRecords(mongo), backups));
 		}
 	}
@@ -365,6 +433,28 @@ class RestoreTest {
 				t.erased_meals.insertOne({_id: {erase: '%1$s', id: 'of-%1$s'},
 				  doc: {_id: 'of-%1$s', savedAt: new Date('2026-01-01T00:00:00Z')}});
 				""".formatted(id, state, due.toMillis()));
+	}
+
+	/** A sync with its key and first day, one day and one activity; {@code more} adds fields to its state. */
+	static void insertSync(String more) throws Exception {
+		eval("""
+				t.wearable_sync.insertOne({_id: 'garmin', key: '%s', lastDay: '2027-01-31', firstDay: '2026-01-01',
+				  lastSyncAt: new Date('2026-02-01T08:00:00Z'), morningOf: '2026-02-01', %s});
+				t.wearable_days.insertOne({_id: '2026-01-31', note: 'kept'});
+				t.wearable_activities.insertOne({_id: 'activity-1', note: 'kept'});
+				""".formatted(GARMIN_KEY, more));
+	}
+
+	/** All else in the state of {@link #insertSync} is as it was, without the trouble of the last run. */
+	static void assertStoppedByTheRestore() throws Exception {
+		withTheService((mongo, service) -> {
+			MongoSyncStateStore sync = new MongoSyncStateStore(mongo);
+			assertThat(sync.state().block(Duration.ofSeconds(30)))
+				.isEqualTo(new SyncState(true, LocalDate.parse("2027-01-31"), LocalDate.parse("2026-01-01"),
+						StoppedBy.restore, null, Set.of(), null, Instant.parse("2026-02-01T08:00:00Z"),
+						LocalDate.parse("2026-02-01")));
+			assertThat(sync.key().block(Duration.ofSeconds(30)).value()).isEqualTo(GARMIN_KEY);
+		});
 	}
 
 	void assertLeavesTheDatabase(Result result) throws Exception {
@@ -496,13 +586,16 @@ class RestoreTest {
 		return DatabaseMoveTest.finish(launch(command));
 	}
 
-	/** Every restore ends here: what it prints is checked for records, counts, keys and passwords. */
+	/** Every restore ends here: what it prints is checked for records, counts, keys and passwords, its log for the Garmin key. */
 	static Result finish(Process restore) throws Exception {
 		Result result = DatabaseMoveTest.finish(restore);
 		assertThat(result.output())
 			.doesNotContain(DatabaseMoveTest.WORD, DatabaseMoveTest.KEY, DatabaseMoveTest.OTHER_KEY,
-					DatabaseMoveTest.PASSWORD, DatabaseMoveTest.ROOT_PASSWORD)
+					DatabaseMoveTest.PASSWORD, DatabaseMoveTest.ROOT_PASSWORD, GARMIN_KEY)
 			.doesNotContainPattern("\\d");
+		if (Files.exists(root.resolve("restore.log"))) {
+			assertThat(Files.readString(root.resolve("restore.log"))).doesNotContain(GARMIN_KEY);
+		}
 		return result;
 	}
 

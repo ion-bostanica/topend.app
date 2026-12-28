@@ -16,10 +16,13 @@ const MEAL = {id: 'm1', proposalId: 'p1', source: 'typed', author: 'sub-1', eate
   totals: {kcal: 380, proteinG: 13, carbsG: 60, fatG: 7}, aiError: null, changedAt: null, deleted: false};
 const plan = (id, name) => ({id, kind: 'supplement', name, purpose: null, start: '2026-12-01', ended: false, versions: [{versionId: `${id}-1`, from: '2026-12-01', countedFrom: null, kind: 'supplement', name, purpose: null, note: null, unit: 'mg', doses: [{day: '2026-12-01', amount: 300}], schedule: 'daily', weekdays: [], every: null, parts: [{part: 'bedtime', time: null}], end: null, steps: []}]});
 const MAGNESIUM = plan('mag', 'Magnesium'), ZINC = plan('zin', 'Zinc');
-const COUNTS = {meals: {meals: 1, mealVersions: 3}, targets: {profile: 1, settings: 2}, care: {planVersions: 3, careMarks: 8, careUses: 1}};
-const NOTHING = {plans: [], bodyData: false, meals: 0};
+const COUNTS = {meals: {meals: 1, mealVersions: 3}, targets: {profile: 1, settings: 2}, care: {planVersions: 3, careMarks: 8, careUses: 1}, sleep: {watchDays: 12, activities: 1}};
+const NOTHING = {plans: [], bodyData: false, meals: 0, days: 0};
 const erase = (id, part, erasedAt, more = {}) => ({id, part, erasedAt, deleteAt: new Date(Date.parse(erasedAt) + 7 * DAY).toISOString(), state: 'waiting', added: NOTHING, ...more});
-const CARE = erase('w1', 'care', '2026-12-21T17:40:00Z'), MEALS = erase('w2', 'meals', '2026-12-23T08:15:00Z');
+const CARE = erase('w1', 'care', '2026-12-21T17:40:00Z'), MEALS = erase('w2', 'meals', '2026-12-23T08:15:00Z'), SLEEP = erase('w4', 'sleep', '2026-12-21T17:40:00Z');
+const WATCH = 'every night with its recovery measures and every activity from your watch';
+const SLEEP_STAYS = 'The sync stops until you start it again. Past calorie targets use the planned training again. Garmin keeps its own copy. Your meals, targets, medication and care stay.';
+const ALL_STAYS = 'The sync stops, and your Garmin key is deleted at once: an undo does not bring it back. Encrypted backups keep the key, normally for seven days. Garmin keeps its own copy of your data.';
 const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
 
 // A fake service that sets records aside per erase and brings them back. `answer` replaces the next answer to an erase, an undo or a deletion:
@@ -108,30 +111,44 @@ const deleteIt = (page, name) => row(page, name).getByRole('button', {name: /^De
 // ---------- each drawn state, with the accessibility check ----------
 const DRAWN = {
   data: {act: async page => {
-    await expect(page.locator('#se-part')).toContainText(`erase meals, targets, medication and care, or everything. You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} Medication and care are not sent to them.`);
+    await expect(page.locator('#se-part')).toContainText(`erase meals, targets, medication and care, sleep and training, or everything. You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} Medication, care, sleep and training are not sent to them. Your Garmin key is not in the export.`);
     await expect(waiting(page)).toHaveCount(0);
   }},
   erase: {act: async page => {
     await page.getByRole('button', {name: 'Erase my data'}).click();
+    const UNSENT = 'What is not sent yet stays on this device until you send or discard it.', MARKS = 'Marks not sent yet are deleted from this device at once, and an undo does not bring them back. A meal not sent yet stays on this device until you send or discard it.';
     const says = {
-      Meals: ['every meal with its earlier versions', 'What is not sent yet stays on this device', 'Erase meals'],
-      Targets: ['TopEnd asks for your body data again before it shows them.', 'What is not sent yet stays on this device', 'Erase targets'],
-      'Medication and care': ['every plan and routine with its earlier versions, and every mark and logged use. Your meals and targets stay.', 'Marks not sent yet are deleted from this device at once, and an undo does not bring them back. A meal not sent yet stays', 'Erase medication and care'],
-      Everything: ['every meal photo, your body data and every settings version, and every plan and routine', 'Marks not sent yet are deleted from this device at once', 'Erase everything'],
+      Meals: ['every meal with its earlier versions, every AI proposal and every meal photo', 'Your targets, medication, care, sleep and training stay.', UNSENT, 'Erase meals'],
+      Targets: ['your body data and every settings version', 'Your meals, medication, care, sleep and training stay. TopEnd asks for your body data again, and syncs with Garmin only after that.', UNSENT, 'Erase targets'],
+      'Medication and care': ['every plan and routine with its earlier versions, and every mark and logged use', 'Your meals, targets, sleep and training stay.', MARKS, 'Erase medication and care'],
+      'Sleep and training': [WATCH, SLEEP_STAYS, UNSENT, 'Erase sleep and training'],
+      Everything: [`every meal, AI proposal and meal photo, your body data and settings, every plan, routine and mark, and ${WATCH}`, ALL_STAYS, MARKS, 'Erase everything'],
     };
-    await expect(sheet(page).getByRole('radio')).toHaveCount(4);
-    for (const [part, [what, unsent, name]] of Object.entries(says)) {
+    await expect(sheet(page).getByRole('radio')).toHaveCount(5);
+    for (const [part, [what, stay, unsent, name]] of Object.entries(says)) {
       await sheet(page).getByRole('radio', {name: part}).check();
-      await expect(page.locator('#er-what')).toContainText(what);
-      await expect(page.locator('#er-unsent')).toContainText(unsent);
+      await expect(page.locator('#er-what')).toHaveText(`This removes ${what}.`);
+      await expect(page.locator('#er-stay')).toHaveText(stay);
+      await expect(page.locator('#er-unsent')).toHaveText(unsent);
       await expect(sheet(page).getByRole('button').nth(1)).toHaveText('Export my data');
       await expect(sheet(page).getByRole('button').nth(2)).toHaveText(name);
     }
   }},
+  'erase-all': {act: async page => {
+    await page.getByRole('button', {name: 'Erase my data'}).click();
+    await sheet(page).getByRole('radio', {name: 'Everything'}).check();
+    await press(page, 'Erase everything');
+    await expect(sheet(page).getByRole('heading', {name: 'Erase all your data?'})).toBeVisible();
+    await expect(sheet(page)).toContainText(ALL_STAYS);
+    await expect(sheet(page)).toContainText(AI_COPIES);
+  }},
   'erase-ask': {act: async page => {
     await page.getByRole('button', {name: 'Erase my data'}).click();
-    await sheet(page).getByRole('radio', {name: 'Medication and care'}).check();
-    await press(page, 'Erase medication and care');
+    await sheet(page).getByRole('radio', {name: 'Sleep and training'}).check();
+    await press(page, 'Erase sleep and training');
+    await expect(sheet(page).getByRole('heading', {name: 'Erase sleep and training?'})).toBeVisible();
+    await expect(sheet(page)).toContainText(`This removes ${WATCH}.`);
+    await expect(sheet(page)).toContainText(SLEEP_STAYS);
     await expect(sheet(page)).toContainText('You can undo it until Wed 30 Dec at 13:20. Then the records are deleted for good, from the backups too.');
     await expect(sheet(page)).not.toContainText('AI providers');
   }},
@@ -150,7 +167,13 @@ const DRAWN = {
     await expect(sheet(page)).toContainText('This deletes every plan and routine with its earlier versions, and every mark and logged use, as erased on Mon 21 Dec.');
     await expect(sheet(page)).toContainText('This cannot be undone. The backups are replaced too.');
   }},
-  'undo-ask': {erases: [{...CARE, added: {...NOTHING, plans: ['Magnesium']}}, MEALS], act: async page => {
+  'undo-ask': {erases: [{...SLEEP, added: {...NOTHING, days: 3}}, MEALS], act: async page => {
+    await undoIt(page, 'Sleep and training');
+    await expect(sheet(page).getByRole('heading', {name: 'Undo erasing sleep and training?'})).toBeVisible();
+    await expect(sheet(page)).toContainText('Your nights and activities come back.');
+    await expect(sheet(page)).toContainText('Since the erase TopEnd has fetched 3 days from Garmin again. For those days the newer record stays.');
+  }},
+  'undo-ask-plans': {erases: [{...CARE, added: {...NOTHING, plans: ['Magnesium']}}, MEALS], act: async page => {
     await undoIt(page, 'Medication and care');
     await expect(sheet(page)).toContainText('You added something since you erased Mon 21 Dec. It stays.');
     await expect(sheet(page)).toContainText('The erased plans come back beside Magnesium.');
@@ -259,7 +282,7 @@ for (const [what, part, added, texts] of [
   ['plans', 'care', {...NOTHING, plans: ['Magnesium', '<b>Zinc</b>']}, [`The erased plans come back beside Magnesium and <b>Zinc</b>. ${PLANS_TEXT}`]],
   ['body data', 'targets', {...NOTHING, bodyData: true}, ['Your newer body data keeps counting for your targets. The earlier values come back in the history.']],
   ['two meals', 'meals', {...NOTHING, meals: 2}, ['2 meals were logged since, and they stay.']],
-  ['all of them', 'all', {plans: ['Magnesium'], bodyData: true, meals: 1}, ['Your newer body data keeps counting for your targets.', 'The erased plans come back beside Magnesium.', '1 meal was logged since, and it stays.']],
+  ['days and all the others', 'all', {plans: ['Magnesium'], bodyData: true, meals: 1, days: 2}, ['Since the erase TopEnd has fetched 2 days from Garmin again. For those days the newer record stays.', 'Your newer body data keeps counting for your targets.', 'The erased plans come back beside Magnesium.', '1 meal was logged since, and it stays.']],
 ]) {
   test(`an undo with ${what} added since names it and asks first (R106, AE4, AE6)`, async ({page}) => {
     const service = await open(page, {erases: [erase('w1', part, '2026-12-21T17:40:00Z', {added})]});
@@ -277,6 +300,42 @@ for (const [what, part, added, texts] of [
     expect(service.calls).toEqual(['undo w1']);
   });
 }
+
+for (const [days, text] of [[1, 'Since the erase TopEnd has fetched 1 day from Garmin again. For that day the newer record stays.'], [41, 'Since the erase TopEnd has fetched 41 days from Garmin again. For those days the newer record stays.']]) {
+  test(`an undo of sleep and training after ${days} fetched again says so first (R122)`, async ({page}) => {
+    const service = await open(page, {erases: [{...SLEEP, added: {...NOTHING, days}}]});
+    await undoIt(page, 'Sleep and training');
+    await expect(sheet(page)).toContainText(text);
+    await press(page, 'Not now');
+    await expect(sheet(page)).toHaveCount(0);
+    expect(service.calls).toEqual([]);
+    await undoIt(page, 'Sleep and training');
+    await press(page, 'Undo the erase');
+    await expect(message(page)).toContainText('Your nights and activities are back.');
+    expect(service.calls).toEqual(['undo w4']);
+  });
+}
+
+test('an undo of sleep and training with nothing fetched since asks nothing (R122)', async ({page}) => {
+  const service = await open(page, {erases: [SLEEP]});
+  await undoIt(page, 'Sleep and training');
+  await expect(message(page)).toContainText('Your nights and activities are back.');
+  await expect(sheet(page)).toHaveCount(0);
+  expect(service.calls).toEqual(['undo w4']);
+});
+
+test('an erase of sleep and training counts days and activities, and keeps waiting marks and the meals (R121)', async ({page}) => {
+  const service = await open(page);
+  await keepOnDevice(page);
+  await eraseIt(page, 'Sleep and training', 'Erase sleep and training');
+  await expect(message(page)).toContainText('Sleep and training erased');
+  await expect(message(page)).toContainText('Erased: 12 days and 1 activity. You can undo it until Wed 30 Dec at 13:20, in Settings under Your data.');
+  await expect(message(page)).not.toContainText('AI providers');
+  await expect(row(page, 'Sleep and training')).toContainText('You can undo it until Wed 30 Dec at 13:20.');
+  await expect(page.locator('.se-grid')).toBeVisible();
+  expect(service.calls).toEqual(['erase sleep sleep']);
+  expect(await onDevice(page)).toEqual([['mark', 'typed', 'use'], true]);
+});
 
 test('what was added after the list was drawn is still asked about (AE6)', async ({page}) => {
   const service = await open(page, {erases: [MEALS]});

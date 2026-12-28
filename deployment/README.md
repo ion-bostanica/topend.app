@@ -428,7 +428,8 @@ bash deployment/topend-restore.sh topend-<UTC time>.archive.gz.gpg
 It stops the backup units, waits for a run of theirs, and holds the backup lock to the end, so an
 erase marker cannot replace the backups with a half-loaded database. Every erase that waited in the
 backup, also one whose time was over, gets **a new seven days** from the restore. An undo that was
-under way goes on.
+under way goes on. The sync with Garmin is stopped, so nothing is fetched with a key you may have
+removed since; the nights and activities of the backup stay.
 
 When it says that the backup units run again:
 
@@ -436,15 +437,21 @@ When it says that the backup units run again:
 2. **Repeat every erase made since that backup.** The backup does not know them, so their records are
    back: in the app, erase the same parts again. An erase you ended with **Delete now** since that
    backup is waiting or back too: end it again. One you undid since can be waiting again: undo it again.
+3. **Check the Garmin key** in the app, Settings, Garmin. The key is in the backup too: one you removed
+   since that backup is back until you remove it again, and one you replaced since is the old one again,
+   so enter the new one.
+4. Start the sync there with **Start again**, when you want it. Until then it stays stopped, also after
+   a new key and a restart of TopEnd.
 
 When it fails, it says which of the two holds, and `/srv/topend/restore.log` has the detail:
 
 - **The records are as they were** (another key, or a damaged archive): run it with another archive,
   or go back to the present records:
   `systemctl --user restart topend.service && systemctl --user start topend-backup.timer topend-erase.path`.
-- **The records are not complete** (the load failed): every backup is still there. TopEnd and the
-  backup units stay stopped; do not start them, a start could delete erased records or replace the
-  backups. Run the restore again, with the same or another archive.
+- **The records are not complete** (the load failed, or a step after it: the new seven days or the stop
+  of the sync): every backup is still there. TopEnd and the backup units stay stopped; do not start
+  them, a start could delete erased records, fetch from Garmin or replace the backups. Run
+  the restore again, with the same or another archive.
 
 **The server is lost.** Before the first deploy on the new one, download the newest archive from the
 bucket in the Oracle console (Object Storage → the bucket → the object → Download): the new, empty
