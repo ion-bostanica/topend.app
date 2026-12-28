@@ -302,8 +302,13 @@ public class GarminClient implements WatchSource {
 				to -> rows(call, "/hrv-service/hrv/daily/{from}/{to}", call.from(), to))) {
 			Hrv hrv = new Hrv(Rows.whole(row, "lastNightAvg"), Rows.whole(row, "baseline.balancedLow"),
 					Rows.whole(row, "baseline.balancedUpper"), Rows.word(row.path("status")));
-			if (!hrv.equals(new Hrv(null, null, null, null))) {
-				nights.put(Rows.date(row, "calendarDate", true), hrv);
+			if (hrv.equals(new Hrv(null, null, null, null))) {
+				continue;
+			}
+			LocalDate date = Rows.date(row, "calendarDate",
+					hrv.lastNight() != null || hrv.balancedLow() != null || hrv.balancedHigh() != null);
+			if (date != null) {
+				nights.put(date, hrv);
 			}
 		}
 		return nights;
@@ -322,7 +327,7 @@ public class GarminClient implements WatchSource {
 			reports.addAll(daily(call, call.from(), path));
 		}
 		List<BodyBattery.Reading> readings = new ArrayList<>();
-		reports.forEach(report -> readings.addAll(readings(report)));
+		reports.forEach(report -> readings.addAll(BodyBatteryReport.readings(report)));
 		Map<LocalDate, BodyBattery> batteries = new TreeMap<>();
 		nights.forEach((date, night) -> {
 			BodyBattery battery = BodyBattery.of(night, readings);
@@ -331,36 +336,6 @@ public class GarminClient implements WatchSource {
 			}
 		});
 		return batteries;
-	}
-
-	private static List<BodyBattery.Reading> readings(JsonNode report) {
-		JsonNode values = report.path("bodyBatteryValuesArray");
-		if (values.isMissingNode() || values.isNull() || values.isArray() && values.isEmpty()) {
-			return List.of();
-		}
-		int time = position(report, "timestamp");
-		int level = position(report, "bodyBatteryLevel");
-		List<BodyBattery.Reading> readings = new ArrayList<>();
-		for (JsonNode value : values) {
-			Instant at = Rows.toInstant(value.path(time), "bodyBatteryValuesArray");
-			Integer reading = Rows.toWhole(value.path(level), "bodyBatteryValuesArray");
-			if (at != null && reading != null && reading >= 0 && reading <= 100) {
-				readings.add(new BodyBattery.Reading(at, reading));
-			}
-		}
-		return readings;
-	}
-
-	private static int position(JsonNode report, String key) {
-		for (JsonNode descriptor : report.path("bodyBatteryValueDescriptorDTOList")) {
-			if (key.equals(Rows.word(descriptor.path("bodyBatteryValueDescriptorKey")))) {
-				Integer index = Rows.whole(descriptor, "bodyBatteryValueDescriptorIndex");
-				if (index != null) {
-					return index;
-				}
-			}
-		}
-		throw new Rows.Unreadable("bodyBatteryValueDescriptorDTOList");
 	}
 
 	private Map<LocalDate, Integer> restingHeartRates(Call call, Set<LocalDate> withWatchData) {

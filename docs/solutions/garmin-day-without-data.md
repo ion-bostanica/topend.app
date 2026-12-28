@@ -31,4 +31,19 @@ a 5xx or no answer, never again on a 4xx. The page names the missing measures.
 For a list of days from an outside service, test the day without data as that
 service sends it, and let the reader's error name the field.
 
+## The same fault again: Body Battery
+
+Later that day the nights were read and Body Battery was not. The reader of its
+reports demanded both column names from `bodyBatteryValueDescriptorDTOList` for
+every report with rows, and Garmin does not always send them, so one report
+failed all of them. The answer was not seen here either; other open-source
+clients handle a missing list. `BodyBatteryReport` now passes over a report
+without any level before it looks at the names, recognises the columns from the
+rows when there is no doubt, and otherwise logs the structure without a value.
+The other readers were checked with it: a null row, a null `hrvSummaries` and a
+heart rate variability row with a status only count as no data.
+
+When one reader of a service is fixed for a day without data, check every other
+reader for what it demands before it knows that the day has data.
+
 Enforced by: api/src/test/java/app/topend/api/wearable/adapter/out/garmin/GarminClientTest.java

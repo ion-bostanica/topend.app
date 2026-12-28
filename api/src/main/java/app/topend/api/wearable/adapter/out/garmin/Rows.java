@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode;
  */
 final class Rows {
 
-	/** Carries the name of the field that did not fit, and no text of the answer. */
+	/** Carries the name of the field that did not fit, or the structure around it, and never a value. */
 	static final class Unreadable extends RuntimeException {
 
 		private final String field;
@@ -33,14 +33,23 @@ final class Rows {
 
 	}
 
+	/** The one list that Garmin puts inside an object; null there is no data for any day. */
+	private static final String WRAPPED = "hrvSummaries";
+
 	private Rows() {
 	}
 
-	/** The rows of a list, or of the one list inside an object. */
+	/**
+	 * The rows of a list, or of the one list inside an object. A row that is null stays in, as a day without
+	 * data.
+	 */
 	static List<JsonNode> of(JsonNode answer) {
 		JsonNode list = answer;
 		if (answer.isObject()) {
 			List<JsonNode> lists = answer.values().stream().filter(JsonNode::isArray).toList();
+			if (lists.isEmpty() && answer.path(WRAPPED).isNull()) {
+				return List.of();
+			}
 			if (lists.size() != 1) {
 				throw new Unreadable("the list");
 			}
@@ -51,7 +60,7 @@ final class Rows {
 		}
 		List<JsonNode> rows = new ArrayList<>();
 		for (JsonNode row : list) {
-			if (!row.isObject()) {
+			if (!row.isObject() && !row.isNull()) {
 				throw new Unreadable("a row of the list");
 			}
 			rows.add(row);
