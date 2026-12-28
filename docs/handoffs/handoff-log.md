@@ -317,3 +317,6 @@ item: 2026-12-28-001-feat-garmin-connection-plan
 ## 📌 2026-12-28T15:51Z — CLAIM — Ion Bostanica (Europe/Chisinau)
 session: 597443b3-874d-4e77-8478-03e7c331b23d
 - claimed: fix/fix-garmin-token-answer — branch fix/fix-garmin-token-answer — Garmin cannot be connected: the token answer is plain text, not JSON
+
+## 📌 2026-12-28T16:07Z — CLAIM — Ion Bostanica (Europe/Chisinau)
+- released: fix/fix-garmin-token-answer — branch fix/fix-garmin-token-answer — done
