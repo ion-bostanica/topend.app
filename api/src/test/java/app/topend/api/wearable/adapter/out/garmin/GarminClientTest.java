@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.LongStream;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -200,7 +202,8 @@ class GarminClientTest {
 			"sleep|{\"calendarDate\":\"2026-12-28\",\"napTimeSeconds\":43210000000000}|napTimeSeconds",
 			"sleep|{\"calendarDate\":\"2026-12-28\",\"sleepScores\":{\"overall\":{\"value\":43210000000000}}}|sleepScores.overall.value",
 			"hrv|{\"lastNightAvg\":4321}|calendarDate",
-			"bodyBattery|{\"bodyBatteryValuesArray\":[[4321,4321]]}|bodyBatteryValueDescriptorDTOList",
+			"bodyBattery|{\"bodyBatteryValuesArray\":[[4321,4321]]}|bodyBatteryValueDescriptorDTOList (descriptors missing, no date, 2 columns: number, number)",
+			"bodyBattery|{\"bodyBatteryValuesArray\":4321}|bodyBatteryValuesArray",
 			"restingHeartRate|{\"calendarDate\":null,\"heartRate\":{\"restingValue\":4321}}|calendarDate",
 			"restingHeartRate|{\"includesWellnessData\":true}|calendarDate",
 			"activities|{\"activityId\":4321,\"startTimeGMT\":\"2026-12-28 06:00:00\"}|startTimeLocal" })
@@ -255,17 +258,171 @@ class GarminClientTest {
 	}
 
 	@Test
-	void anEmptyListOfBodyBatteryIsNoDataAndOneWithoutDescriptorsIsAFailure() {
+	void anEmptyListOfBodyBatteryIsNoData() {
 		this.garmin.answer(WatchKind.bodyBattery,
 				request -> Response.ok("[{\"date\":\"2026-12-28\",\"bodyBatteryValuesArray\":[]}]"));
+
 		assertThat(read(TODAY, TODAY)).satisfies(reading -> {
 			assertThat(reading.failed()).isEmpty();
 			assertThat(reading.days().getFirst().bodyBattery()).isNull();
 		});
+	}
 
-		this.garmin.answer(WatchKind.bodyBattery,
-				request -> Response.ok("[{\"date\":\"2026-12-28\",\"bodyBatteryValuesArray\":[[1,2]]}]"));
-		assertThat(read(TODAY, TODAY).failed()).containsExactly(WatchKind.bodyBattery);
+	/** Bedtime and waking of the night to 28 December, and ten minutes after waking. */
+	private static final String BEDTIME = String.valueOf(Instant.parse("2026-12-27T22:30:00Z").toEpochMilli());
+
+	private static final String WAKING = String.valueOf(Instant.parse("2026-12-28T06:10:00Z").toEpochMilli());
+
+	private static final String LATER = String.valueOf(Instant.parse("2026-12-28T06:20:00Z").toEpochMilli());
+
+	private static final String NO_INDEX = """
+			[{"bodyBatteryValueDescriptorKey":"timestamp"},
+			{"bodyBatteryValueDescriptorIndex":null,"bodyBatteryValueDescriptorKey":"bodyBatteryLevel"}]""";
+
+	/** @param descriptors null leaves the list out */
+	private static String report(String descriptors, String rows) {
+		return "{\"date\":\"2026-12-28\","
+				+ (descriptors == null ? "" : "\"bodyBatteryValueDescriptorDTOList\":" + descriptors + ",")
+				+ "\"bodyBatteryValuesArray\":" + rows + "}";
+	}
+
+	private WatchReading readBattery(String... reports) {
+		this.garmin.answer(WatchKind.bodyBattery, request -> Response.ok(FakeGarmin.list(List.of(reports), each -> each)));
+		return read(TODAY, TODAY);
+	}
+
+	private static List<String> unusableDescriptors() {
+		return Arrays.asList(null, "null", "[]", NO_INDEX,
+				"[{\"bodyBatteryValueDescriptorIndex\":0,\"bodyBatteryValueDescriptorKey\":\"timestamp\"}]");
+	}
+
+	@ParameterizedTest
+	@MethodSource("unusableDescriptors")
+	void bodyBatteryWithoutUsableDescriptorsIsReadFromItsTwoColumns(String descriptors) {
+		WatchReading reading = readBattery(report(descriptors, "[[%s,23],null,[],[null,null],[%s,null],[%s,81]]"
+			.formatted(BEDTIME, WAKING, LATER)));
+
+		assertThat(reading.failed()).isEmpty();
+		assertThat(reading.days().getFirst().bodyBattery()).isEqualTo(new BodyBattery(23, 81));
+	}
+
+	@ParameterizedTest
+	@MethodSource("unusableDescriptors")
+	void bodyBatteryWithoutUsableDescriptorsIsReadFromTheFourDocumentedColumns(String descriptors) {
+		WatchReading reading = readBattery(
+				report(descriptors, """
+						[["2026-12-27T22:30:00","MEASURED",23,2.0],[%s,null,null,null],["2026-12-28 06:15:00","NEW",null,2.0],
+						[%s,"MEASURED",81,2.0]]""".formatted(WAKING, LATER)));
+
+		assertThat(reading.failed()).isEmpty();
+		assertThat(reading.days().getFirst().bodyBattery()).isEqualTo(new BodyBattery(23, 81));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "[null]", "[[]]", "[[null,null]]", "[null,[],[null,null,null,null]]",
+			"[[1798438200000,null]]", "[[null,1798438200000]]", "[[\"2026-12-28T06:10:00\",null,null,null]]" })
+	void bodyBatteryWithoutALevelIsNoDataWhateverTheDescriptorsSay(String rows) {
+		for (String descriptors : unusableDescriptors()) {
+			WatchReading reading = readBattery(report(descriptors, rows));
+
+			assertThat(reading.failed()).as(descriptors).isEmpty();
+			assertThat(reading.days().getFirst().bodyBattery()).isNull();
+		}
+		assertThat(readBattery("{\"bodyBatteryValuesArray\":" + rows + "}").failed()).isEmpty();
+	}
+
+	@Test
+	void aLevelOutsideItsRangeIsIgnoredWhenTheDescriptorsNameIt() {
+		WatchReading reading = readBattery(report("""
+				[{"bodyBatteryValueDescriptorIndex":0,"bodyBatteryValueDescriptorKey":"timestamp"},
+				{"bodyBatteryValueDescriptorIndex":1,"bodyBatteryValueDescriptorKey":"bodyBatteryLevel"}]""",
+				"[[%s,-1],[%s,101],[%s,81]]".formatted(BEDTIME, WAKING, LATER)));
+
+		assertThat(reading.failed()).isEmpty();
+		assertThat(reading.days().getFirst().bodyBattery()).isEqualTo(new BodyBattery(null, 81));
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', nullValues = "-", value = {
+			"-|[[43,1798438200000]]|descriptors missing, 2 columns: number, number",
+			"-|[[43,null]]|descriptors missing, 2 columns: number, null",
+			"null|[[1798438200000,43],[1798438200000,-43]]|descriptors null, 2 columns: number, number",
+			"null|[[1798438200000,143]]|descriptors null, 2 columns: number, number",
+			"[]|[[1798438200000,43,43]]|descriptors empty, 3 columns: number, number, number",
+			"[]|[[1798438200000,43],[1798438200000,\"Oldtown\",43,43]]|descriptors empty, 2 to 4 columns: number, number/text, number, number",
+			"[]|[[1798438200000,43,\"Oldtown\",43]]|descriptors empty, 4 columns: number, number, text, number",
+			"-|[[1798438200,43]]|descriptors missing, 2 columns: number, number",
+			"-|[[1798438200000.43,43]]|descriptors missing, 2 columns: number, number",
+			"-|[[43000000000000000000000,43]]|descriptors missing, 2 columns: number, number",
+			"-|[[1798178400000,43]]|descriptors missing, 2 columns: number, number",
+			"-|[[1798623600000,43]]|descriptors missing, 2 columns: number, number",
+			"-|[[\"Oldtown\",43],[null,{\"Oldtown\":43}]]|descriptors missing, 2 columns: null/text, number/other",
+			"-|[43,{\"Oldtown\":43}]|descriptors missing, rows that are no list",
+			"{\"Oldtown\":43}|[[43,43]]|descriptors other, 2 columns: number, number",
+			"[{\"bodyBatteryValueDescriptorIndex\":1,\"bodyBatteryValueDescriptorKey\":\"timestamp\"}]|[[1798438200000,43]]|descriptors: timestamp, 2 columns: number, number",
+			"[{\"bodyBatteryValueDescriptorKey\":\"timestamp\"},{\"bodyBatteryValueDescriptorKey\":\"Oldtown 43\"},{}]|[[43,43]]|descriptors: timestamp without index, ? without index, ? without index, 2 columns: number, number" })
+	void bodyBatteryThatCannotBePlacedStaysUnreadableAndTheLogDescribesItWithoutAValue(String descriptors, String rows,
+			String structure, CapturedOutput output) {
+		assertThat(readBattery(report(descriptors, rows)).failed()).containsExactly(WatchKind.bodyBattery);
+
+		String line = output.toString().lines().filter(each -> each.contains("unexpected shape")).findFirst().orElseThrow();
+		assertThat(line).endsWith("Garmin: bodyBattery came in an unexpected shape: bodyBatteryValueDescriptorDTOList ("
+				+ structure + ")");
+		assertThat(line.substring(line.indexOf("Garmin: "))).doesNotContain("43", "1798", "Oldtown");
+	}
+
+	@Test
+	void aDayWithoutDescriptorsBetweenTwoDaysWithThemLeavesThoseReadable() {
+		for (String rows : List.of("[[null,null]]", "[[1798351800000,50]]")) {
+			this.garmin.answer(WatchKind.bodyBattery,
+					request -> Response.ok(FakeGarmin.list(request.from().datesUntil(request.to().plusDays(1)).toList(),
+							day -> day.equals(TODAY.minusDays(1))
+									? "{\"date\":\"%s\",\"bodyBatteryValuesArray\":%s}".formatted(day, rows)
+									: FakeGarmin.bodyBattery(day))));
+
+			WatchReading reading = read(TODAY.minusDays(2), TODAY);
+
+			assertThat(reading.failed()).isEmpty();
+			assertThat(reading.days()).extracting(WatchDay::bodyBattery)
+				.containsExactly(new BodyBattery(20, 75),
+						new BodyBattery(20, rows.contains("50") ? 50 : null), new BodyBattery(null, 75));
+		}
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = WatchKind.class, names = "activities", mode = EnumSource.Mode.EXCLUDE)
+	void aDayThatIsNullLeavesTheOtherDaysReadable(WatchKind kind) {
+		this.garmin.answer(kind, request -> {
+			String usual = this.garmin.usual(request).body();
+			return Response.ok(usual.replaceFirst("\\[", "[null,"));
+		});
+
+		assertThat(read(TODAY, TODAY)).satisfies(reading -> {
+			assertThat(reading.failed()).isEmpty();
+			assertThat(reading.days().getFirst()).isEqualTo(new WatchDay(TODAY,
+					new Night(Instant.parse("2026-12-27T22:30:00Z"), Instant.parse("2026-12-28T06:10:00Z"), 81, 254, 91,
+							19, 15, 82),
+					20, new Hrv(52, 45, 61, "BALANCED"), new BodyBattery(20, 75), 48));
+		});
+	}
+
+	@Test
+	void anActivityThatIsNullIsAFailureAndNotAShortList() {
+		this.garmin.answer(WatchKind.activities, request -> Response.ok("[null]"));
+
+		assertThat(read(TODAY, TODAY).failed()).containsExactly(WatchKind.activities);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "{\"userName\":\"invented_account\",\"hrvSummaries\":null}",
+			"{\"hrvSummaries\":[{\"calendarDate\":null,\"lastNightAvg\":null,\"baseline\":null,\"status\":\"NONE\"}]}" })
+	void heartRateVariabilityWithoutItsListOrWithAStatusOnlyIsNoData(String body) {
+		this.garmin.answer(WatchKind.hrv, request -> Response.ok(body));
+
+		WatchReading reading = read(TODAY, TODAY);
+
+		assertThat(reading.failed()).isEmpty();
+		assertThat(reading.days().getFirst().hrv()).isNull();
 	}
 
 	@Test
@@ -507,7 +664,8 @@ class GarminClientTest {
 	@ParameterizedTest
 	@EnumSource(WatchKind.class)
 	void anAnswerThatIsNoJsonMakesItsKindAFailure(WatchKind kind) {
-		for (String body : List.of("<html>maintenance</html>", "", "7", "{\"message\":\"later\"}", "[1]")) {
+		for (String body : List.of("<html>maintenance</html>", "", "7", "{\"message\":\"later\"}", "[1]",
+				"{\"hrvSummaries\":7}")) {
 			this.garmin.answer(kind, request -> Response.ok(body));
 
 			assertThat(read(TODAY, TODAY).failed()).as(body)

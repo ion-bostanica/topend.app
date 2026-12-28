@@ -16,6 +16,8 @@ Nothing here was tested with a real Garmin account yet.
 
 A day without data is a row whose fields are all null, `calendarDate` too, in the sleep and the daily summaries lists (HealthLog, an open-source client used on real accounts, `src/lib/garmin/map.ts` and `wire-types.ts`; as reported on 2026-12-28, not seen in an answer here).
 
+The column names of a Body Battery report (`bodyBatteryValueDescriptorDTOList`) can be missing. Its rows are then `[timestamp in ms, level]` (philipphertweck/FitCoach `mappers.ts`, eye1/ai-garmin-trainer `official-normalize.ts`, davadev/Garmin-Health-Sync `garmin-mapper.ts`, open-source clients; as reported on 2026-12-28, not seen in an answer here).
+
 | Need | Endpoint | Range per call |
 |---|---|---|
 | Sleep: start, end, deep, light, REM, awake, naps, score, SpO2, respiration, stress | `/sleep-service/sleep/dailySleepSummariesByDate` | 31 days |
