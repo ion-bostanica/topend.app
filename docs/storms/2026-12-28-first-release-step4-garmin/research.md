@@ -6,7 +6,7 @@ Nothing here was tested with a real Garmin account yet.
 
 - For "individual Garmin users who want programmatic access to their own data"; personal and non-commercial use only. No application or approval. https://developer.garmin.com/gc-developer-program/personal/personal-faq/
 - The owner makes a key in Garmin Connect on the web, Settings, Personal API Key (https://connect.garmin.com/app/settings/personalApiToken). It is shown once and lasts 30, 90 or 180 days or one year. Garmin mails a reminder about a week before it ends. Deleting it there revokes it. Making a new one means deleting the current one first (third-party report).
-- `POST https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token` with `Authorization: ApiKey <key>` answers an access token valid for 24 hours at most. There are no refresh tokens: ask again with the key.
+- `POST https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token` with `Authorization: ApiKey <key>` answers an access token valid for 24 hours at most. The body is the bare token (a JWT) as plain text, not JSON: Garmin's own client takes the stripped text of the answer (`obtain_token` in `src/garmin_personal_api/auth.py`) and sends `Accept: */*` here, and `Accept: application/json` with every data call. There are no refresh tokens: ask again with the key.
 - Data calls are GET with `Authorization: Bearer <token>`, pull only.
 - The FAQ allows storing the data for personal use and leaves its security to the user. It neither forbids nor clearly allows sending it to an AI provider: the user is responsible for how that provider uses it.
 - Garmin's own client, Apache-2.0, Python: https://github.com/garmin/connect-personal-api-python

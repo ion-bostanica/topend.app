@@ -268,6 +268,37 @@ class GarminClientTest {
 	}
 
 	@Test
+	void theTokenIsTheTextOfTheAnswerWithoutTheSpaceAroundIt() {
+		this.garmin.exchange(request -> Response.ok("\n " + this.garmin.newToken().body() + " \r\n"));
+
+		assertThat(this.client.check(KEY).block()).isEqualTo(new Accepted());
+		assertThat(read(TODAY, TODAY).failed()).isEmpty();
+		assertThat(this.garmin.requests(null)).hasSize(1);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", " \n", "<html>", "<html><body>Down for maintenance</body></html>",
+			"{\"message\":\"later\"}", "\"quoted\"", "two words", "schlüssel" })
+	void anAnswerWithoutAUsableTokenIsUnreachableAndLeavesOneLogLine(String body, CapturedOutput output) {
+		this.garmin.exchange(request -> Response.ok(body));
+
+		assertThat(this.client.check(KEY).block()).isEqualTo(new Unreachable());
+		assertThat(output.toString().lines().filter(line -> line.contains("Garmin"))).singleElement()
+			.satisfies(line -> assertThat(line).endsWith("Garmin: no usable token in the answer, status 200"));
+	}
+
+	@Test
+	void theAcceptHeadersAreThoseOfGarminsOwnClient() {
+		read(TODAY, TODAY);
+
+		assertThat(this.garmin.requests(null)).extracting(Request::accept).containsExactly("*/*");
+		assertThat(this.garmin.requests()).filteredOn(request -> request.kind() != null)
+			.isNotEmpty()
+			.extracting(Request::accept)
+			.containsOnly("application/json");
+	}
+
+	@Test
 	void aTokenIsNeverUsedForAnotherKey() {
 		read(TODAY, TODAY);
 
