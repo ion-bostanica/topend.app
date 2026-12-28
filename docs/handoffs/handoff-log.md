@@ -331,3 +331,6 @@ session: 597443b3-874d-4e77-8478-03e7c331b23d
 ## 📌 2026-12-28T19:37Z — CLAIM — Ion Bostanica (Europe/Chisinau)
 session: 597443b3-874d-4e77-8478-03e7c331b23d
 - claimed: fix/fix-garmin-body-battery-columns — branch fix/fix-garmin-body-battery-columns — Body Battery cannot be read when Garmin sends no column names
+
+## 📌 2026-12-28T20:13Z — CLAIM — Ion Bostanica (Europe/Chisinau)
+- released: fix/fix-garmin-body-battery-columns — branch fix/fix-garmin-body-battery-columns — done
