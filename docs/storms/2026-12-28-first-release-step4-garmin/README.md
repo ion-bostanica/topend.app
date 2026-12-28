@@ -130,7 +130,7 @@ None.
 
 | Plan | IDs | State |
 |---|---|---|
-| `docs/plans/2026-12-28-001-feat-garmin-connection-plan.md` | R12, R36, R37, R38, R39, R110, R111, R112, R113, R114, R115, R116, R117, R118, R120, R121, R122, R123, R124, R127, R128, AD1, AD2, D2, D3 | open |
+| `docs/plans/2026-12-28-001-feat-garmin-connection-plan.md` | R12, R36, R37, R38, R39, R110, R111, R112, R113, R114, R115, R116, R117, R118, R120, R121, R122, R123, R124, R127, R128, AD1, AD2, D2, D3 | shipped |
 | `docs/plans/2026-12-28-002-feat-sleep-training-screen-plan.md` | R39, R73, R87, R111, R112, R113, R116, R119, R122, R125, R126, AD2, D1, D3 | open |
 
 ## Permanent documents
