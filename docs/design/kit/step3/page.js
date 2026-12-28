@@ -247,7 +247,12 @@ function moreHtml() {
 }
 const due = w => `${longDay(w.until)} at ${w.t}`;
 const waitText = w => w.stuck ? `Erased ${longDay(w.on)}. ${w.stuck}` : `Erased ${longDay(w.on)}. You can undo it until ${due(w)}. Then it is deleted for good, from the backups too.`;
-const addedSince = w => ({care: plans.filter(p => !p.removed).map(p => p.name), all: plans.filter(p => !p.removed).map(p => p.name)})[w.part] || (w.newer ? ['body data'] : []);
+const addedSince = w => ({plans: ['care', 'all'].includes(w.part) ? plans.filter(p => !p.removed).map(p => p.name) : [], bodyData: ['targets', 'all'].includes(w.part) && !!w.newer, meals: ['meals', 'all'].includes(w.part) ? w.meals || 0 : 0});
+const addedText = ({plans, bodyData, meals}) => [
+  bodyData ? 'Your newer body data keeps counting for your targets. The earlier values come back in the history.' : '',
+  plans.length ? `The erased plans come back beside ${and(plans.map(esc))}. If one of them is the same medication or supplement, Today lists it twice: stop or remove one.` : '',
+  meals ? `${meals} ${meals === 1 ? 'meal was' : 'meals were'} logged since, and ${meals === 1 ? 'it stays' : 'they stay'}.` : '',
+].filter(Boolean);
 const waitRow = w => `<article class="te-meal"><div class="te-meal__top"><h3>${ERASE[w.part][0]}</h3></div><p class="te-small">${waitText(w)}</p><div class="te-row">${w.stuck ? '' : link('Undo', 'erase-undo', {id: w.id}, `Undo erasing: ${ERASE[w.part][0]}, ${longDay(w.on)}`) + link('Delete now', 'erase-now', {id: w.id}, `Delete now: ${ERASE[w.part][0]}, ${longDay(w.on)}`)}</div></article>`;
 const waitHtml = () => S.waiting.length ? `<section class="blk" aria-labelledby="w-h"><div class="te-stack"><h2 class="heading" id="w-h">Erased, can be undone</h2><p class="te-small te-soft">Until the time named here these records are still on the server and in the backups. They are on no screen and not in the export: undo first to export them. A device without a connection can show its last list until it connects or the next day ends.</p></div>${S.waiting.map(waitRow).join('')}</section>` : '';
 const againHtml = () => head('Set up TopEnd', 'Only the part that changes in step 3 is drawn here: the setup stands below this message.') + S.waiting.filter(w => ['targets', 'all'].includes(w.part)).map(w => `<section class="s1-note"><h2>You erased ${{targets: 'your targets', all: 'everything'}[w.part]} on ${longDay(w.on)}</h2><p class="te-small te-soft">You can undo it until ${due(w)}. Then ${w.part === 'all' ? 'it is' : 'they are'} deleted for good, from the backups too.</p><div class="te-row">${btn('Undo', 'erase-undo', ' te-btn--primary te-btn--small', {id: w.id})}</div></section>`).join('');
@@ -292,7 +297,7 @@ function eraseSheet(part = 'meals') {
 }
 const OUT = part => ['meals', 'all'].includes(part) ? 'Copies already sent to the AI providers, Anthropic or OpenAI, are outside TopEnd’s reach.' : '';
 const eraseAsk = part => openDialog(ERASE[part][1], `<p>This removes ${ERASE[part][3]}</p><p>You can undo it until ${longDay(shift(TODAY, 7))} at ${clock()}. Then the records are deleted for good, from the backups too.</p>${OUT(part) ? `<p class="te-small te-soft">${OUT(part)}</p>` : ''}<div class="te-row">${btn(ERASE[part][2], 'erase-go', ' te-btn--danger', {part})}${btn('Keep my data', 'close', ' te-btn--primary')}</div>`);
-const undoSheet = (w, l) => openDialog('Undo the erase?', `<p>You added something since you erased ${longDay(w.on)}. It stays.</p><p>${l[0] === 'body data' ? 'Your newer body data keeps counting for your targets. The earlier values come back in the history.' : `The erased plans come back beside ${and(l.map(esc))}. If one of them is the same medication or supplement, Today lists it twice: stop or remove one.`}</p><div class="te-row">${btn('Undo the erase', 'erase-undo-yes', ' te-btn--primary', {id: w.id})}${btn('Leave it erased', 'close')}</div>`);
+const undoSheet = (w, texts) => openDialog('Undo the erase?', `<p>You added something since you erased ${longDay(w.on)}. It stays.</p>${texts.map(t => `<p>${t}</p>`).join('')}<div class="te-row">${btn('Undo the erase', 'erase-undo-yes', ' te-btn--primary', {id: w.id})}${btn('Leave it erased', 'close')}</div>`);
 const nowSheet = w => openDialog('Delete for good?', `<p>This deletes ${ERASE[w.part][3].split('. ')[0].replace(/\.$/, '')}, as erased on ${longDay(w.on)}.</p><p class="te-small te-soft">This cannot be undone. The backups are replaced too.</p><div class="te-row">${btn('Delete for good', 'erase-now-yes', ' te-btn--danger', {id: w.id})}${btn('Keep the seven days', 'close', ' te-btn--primary')}</div>`);
 
 // ---------- the frame ----------
@@ -382,7 +387,7 @@ const ACT = {
     shut(); render();
     toast(part === 'all' ? 'Everything is erased' : `${ERASE[part][0]} erased`, `${part === 'care' ? `Erased: ${and(n)}. ` : ''}You can undo it until ${due(w)}, in Settings under Your data. ${OUT(part)}`);
   },
-  'erase-undo': b => { const w = S.waiting.find(x => x.id === b.dataset.id), l = addedSince(w); if (l.length) undoSheet(w, l); else ACT['erase-undo-yes'](b); },
+  'erase-undo': b => { const w = S.waiting.find(x => x.id === b.dataset.id), l = addedText(addedSince(w)); if (l.length) undoSheet(w, l); else ACT['erase-undo-yes'](b); },
   'erase-undo-yes': b => {
     const w = S.waiting.find(x => x.id === b.dataset.id);
     shut();
@@ -452,6 +457,7 @@ const START = {
   'erase-now': () => { START.waiting(); setTimeout(() => nowSheet(S.waiting[0])); }, undone: () => { START.waiting(); setTimeout(() => ACT['erase-undo']({dataset: {id: 'w1'}})); },
   again: () => { S.view = 'again'; S.waiting = [{id: 'w1', part: 'targets', on: TODAY, until: shift(TODAY, 7), t: '09:15', had: null}]; },
   'undo-ask': () => { START.waiting(); const w = S.waiting[0]; plans = w.had.plans.filter(p => p.id === 'mag').map(p => ({...p, id: 'mag2'})); setTimeout(() => ACT['erase-undo']({dataset: {id: 'w1'}})); },
+  'undo-ask-meals': () => { START.waiting(); S.waiting[1].on = shift(TODAY, -1); S.waiting[1].until = shift(TODAY, 6); S.waiting[1].meals = 3; setTimeout(() => ACT['erase-undo']({dataset: {id: 'w2'}})); },
   'erase-stuck': () => { START.waiting(); S.waiting[0].stuck = 'The undo is not finished yet. TopEnd goes on with it by itself; nothing is lost.'; },
   'copy-late': () => { S.view = 'settings'; S.late = true; },
 };
