@@ -320,3 +320,7 @@ session: 597443b3-874d-4e77-8478-03e7c331b23d
 
 ## 📌 2026-12-28T16:07Z — CLAIM — Ion Bostanica (Europe/Chisinau)
 - released: fix/fix-garmin-token-answer — branch fix/fix-garmin-token-answer — done
+
+## 📌 2026-12-28T17:11Z — CLAIM — Ion Bostanica (Europe/Chisinau)
+session: 597443b3-874d-4e77-8478-03e7c331b23d
+- claimed: fix/fix-garmin-night-without-sleep — branch fix/fix-garmin-night-without-sleep — A day without sleep makes the Garmin sync reject every night
