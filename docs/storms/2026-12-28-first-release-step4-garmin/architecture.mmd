@@ -1,0 +1,24 @@
+flowchart LR
+  subgraph Web["Web app"]
+    T["Sleep and training screen (new)"]
+    S["Settings: Garmin, erase (changed)"]
+    U["Nutrition, More (changed)"]
+  end
+  subgraph Api["API"]
+    W["wearable module (new)"]
+    N["nutrition module (changed)"]
+    D["data module (changed)"]
+  end
+  M[("Encrypted database: nights, activities, Garmin key (changed)")]
+  G["Garmin personal API (new)"]
+  B["Encrypted backups"]
+  T --> W
+  S --> W
+  S --> D
+  U --> N
+  W -->|key, once a day and on request| G
+  W -->|recorded energy| N
+  W -->|time zone, planned energy| N
+  W --> M
+  W -->|its records, never the key| D
+  M --> B

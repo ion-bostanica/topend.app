@@ -1,0 +1,14 @@
+flowchart LR
+  A[Sync] --> B{Garmin answers?}
+  B -->|yes| C[Days are saved]
+  B -->|no| D[Saved days stay, last sync named]
+  D -->|an hour later| A
+  B -->|key not accepted| E[Asks for a new key]
+  B -->|too many requests| F[Waits as long as Garmin says]
+  F --> A
+  C --> G{Night there?}
+  G -->|no, before noon| A
+  G -->|no, after noon| H[Day stays not complete, fetched again]
+  I[Workout edited late in Garmin] --> J[Fetch this day again]
+  J --> A
+  K[Erase sleep and training] --> L[Sync stops until started again]
