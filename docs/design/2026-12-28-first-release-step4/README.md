@@ -1,0 +1,17 @@
+# Designs — sleep and training from Garmin (step 4)
+Ask: step S4 of the first release (`docs/plans/2026-12-13-001-feat-first-release-plan.md`, R36 to R39, R73, R87) with the owner's answers of 2026-12-28 (`docs/storms/2026-12-28-first-release-step4-garmin/answers.md`).
+Design base: TopEnd — UI kit, https://claude.ai/artifact/L6eRiLGvsPF2QDHgdnBRot, through `web/css/kit.css`
+Plan: pending
+
+| D-ID | screen / flow | prompt | kit page | approved | artefacts |
+|---|---|---|---|---|---|
+| D1 | Sleep and training: the day, the week, an older day, the sync | D1-sleep-and-training.prompt.md | https://claude.ai/artifact/L6eRiLGvsPF2QDHgdnBRot#step4-day | pending | D1-sleep-and-training/ |
+| D2 | Garmin in Settings: connect, the key, the sync | D2-garmin-settings.prompt.md | https://claude.ai/artifact/L6eRiLGvsPF2QDHgdnBRot#step4-connect | pending | D2-garmin-settings/ |
+| D3 | Nutrition's training line, More, erasing sleep and training | D3-nutrition-more-erase.prompt.md | https://claude.ai/artifact/L6eRiLGvsPF2QDHgdnBRot#step4-nutrition-plan | pending | D3-nutrition-more-erase/ |
+
+The three share one page of the kit, `docs/design/kit/step4/`, so each folder names its states there instead of holding a copy.
+
+## Deviations
+
+| D-ID | what the code does instead | authorised by | kit |
+|---|---|---|---|

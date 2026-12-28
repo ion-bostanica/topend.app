@@ -1,0 +1,23 @@
+/* New in step 4, on the kit's tokens. Phone first; columns from 1200 px. */
+.sl-sync { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); min-height: 44px; }
+.sl-grid { display: grid; gap: var(--space-5); align-content: start; min-width: 0; grid-template-areas: "week" "night" "body" "train" "older"; }
+.sl-grid > * { min-width: 0; align-content: start; align-self: start; }
+.sl-week { grid-area: week; } .sl-week .te-topend { display: flex; justify-content: flex-end; padding: 0 var(--space-1) 6px; font-size: 13px; line-height: 16px; font-weight: 600; } .sl-night { grid-area: night; display: grid; gap: var(--space-3); } .sl-body { grid-area: body; } .sl-train { grid-area: train; display: grid; gap: var(--space-5); } .sl-older { grid-area: older; padding-inline: var(--gutter); }
+.sl-night > p, .sl-body > p { padding-inline: var(--gutter); }
+.sl-night .te-empty { padding-bottom: var(--space-3); }
+.sl-facts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); font-size: 14px; line-height: 20px; color: var(--ink-soft); }
+.sl-facts b { font-weight: 600; color: var(--ink); }
+.sl-facts span { white-space: nowrap; }
+.sl-steps { display: grid; gap: var(--space-2); counter-reset: s; }
+.sl-steps li { display: grid; grid-template-columns: 24px minmax(0, 1fr); counter-increment: s; font-size: 15px; line-height: 22px; }
+.sl-steps li::before { content: counter(s) "."; font-weight: 600; }
+.sl-steps .te-link { display: inline; min-height: 0; padding: 0; line-height: inherit; }
+.sl-form { display: grid; gap: var(--space-4); max-width: 480px; }
+.s1-tabs > button:not(.tab-log) { padding: 0 2px; }
+a.te-link { color: inherit; }
+@container app (min-width: 1200px) {
+  .sl-grid { grid-template-columns: minmax(200px, 0.62fr) minmax(280px, 1fr) minmax(280px, 1.1fr); grid-template-areas: "week night train" "older night train" "older body train"; grid-template-rows: min-content auto 1fr; column-gap: var(--space-6); }
+  .sl-week, .sl-older { padding: 0; }
+  .sl-night .te-level { border-radius: 0 0 var(--radius-glass) var(--radius-glass); }
+  .sl-body .te-band { margin-inline: 0; }
+}
