@@ -119,7 +119,7 @@ abstract class SyncScenarios {
 		this.control = new SyncControl(this.states, this.days, gate);
 		WatchRecords records = new WatchRecords(this.days, this.activities, gate, this.clock);
 		GarminClient client = new GarminClient(this.garmin.url(), JsonMapper.builder().build(), this.clock,
-				Duration.ofSeconds(5), Duration.ofSeconds(20));
+				Duration.ofSeconds(5), Duration.ofSeconds(20), Duration.ZERO);
 		this.run = new SyncRun(this.control, gate, records, client, () -> Mono.justOrEmpty(this.zone), this.clock,
 				Duration.ofMillis(20));
 		this.sync = new SyncService(this.control, this.run, records, client, () -> Mono.justOrEmpty(this.zone),

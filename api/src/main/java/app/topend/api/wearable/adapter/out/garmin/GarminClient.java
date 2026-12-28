@@ -7,6 +7,7 @@ import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -62,6 +63,13 @@ public class GarminClient implements WatchSource {
 
 	private static final Duration ANSWER = Duration.ofSeconds(30);
 
+	/** Three attempts of this length with their pauses end before the page stops waiting, after 60 seconds. */
+	private static final Duration TOKEN_ANSWER = Duration.ofSeconds(15);
+
+	private static final Duration TOKEN_PAUSE = Duration.ofSeconds(1);
+
+	private static final int TOKEN_ATTEMPTS = 3;
+
 	private static final Duration WAIT = Duration.ofHours(1);
 
 	private static final int DAYS_PER_REQUEST = 31;
@@ -81,6 +89,8 @@ public class GarminClient implements WatchSource {
 	private static final int FORBIDDEN = 403;
 
 	private static final int TOO_MANY = 429;
+
+	private static final int SERVER_ERROR = 500;
 
 	private record Token(WatchKey key, String value) {
 
@@ -130,6 +140,10 @@ public class GarminClient implements WatchSource {
 
 	private final RestClient http;
 
+	private final RestClient tokens;
+
+	private final Duration tokenPause;
+
 	private final JsonMapper json;
 
 	private final Clock clock;
@@ -139,16 +153,23 @@ public class GarminClient implements WatchSource {
 	@Autowired
 	public GarminClient(@Value("${garmin.base-url:https://personal.connectapi.garmin.com}") String baseUrl,
 			JsonMapper json) {
-		this(baseUrl, json, Clock.systemUTC(), CONNECT, ANSWER);
+		this(baseUrl, json, Clock.systemUTC(), CONNECT, ANSWER, TOKEN_PAUSE);
 	}
 
-	public GarminClient(String baseUrl, JsonMapper json, Clock clock, Duration connect, Duration answer) {
-		JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(
-				HttpClient.newBuilder().connectTimeout(connect).build());
-		requests.setReadTimeout(answer);
-		this.http = RestClient.builder().baseUrl(baseUrl).requestFactory(requests).build();
+	public GarminClient(String baseUrl, JsonMapper json, Clock clock, Duration connect, Duration answer,
+			Duration tokenPause) {
+		HttpClient connections = HttpClient.newBuilder().connectTimeout(connect).build();
+		this.http = http(baseUrl, connections, answer);
+		this.tokens = http(baseUrl, connections, answer.compareTo(TOKEN_ANSWER) < 0 ? answer : TOKEN_ANSWER);
+		this.tokenPause = tokenPause;
 		this.json = json;
 		this.clock = clock;
+	}
+
+	private static RestClient http(String baseUrl, HttpClient connections, Duration answer) {
+		JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(connections);
+		requests.setReadTimeout(answer);
+		return RestClient.builder().baseUrl(baseUrl).requestFactory(requests).build();
 	}
 
 	@Override
@@ -234,8 +255,8 @@ public class GarminClient implements WatchSource {
 		catch (KindFailed ex) {
 			log.warn("Garmin: {} could not be read, status {}", kind, ex.status);
 		}
-		catch (Rows.Unreadable | ArithmeticException ex) {
-			log.warn("Garmin: {} came in an unexpected shape", kind);
+		catch (Rows.Unreadable ex) {
+			log.warn("Garmin: {} came in an unexpected shape: {}", kind, ex.field());
 		}
 		failed.add(kind);
 		return nothing;
@@ -244,22 +265,26 @@ public class GarminClient implements WatchSource {
 	private Map<LocalDate, Night> nights(Call call, Map<LocalDate, Integer> naps) {
 		Map<LocalDate, Night> nights = new TreeMap<>();
 		for (JsonNode row : daily(call, call.from(), "/sleep-service/sleep/dailySleepSummariesByDate")) {
-			LocalDate date = Rows.date(row, "calendarDate");
-			Instant start = Rows.instant(row.path("sleepStartTimestampGMT"));
-			Instant end = Rows.instant(row.path("sleepEndTimestampGMT"));
-			Long deep = Rows.seconds(row.path("deepSleepSeconds"));
-			Long light = Rows.seconds(row.path("lightSleepSeconds"));
-			Long rem = Rows.seconds(row.path("remSleepSeconds"));
+			Instant start = Rows.instant(row, "sleepStartTimestampGMT");
+			Instant end = Rows.instant(row, "sleepEndTimestampGMT");
+			Long deep = Rows.seconds(row, "deepSleepSeconds");
+			Long light = Rows.seconds(row, "lightSleepSeconds");
+			Long rem = Rows.seconds(row, "remSleepSeconds");
+			Long awake = Rows.seconds(row, "awakeSleepSeconds");
+			Long unmeasured = Rows.seconds(row, "unmeasurableSleepSeconds");
+			Integer score = Rows.whole(row, "sleepScores.overall.value");
+			Long nap = Rows.seconds(row, "napTimeSeconds");
+			LocalDate date = Rows.date(row, "calendarDate", start != null || end != null || score != null || some(deep)
+					|| some(light) || some(rem) || some(awake) || some(unmeasured) || some(nap));
+			if (date == null) {
+				continue;
+			}
 			if (start != null && end != null) {
-				nights.put(date,
-						Night.ofSeconds(start, end, deep, light, rem, Rows.seconds(row.path("awakeSleepSeconds")),
-								Rows.seconds(row.path("unmeasurableSleepSeconds")),
-								Rows.whole(row.path("sleepScores").path("overall").path("value"))));
+				nights.put(date, Night.ofSeconds(start, end, deep, light, rem, awake, unmeasured, score));
 			}
 			else if (some(deep) || some(light) || some(rem)) {
-				throw new Rows.Unreadable();
+				throw new Rows.Unreadable(start == null ? "sleepStartTimestampGMT" : "sleepEndTimestampGMT");
 			}
-			Long nap = Rows.seconds(row.path("napTimeSeconds"));
 			if (some(nap) || nap != null && nights.containsKey(date)) {
 				naps.put(date, Math.toIntExact(Math.round(nap / 60.0)));
 			}
@@ -275,11 +300,10 @@ public class GarminClient implements WatchSource {
 		Map<LocalDate, Hrv> nights = new TreeMap<>();
 		for (JsonNode row : upToToday(call,
 				to -> rows(call, "/hrv-service/hrv/daily/{from}/{to}", call.from(), to))) {
-			JsonNode baseline = row.path("baseline");
-			Hrv hrv = new Hrv(Rows.whole(row.path("lastNightAvg")), Rows.whole(baseline.path("balancedLow")),
-					Rows.whole(baseline.path("balancedUpper")), Rows.word(row.path("status")));
+			Hrv hrv = new Hrv(Rows.whole(row, "lastNightAvg"), Rows.whole(row, "baseline.balancedLow"),
+					Rows.whole(row, "baseline.balancedUpper"), Rows.word(row.path("status")));
 			if (!hrv.equals(new Hrv(null, null, null, null))) {
-				nights.put(Rows.date(row, "calendarDate"), hrv);
+				nights.put(Rows.date(row, "calendarDate", true), hrv);
 			}
 		}
 		return nights;
@@ -318,8 +342,8 @@ public class GarminClient implements WatchSource {
 		int level = position(report, "bodyBatteryLevel");
 		List<BodyBattery.Reading> readings = new ArrayList<>();
 		for (JsonNode value : values) {
-			Instant at = Rows.instant(value.path(time));
-			Integer reading = Rows.whole(value.path(level));
+			Instant at = Rows.toInstant(value.path(time), "bodyBatteryValuesArray");
+			Integer reading = Rows.toWhole(value.path(level), "bodyBatteryValuesArray");
 			if (at != null && reading != null && reading >= 0 && reading <= 100) {
 				readings.add(new BodyBattery.Reading(at, reading));
 			}
@@ -330,23 +354,27 @@ public class GarminClient implements WatchSource {
 	private static int position(JsonNode report, String key) {
 		for (JsonNode descriptor : report.path("bodyBatteryValueDescriptorDTOList")) {
 			if (key.equals(Rows.word(descriptor.path("bodyBatteryValueDescriptorKey")))) {
-				Integer index = Rows.whole(descriptor.path("bodyBatteryValueDescriptorIndex"));
+				Integer index = Rows.whole(descriptor, "bodyBatteryValueDescriptorIndex");
 				if (index != null) {
 					return index;
 				}
 			}
 		}
-		throw new Rows.Unreadable();
+		throw new Rows.Unreadable("bodyBatteryValueDescriptorDTOList");
 	}
 
 	private Map<LocalDate, Integer> restingHeartRates(Call call, Set<LocalDate> withWatchData) {
 		Map<LocalDate, Integer> resting = new TreeMap<>();
 		for (JsonNode row : daily(call, call.from(), "/usersummary-service/v2/dailysummaries")) {
-			LocalDate date = Rows.date(row, "calendarDate");
-			if (row.path("includesWellnessData").asBoolean(false)) {
+			boolean watchData = row.path("includesWellnessData").asBoolean(false);
+			Integer value = Rows.whole(row, "heartRate.restingValue");
+			LocalDate date = Rows.date(row, "calendarDate", watchData || value != null);
+			if (date == null) {
+				continue;
+			}
+			if (watchData) {
 				withWatchData.add(date);
 			}
-			Integer value = Rows.whole(row.path("heartRate").path("restingValue"));
 			if (value != null) {
 				resting.put(date, value);
 			}
@@ -367,7 +395,7 @@ public class GarminClient implements WatchSource {
 				page.stream().map(GarminClient::activity).forEach(each -> found.put(each.id(), each));
 				if (!page.isEmpty() && found.size() == before) {
 					// the same page again: going on would never end
-					throw new Rows.Unreadable();
+					throw new Rows.Unreadable("activityId");
 				}
 				start += page.size();
 			}
@@ -379,14 +407,16 @@ public class GarminClient implements WatchSource {
 
 	private static Activity activity(JsonNode row) {
 		JsonNode id = row.path("activityId");
-		Instant start = Rows.instant(row.path("startTimeGMT"));
-		if (!id.isIntegralNumber() || start == null || Rows.dateTime(row.path("startTimeLocal")) == null) {
-			throw new Rows.Unreadable();
+		Instant start = Rows.instant(row, "startTimeGMT");
+		LocalDateTime startLocal = Rows.dateTime(row, "startTimeLocal");
+		if (!id.isIntegralNumber() || start == null || startLocal == null) {
+			throw new Rows.Unreadable(
+					!id.isIntegralNumber() ? "activityId" : start == null ? "startTimeGMT" : "startTimeLocal");
 		}
 		return new Activity(id.asString(), Rows.word(row.path("activityType").path("typeKey")), start,
-				Rows.dateTime(row.path("startTimeLocal")), Rows.seconds(row.path("duration")),
-				Rows.decimal(row.path("distance")), Rows.whole(row.path("calories")),
-				Rows.whole(row.path("bmrCalories")), Rows.whole(row.path("averageHR")), Rows.whole(row.path("maxHR")),
+				startLocal, Rows.seconds(row, "duration"), Rows.decimal(row.path("distance")),
+				Rows.whole(row, "calories"), Rows.whole(row, "bmrCalories"), Rows.whole(row, "averageHR"),
+				Rows.whole(row, "maxHR"),
 				Rows.decimal(row.path("activityTrainingLoad")), Rows.decimal(row.path("aerobicTrainingEffect")),
 				Rows.decimal(row.path("anaerobicTrainingEffect")), Rows.word(row.path("trainingEffectLabel")));
 	}
@@ -437,11 +467,10 @@ public class GarminClient implements WatchSource {
 		if (!key.wellFormed()) {
 			throw new Ended(new Refused());
 		}
-		Reply reply = send(this.http.method(HttpMethod.POST)
-			.uri("/personalapitoken-service/personal-api/personal-api-key/token")
-			.accept(MediaType.ALL), "ApiKey " + key.value());
-		if (!reply.ok()) {
-			log.warn("Garmin: no token, status {}", reply.status());
+		Reply reply = askForToken(key);
+		for (int attempt = 1; attempt < TOKEN_ATTEMPTS && passing(reply); attempt++) {
+			pause();
+			reply = askForToken(key);
 		}
 		return switch (reply.status()) {
 			case BAD_REQUEST, UNAUTHORIZED, FORBIDDEN -> throw new Ended(new Refused());
@@ -458,6 +487,31 @@ public class GarminClient implements WatchSource {
 				yield new Token(key, value);
 			}
 		};
+	}
+
+	private Reply askForToken(WatchKey key) {
+		Reply reply = send(this.tokens.method(HttpMethod.POST)
+			.uri("/personalapitoken-service/personal-api/personal-api-key/token")
+			.accept(MediaType.ALL), "ApiKey " + key.value());
+		if (!reply.ok()) {
+			log.warn("Garmin: no token, status {}", reply.status());
+		}
+		return reply;
+	}
+
+	/** Garmin's token service answers 504 now and then, and the next request goes through. */
+	private static boolean passing(Reply reply) {
+		return reply.status() == NONE || reply.status() >= SERVER_ERROR;
+	}
+
+	private void pause() {
+		try {
+			Thread.sleep(this.tokenPause);
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new Ended(new Unreachable());
+		}
 	}
 
 	private static Reply send(RestClient.RequestHeadersSpec<?> request, String authorization) {
