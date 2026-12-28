@@ -1,6 +1,7 @@
 package app.topend.api.wearable.adapter.out.garmin;
 
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -20,6 +21,7 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import app.topend.api.wearable.application.port.out.WatchSource;
 import app.topend.api.wearable.domain.Activity;
@@ -36,6 +38,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -64,6 +67,8 @@ public class GarminClient implements WatchSource {
 	private static final int DAYS_PER_REQUEST = 31;
 
 	private static final int PAGE = 100;
+
+	private static final Pattern BEARER_TOKEN = Pattern.compile("[A-Za-z0-9._~+/-]+=*");
 
 	private static final int NONE = 0;
 
@@ -424,7 +429,8 @@ public class GarminClient implements WatchSource {
 	}
 
 	private Reply get(Call call, String uri, Object... variables) {
-		return send(this.http.get().uri(uri, variables), "Bearer " + call.token().get().value());
+		return send(this.http.get().uri(uri, variables).accept(MediaType.APPLICATION_JSON),
+				"Bearer " + call.token().get().value());
 	}
 
 	private Token exchange(WatchKey key) {
@@ -432,7 +438,8 @@ public class GarminClient implements WatchSource {
 			throw new Ended(new Refused());
 		}
 		Reply reply = send(this.http.method(HttpMethod.POST)
-			.uri("/personalapitoken-service/personal-api/personal-api-key/token"), "ApiKey " + key.value());
+			.uri("/personalapitoken-service/personal-api/personal-api-key/token")
+			.accept(MediaType.ALL), "ApiKey " + key.value());
 		if (!reply.ok()) {
 			log.warn("Garmin: no token, status {}", reply.status());
 		}
@@ -440,9 +447,12 @@ public class GarminClient implements WatchSource {
 			case BAD_REQUEST, UNAUTHORIZED, FORBIDDEN -> throw new Ended(new Refused());
 			case TOO_MANY -> throw new Ended(limited(reply));
 			default -> {
-				JsonNode answer = reply.ok() ? parse(reply) : null;
-				String value = answer == null ? null : Rows.word(answer.path("access_token"));
-				if (value == null || !new WatchKey(value).wellFormed()) {
+				if (!reply.ok()) {
+					throw new Ended(new Unreachable());
+				}
+				String value = new String(reply.body(), StandardCharsets.UTF_8).strip();
+				if (!BEARER_TOKEN.matcher(value).matches()) {
+					log.warn("Garmin: no usable token in the answer, status {}", reply.status());
 					throw new Ended(new Unreachable());
 				}
 				yield new Token(key, value);

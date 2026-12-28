@@ -43,7 +43,7 @@ public final class FakeGarmin implements AutoCloseable {
 
 	/** @param kind null for the exchange of the key */
 	public record Request(WatchKind kind, String method, String path, Map<String, String> query,
-			String authorization) {
+			String authorization, String accept) {
 
 		public LocalDate from() {
 			return LocalDate.parse(this.kind == WatchKind.hrv ? this.path.split("/")[4] : this.query.get("startDate"));
@@ -136,8 +136,8 @@ public final class FakeGarmin implements AutoCloseable {
 	}
 
 	public Response newToken() {
-		this.token = "fake-token-" + ++this.tokens;
-		return Response.ok("{\"access_token\":\"%s\",\"token_type\":\"Bearer\"}".formatted(this.token));
+		this.token = "eyJhbGciOiJub25lIn0.fake-token-" + ++this.tokens + ".c2lnbmF0dXJl_-";
+		return Response.ok(this.token);
 	}
 
 	public List<Request> requests() {
@@ -245,7 +245,8 @@ public final class FakeGarmin implements AutoCloseable {
 				.orElse(null);
 			Request request = new Request(kind, exchange.getRequestMethod(), path,
 					UriComponentsBuilder.fromUri(exchange.getRequestURI()).build().getQueryParams().toSingleValueMap(),
-					exchange.getRequestHeaders().getFirst("Authorization"));
+					exchange.getRequestHeaders().getFirst("Authorization"),
+					exchange.getRequestHeaders().getFirst("Accept"));
 			this.requests.add(request);
 			Response response;
 			if (kind != null) {
@@ -263,7 +264,8 @@ public final class FakeGarmin implements AutoCloseable {
 				exchange.sendResponseHeaders(response.status(), -1);
 			}
 			else {
-				exchange.getResponseHeaders().set("Content-Type", "application/json");
+				exchange.getResponseHeaders()
+					.set("Content-Type", kind == null && response.status() == 200 ? "text/plain" : "application/json");
 				exchange.sendResponseHeaders(response.status(), body.length);
 				exchange.getResponseBody().write(body);
 			}
