@@ -9,34 +9,38 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const web = path.join(repo, 'web');
 const {chromium} = createRequire(path.join(web, 'package.json'))('@playwright/test');
 const PORT = Number(process.env.WEB_PORT || 4201), KIT_PORT = PORT + 1;
-const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${KIT_PORT}/step3/index.html`;
+const APP = `http://127.0.0.1:${PORT}`, KIT = step => `http://127.0.0.1:${KIT_PORT}/step${step}/index.html`;
 const PAGES = 4;
-const NOW = '2026-12-23T12:20:00Z', ZONE = 'Europe/Berlin';
+const CLOCK = {3: '2026-12-23T12:20:00Z', 4: '2026-12-28T12:20:00Z'}, ZONE = 'Europe/Berlin';
 const PROPS = ['display', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'background-image', 'box-shadow', 'min-height', 'border-radius', 'text-align', 'padding-left', 'padding-top', 'row-gap', 'column-gap'];
 
 const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: ZONE, savedAt: '2026-12-20T08:00:00Z'};
 const CURRENT = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: {plannedActivityKcal: 600, proteinGPerKg: 2, fatGPerKg: 1}, easy: {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 1},
   rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 1}, week: ['hard', 'easy', 'hard', 'easy', 'rest', 'hard', 'rest'], goalPhase: 'staySteady', phaseShares: {loseFat: -0.2, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], savedAt: '2026-12-20T08:00:00Z'};
-const erase = (id, part, erasedAt, more = {}) => ({id, part, erasedAt, deleteAt: new Date(Date.parse(erasedAt) + 7 * 86400000).toISOString(), state: 'waiting', added: {plans: [], bodyData: false, meals: 0}, ...more});
+const erase = (id, part, erasedAt, more = {}) => ({id, part, erasedAt, deleteAt: new Date(Date.parse(erasedAt) + 7 * 86400000).toISOString(), state: 'waiting', added: {plans: [], bodyData: false, meals: 0, days: 0}, ...more});
 const care = more => erase('w1', 'care', '2026-12-21T17:40:00Z', more), meals = erase('w2', 'meals', '2026-12-23T08:15:00Z');
+const fetched = erase('w1', 'sleep', '2026-12-26T12:20:00Z', {added: {plans: [], bodyData: false, meals: 0, days: 3}});
 
 // ---------- the drawn states: what waits, the steps that lead there, and the parts to compare ----------
-const DATA = {kit: '.nu-part > .blk:has(.te-btn--danger)', app: 'section[aria-labelledby="pd-h"]'};
+const DATA = {kit: '.blk:has(.te-btn--danger)', app: 'section[aria-labelledby="pd-h"]'};
 const WAITING = {kit: 'section[aria-labelledby="w-h"]', app: 'section[aria-labelledby="w-h"]'};
 const SHEET = {kit: 'dialog .sheet', app: 'dialog .sheet', sized: true};
 const TOAST = {kit: '.te-toast--done', app: '.te-toast--done', sized: true};
 const button = (page, name) => page.locator('dialog').getByRole('button', {name, exact: true});
-const chooseCare = async page => { await page.locator('[data-act="se-erase"]').click(); await page.locator('#er-part-care').check(); };
-const confirmCare = async page => { await chooseCare(page); await button(page, 'Erase medication and care').click(); };
+const choose = part => async page => { await page.locator('[data-act="se-erase"]').click(); await page.locator(`#er-part-${part}`).check(); };
+const confirm = (part, name) => async page => { await choose(part)(page); await button(page, name).click(); };
+const confirmCare = confirm('care', 'Erase medication and care');
 const first = (page, act) => page.locator(`[data-act="${act}"][data-id="w1"]`).click();
 const STATES = {
-  data: {parts: [DATA]},
-  erase: {act: chooseCare, parts: [SHEET]},
-  'erase-ask': {act: confirmCare, parts: [SHEET]},
+  data: {step: 4, drawn: 'connected', parts: [DATA]},
+  erase: {step: 4, act: choose('sleep'), parts: [SHEET]},
+  'erase-all': {step: 4, act: choose('all'), parts: [SHEET]},
+  'erase-ask': {step: 4, act: confirm('sleep', 'Erase sleep and training'), parts: [SHEET]},
+  'undo-ask': {step: 4, erases: [fetched], act: page => first(page, 'se-undo'), parts: [SHEET]},
   erased: {act: async page => { await confirmCare(page); await button(page, 'Erase medication and care').click(); }, parts: [TOAST, WAITING]},
-  waiting: {erases: [care(), meals], parts: [DATA, WAITING]},
+  waiting: {erases: [care(), meals], parts: [WAITING]},
   'erase-now': {erases: [care(), meals], act: page => first(page, 'se-now'), parts: [SHEET]},
-  'undo-ask': {erases: [care({added: {plans: ['Magnesium'], bodyData: false, meals: 0}}), meals], act: page => first(page, 'se-undo'), parts: [SHEET]},
+  'undo-ask-plans': {drawn: 'undo-ask', erases: [care({added: {plans: ['Magnesium'], bodyData: false, meals: 0, days: 0}}), meals], act: page => first(page, 'se-undo'), parts: [SHEET]},
   undone: {erases: [care(), meals], act: page => first(page, 'se-undo'), parts: [TOAST, WAITING]},
   'erase-stuck': {erases: [care({state: 'undoing'}), meals], parts: [WAITING]},
   // The set-up writes its soft text in full ink, for contrast on its glow (.ob in kit.css).
@@ -83,16 +87,17 @@ async function settle(page) {
 
 async function openApp(page, how, data) {
   const json = (route, body, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
+  const now = CLOCK[how.step || 3];
   let erases = structuredClone(how.erases || []);
-  await page.clock.setFixedTime(new Date(NOW));
+  await page.clock.setFixedTime(new Date(now));
   const answers = {me: {email: 'owner@example.com'}, 'nutrition/settings': {current: CURRENT, defaults: []}, 'nutrition/settings/history': [CURRENT], 'nutrition/targets?*': [], 'nutrition/days?*': [],
-    'nutrition/ai-error': {photo: {count: 0}, typed: {count: 0}}, 'data/backup-copy': {lastCopy: NOW, late: false}, 'care/plans': {today: '2026-12-23', zone: ZONE, plans: data.plans}};
+    'nutrition/ai-error': {photo: {count: 0}, typed: {count: 0}}, 'data/backup-copy': {lastCopy: now, late: false}, 'care/plans': {today: now.slice(0, 10), zone: ZONE, plans: data.plans}};
   for (const [at, body] of Object.entries(answers)) await page.route(`**/api/${at}`, route => json(route, body));
   await page.route('**/api/nutrition/profile', route => how.setup ? json(route, {}, 404) : json(route, PROFILE));
   await page.route('**/api/data/erases', route => json(route, erases));
   await page.route('**/api/data/erases/*/undo', route => { erases = erases.slice(1); return json(route, {}); });
   await page.route('**/api/nutrition/data/care?*', route => {
-    const made = erase('w3', 'care', NOW);
+    const made = erase('w3', 'care', now);
     erases.push(made);
     return json(route, {...made, erased: data.counts});
   });
@@ -112,7 +117,7 @@ async function shot(browser, state, width, scheme, side, data) {
     const page = await context.newPage(), how = STATES[state];
     page.setDefaultTimeout(15000);
     if (side === 'kit') {
-      await page.goto(`${KIT}#${state}.${scheme}`);
+      await page.goto(`${KIT(how.step || 3)}#${how.drawn || state}.${scheme}`);
       await page.waitForSelector('html[data-ready="1"]');
     } else await openApp(page, how, data);
     for (const part of how.parts) await page.waitForSelector(part[side]);
@@ -143,10 +148,10 @@ function diff(drawn, built, {sized}, ink, where) {
 let failures = [];
 let browser = null;
 try {
-  await Promise.all([waitFor(APP + '/index.html'), waitFor(KIT)]);
+  await Promise.all([waitFor(APP + '/index.html'), waitFor(KIT(3))]);
   browser = await chromium.launch({args: (process.env.CHROMIUM_ARGS || '').split(' ').filter(Boolean)});
   const page = await browser.newPage({timezoneId: ZONE});
-  await page.goto(`${KIT}#data.dark`);
+  await page.goto(`${KIT(3)}#data.dark`);
   const data = await page.evaluate(async () => {
     const {PLANS, seedMarks} = await import('./data.js');
     return {plans: PLANS.map(p => ({id: p.id, kind: p.kind, name: p.name, ended: false, versions: []})), counts: {planVersions: PLANS.reduce((k, p) => k + p.versions.length, 0), careMarks: Object.keys(seedMarks('erased')).length, careUses: 2}};

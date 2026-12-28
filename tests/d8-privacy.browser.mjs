@@ -1,21 +1,23 @@
 import {createRequire} from 'node:module';
-import {spawn} from 'node:child_process';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {spawn, execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const web = path.join(repo, 'web');
 const {chromium} = createRequire(path.join(web, 'package.json'))('@playwright/test');
-const KIT = pathToFileURL(path.join(repo, 'docs/design/2026-12-13-first-release-step1/D8-connections-settings/index.html')).href;
 const PORT = Number(process.env.WEB_PORT || 4189);
-const APP = `http://127.0.0.1:${PORT}`;
+const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${PORT + 1}/step4/index.html`;
 const WIDTHS = [375, 1440];
 const SCHEMES = ['dark', 'light'];
 const PROPS = ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'min-height', 'border-radius', 'padding-left'];
 
-// The Privacy page's "Your data" block, the erase sheet and the finished job's toast. The part choice and the second confirm have no kit counterpart (R66).
+// The "Your data" block, the second question of an erase and its toast, against step 4 of the kit. The kit's block has no label to find it by.
+const DATA = '.blk[aria-labelledby="pd-h"]', KIT_DATA = '.blk:has(.te-btn--danger)';
 const STATES = {
-  data: ['.blk[aria-labelledby="pd-h"]', '#pd-h', '.blk[aria-labelledby="pd-h"] .te-small', '.blk[aria-labelledby="pd-h"] .te-btn:not(.te-btn--danger)', '.blk[aria-labelledby="pd-h"] .te-btn--danger'],
+  data: [DATA, `${DATA} .heading`, `${DATA} .te-small`, `${DATA} .te-btn:not(.te-btn--danger)`, `${DATA} .te-btn--danger`],
   sheet: ['.sheet', '#sheet-t', '#sheet-x', '.sheet > p:not(.te-small)', '.sheet .te-small.te-soft', '.sheet .te-btn--danger', '.sheet .te-btn--primary'],
   toast: ['.te-toast--done', '.te-toast--done strong', '.te-toast--done .te-small', '.te-toast--done .te-link'],
 };
@@ -24,37 +26,38 @@ const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', 
 const CURRENT = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: {plannedActivityKcal: 600, proteinGPerKg: 2, fatGPerKg: 1}, easy: {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 1},
   rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 1}, week: ['hard', 'easy', 'hard', 'easy', 'rest', 'hard', 'rest'], goalPhase: 'staySteady', phaseShares: {loseFat: -0.2, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
 
-const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], {cwd: web, stdio: 'ignore'});
-const stopServer = () => { if (!server.killed) server.kill(); };
-process.on('exit', stopServer);
+const kit = fs.mkdtempSync(path.join(os.tmpdir(), 'topend-kit-'));
+execFileSync('sh', [path.join(repo, 'docs/design/kit/build.sh'), kit], {stdio: 'ignore'});
+const servers = [[PORT, web], [PORT + 1, kit]].map(([port, cwd]) => spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {cwd, stdio: 'ignore'}));
+const stopServers = () => { for (const s of servers) if (!s.killed) s.kill(); fs.rmSync(kit, {recursive: true, force: true}); };
+process.on('exit', stopServers);
 
-async function waitForServer() {
+async function waitFor(url) {
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch(APP + '/index.html')).ok) return; } catch { /* not up yet */ }
+    try { if ((await fetch(url)).ok) return; } catch { /* not up yet */ }
     await new Promise(r => setTimeout(r, 100));
   }
-  throw new Error('web server did not start');
+  throw new Error(`no server at ${url}`);
 }
 
-function signature([parts, props]) {
+function signature([parts, props, swap]) {
   const seen = el => el.getClientRects().length > 0;
   return Object.fromEntries(parts.map(sel => {
-    const el = [...document.querySelectorAll(sel)].find(seen);
+    const el = [...document.querySelectorAll(sel.replace(...swap))].find(seen);
     const cs = el && getComputedStyle(el);
     return [sel, el ? Object.fromEntries(props.map(p => [p, cs.getPropertyValue(p)])) : null];
   }));
 }
 
-const grab = (page, state) => page.evaluate(signature, [STATES[state], PROPS]);
+const grab = (page, state, swap = ['', '']) => page.evaluate(signature, [STATES[state], PROPS, swap]);
 
 async function kitStates(browser, width, scheme) {
   const page = await browser.newPage({viewport: {width, height: 900}, colorScheme: scheme, reducedMotion: 'reduce'});
   const sig = {};
-  await page.goto(KIT + '#privacy');
-  await page.getByRole('heading', {level: 1, name: 'Privacy'}).waitFor();
-  sig.data = await grab(page, 'data');
-  await page.locator('[data-act="erase-ask"]').click();
+  await page.goto(`${KIT}#erase-ask.${scheme}`);
   await page.waitForSelector('#sheet-t');
+  await page.evaluate(() => document.fonts.ready);
+  sig.data = await grab(page, 'data', [DATA, KIT_DATA]);
   sig.sheet = await grab(page, 'sheet');
   await page.locator('[data-act="erase-go"]').click();
   await page.waitForSelector('.te-toast--done');
@@ -74,7 +77,7 @@ async function appStates(browser, width, scheme) {
   await page.route('**/api/nutrition/targets?*', route => json(route, 200, []));
   await page.route('**/api/nutrition/days?*', route => json(route, 200, []));
   await page.route('**/api/nutrition/ai-error', route => json(route, 200, {photo: {count: 0}, typed: {count: 0}}));
-  await page.route('**/api/nutrition/data/**', route => json(route, 200, {erased: {meals: 2}}));
+  await page.route('**/api/nutrition/data/**', route => json(route, 200, {erased: {watchDays: 2}}));
   const sig = {};
   await page.goto(APP + '/');
   await page.locator('nav[aria-label="Main"]').filter({visible: true}).getByRole('button', {name: 'More'}).click();
@@ -83,6 +86,7 @@ async function appStates(browser, width, scheme) {
   await page.evaluate(() => document.fonts.ready);
   sig.data = await grab(page, 'data');
   await page.locator('[data-act="se-erase"]').click();
+  await page.locator('#er-part-sleep').check();
   await page.locator('[data-act="er-next"]').click();
   await page.waitForSelector('[data-act="er-go"]');
   sig.sheet = await grab(page, 'sheet');
@@ -109,7 +113,7 @@ function diff(kit, app, state, where) {
 let failures = [];
 const browser = await chromium.launch();
 try {
-  await waitForServer();
+  await Promise.all([waitFor(APP + '/index.html'), waitFor(KIT)]);
   for (const width of WIDTHS) for (const scheme of SCHEMES) {
     const [kit, app] = [await kitStates(browser, width, scheme), await appStates(browser, width, scheme)];
     for (const state of Object.keys(STATES)) {
@@ -121,7 +125,7 @@ try {
   }
 } finally {
   await browser.close();
-  stopServer();
+  stopServers();
 }
 if (failures.length) {
   console.error(failures.join('\n'));

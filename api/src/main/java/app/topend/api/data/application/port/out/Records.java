@@ -49,22 +49,27 @@ public interface Records {
 	 * @param plans the names of the plans and routines
 	 * @param bodyData whether there is a profile or a change of the target settings
 	 * @param meals how many meals count
+	 * @param days how many days have a night or an activity
 	 */
-	record Live(List<String> plans, boolean bodyData, long meals) {
+	record Live(List<String> plans, boolean bodyData, long meals, long days) {
 
 		/** For records the owner never sees by themselves, such as proposals and photos. */
-		public static final Live NOTHING = new Live(List.of(), false, 0);
+		public static final Live NOTHING = new Live(List.of(), false, 0, 0);
 
 		public static Live ofPlans(List<String> names) {
-			return new Live(List.copyOf(names), false, 0);
+			return new Live(List.copyOf(names), false, 0, 0);
 		}
 
 		public static Live ofBodyData(boolean present) {
-			return new Live(List.of(), present, 0);
+			return new Live(List.of(), present, 0, 0);
 		}
 
 		public static Live ofMeals(long count) {
-			return new Live(List.of(), false, count);
+			return new Live(List.of(), false, count, 0);
+		}
+
+		public static Live ofDays(long count) {
+			return new Live(List.of(), false, 0, count);
 		}
 
 	}

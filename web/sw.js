@@ -13,6 +13,7 @@ const SHELL = [
   '/js/pending.js',
   '/js/onboarding.js',
   '/js/settings.js',
+  '/js/garmin.js',
   '/fonts/Geist-Variable.woff2',
   '/manifest.webmanifest',
   '/icons/icon-192.png',

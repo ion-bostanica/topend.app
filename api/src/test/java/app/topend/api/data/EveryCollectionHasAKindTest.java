@@ -2,6 +2,7 @@ package app.topend.api.data;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
@@ -25,6 +26,15 @@ import app.topend.api.nutrition.domain.Meal;
 import app.topend.api.nutrition.domain.MealProposal;
 import app.topend.api.nutrition.domain.targets.Profile;
 import app.topend.api.nutrition.domain.targets.TargetSettings;
+import app.topend.api.wearable.adapter.in.erase.SyncEraseSteps;
+import app.topend.api.wearable.adapter.out.mongo.MongoSyncStateStore;
+import app.topend.api.wearable.application.SyncControl;
+import app.topend.api.wearable.application.SyncGate;
+import app.topend.api.wearable.application.WatchRecords;
+import app.topend.api.wearable.domain.Activity;
+import app.topend.api.wearable.domain.WatchDay;
+import app.topend.api.wearable.domain.WatchKey;
+import app.topend.api.wearable.domain.WatchReading;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
 import org.mockito.BDDMockito;
@@ -46,13 +56,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @DataMongoTest(includeFilters = @Filter(type = FilterType.ASSIGNABLE_TYPE, classes = Records.class))
 @Import({ MongoContainerConfig.class, ConsumptionService.class, TargetsService.class, ProfileBodyWeight.class,
-		PlannedActivityEnergy.class })
+		PlannedActivityEnergy.class, MongoSyncStateStore.class, SyncGate.class, SyncControl.class, WatchRecords.class,
+		SyncEraseSteps.class })
 class EveryCollectionHasAKindTest {
 
 	static final String OWNER = "owner-sub";
 
 	/** Collections of the data module itself, which hold no kind of their own. */
 	static final Set<String> OF_DATA = Set.of(MongoEraseLedger.COLLECTION);
+
+	/** Holds the Garmin key, which no export may reach; an erase of everything deletes it by its own step. */
+	static final String WITHOUT_KIND = MongoSyncStateStore.COLLECTION;
 
 	@Autowired
 	List<Records> stores;
@@ -62,6 +76,18 @@ class EveryCollectionHasAKindTest {
 
 	@Autowired
 	TargetsService targets;
+
+	@Autowired
+	SyncGate gate;
+
+	@Autowired
+	SyncControl sync;
+
+	@Autowired
+	WatchRecords watch;
+
+	@Autowired
+	SyncEraseSteps syncSteps;
 
 	@Autowired
 	ReactiveMongoTemplate mongo;
@@ -74,10 +100,10 @@ class EveryCollectionHasAKindTest {
 		saveThroughEveryUseCase();
 
 		assertThat(collections()).contains("meals", "meal_versions", "proposals", "photos", "profile_versions",
-				"target_settings");
+				"target_settings", "wearable_days", "wearable_activities", WITHOUT_KIND);
 		everyCollectionHasOneKind();
-		EraseService erases = new EraseService(this.stores, new MongoEraseLedger(this.mongo),
-				new MongoErasedRecords(this.mongo), new MarkerBackupEraser(""));
+		EraseService erases = new EraseService(this.stores, List.of(this.syncSteps),
+				new MongoEraseLedger(this.mongo), new MongoErasedRecords(this.mongo), new MarkerBackupEraser(""));
 		String erase = erases.erase(Part.all, OWNER).block().erase().id();
 		assertThat(this.stores).allSatisfy(
 				store -> assertThat(store.live().block()).as(store.toString()).isEqualTo(Records.Live.NOTHING));
@@ -105,7 +131,8 @@ class EveryCollectionHasAKindTest {
 		List<String> owned = kinds().stream().map(Kind::collection).toList();
 		assertThat(owned).doesNotHaveDuplicates();
 		assertThat(OF_DATA).as("collections of the data module").doesNotContainAnyElementsOf(owned);
-		assertThat(collections()).filteredOn(name -> !OF_DATA.contains(name))
+		assertThat(owned).doesNotContain(WITHOUT_KIND);
+		assertThat(collections()).filteredOn(name -> !OF_DATA.contains(name) && !name.equals(WITHOUT_KIND))
 			.map(name -> name.startsWith(MongoErasedRecords.PREFIX) ? name.substring(MongoErasedRecords.PREFIX.length())
 					: name)
 			.as("collections without a kind")
@@ -145,6 +172,16 @@ class EveryCollectionHasAKindTest {
 			.block();
 		this.targets
 			.saveSettings(new TargetSettings.Change(1.3, null, null, null, null, null, null, null), OWNER)
+			.block();
+		LocalDate day = LocalDate.of(2026, 12, 27);
+		Instant start = Instant.parse("2026-12-27T08:00:00Z");
+		this.sync.connect(new WatchKey("key"), day.plusYears(1), day).block();
+		this.watch
+			.save(this.gate.pass().block(), new WatchRecords.Piece(day, day, day,
+					new WatchReading(List.of(new WatchDay(day, null, null, null, null, 52)),
+							List.of(new Activity("1", "running", start, LocalDateTime.of(2026, 12, 27, 9, 0), 60L, null,
+									null, null, null, null, null, null, null, null)),
+							Set.of(), Set.of(day))))
 			.block();
 	}
 

@@ -13,11 +13,11 @@ const WIDTHS = [375, 1440];
 const SCHEMES = ['dark', 'light'];
 const PROPS = ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'min-height', 'border-radius', 'padding-left'];
 
-// What each designed state is built from. The onboarding's body fields are a recorded deviation (decision 25) and are not compared; Settings follows docs/design/2026-12-23-laptop-layouts (tests/d1-laptop-layouts.browser.mjs).
+// What each designed state is built from. The onboarding's body fields are a recorded deviation (decision 25) and are not compared; Settings follows docs/design/2026-12-23-laptop-layouts (tests/d1-laptop-layouts.browser.mjs), and its Garmin block docs/design/kit/step4 (tests/d2-garmin.browser.mjs).
 const STATES = {
   welcome: {title: '', parts: ['.ob', '.ob-mark', '.ob .display', '.ob > p:not(.display)', '.ob .te-btn--primary']},
   goal: {title: 'What are you working toward?', parts: ['.ob', '.ob-step', '.ob .title', '.ob header .te-small', '.ob .te-legend', '.ob .te-seg', '.ob .te-seg input:not(:checked) + span', '.ob .te-seg input:checked + span', '.ob .te-row .te-btn--primary', '.ob .te-row .te-btn:not(.te-btn--primary)']},
-  more: {title: 'More', parts: ['.top', '.top .title', '.top p', '.te-bands', '.te-band', '.te-band b', '.te-band small']},
+  more: {title: 'More', parts: ['.top', '.top .title', '.top .te-small', '.te-bands', '.te-band', '.te-band b', '.te-band small']},
 };
 
 const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: 'Europe/Berlin', author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
@@ -85,7 +85,7 @@ async function appStates(browser, width, scheme) {
   sig.goal = await grab(page, 'goal');
   profile = PROFILE;
   await page.reload();
-  await page.waitForSelector('.s1-app[data-state="home"] #nu-part');
+  await page.waitForSelector('.s1-app[data-state="home"] #td-part');
   await page.locator('nav[aria-label="Main"]').filter({visible: true}).getByRole('button', {name: 'More'}).click();
   await page.getByRole('heading', {level: 1, name: 'More'}).waitFor();
   sig.more = await grab(page, 'more');

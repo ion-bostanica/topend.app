@@ -83,9 +83,10 @@ test('an export that fails says so and downloads nothing', async ({page}) => {
 
 test('Erase meals: names what goes, offers Export, needs two confirms, then shows what was erased, until when it can be undone and the AI providers sentence (R66, R9, R105)', async ({page}) => {
   const state = await openPrivacy(page);
-  await expect(page.locator('#se-part')).toContainText(`You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} Medication and care are not sent to them.`);
+  await expect(page.locator('#se-part')).toContainText(`You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} Medication, care, sleep and training are not sent to them. Your Garmin key is not in the export.`);
   await page.getByRole('button', {name: 'Erase my data'}).click();
-  await expect(sheet(page)).toContainText('every meal with its earlier versions, every AI proposal and every meal photo. Your targets, medication and care stay.');
+  await expect(sheet(page)).toContainText('every meal with its earlier versions, every AI proposal and every meal photo.');
+  await expect(sheet(page)).toContainText('Your targets, medication, care, sleep and training stay.');
   const arrives = page.waitForEvent('download');
   await sheet(page).getByRole('button', {name: 'Export my data'}).click();
   await arrives;
@@ -111,9 +112,9 @@ test('the part chosen changes what is named; Everything erases both, and Setting
   await page.getByRole('button', {name: 'Erase my data'}).click();
   await sheet(page).getByRole('radio', {name: 'Targets'}).check();
   await expect(page.locator('#er-what')).toContainText('your body data and every settings version.');
-  await expect(page.locator('#er-what')).toContainText('Your meals, medication and care stay, and TopEnd asks for your body data again before it shows them.');
+  await expect(page.locator('#er-stay')).toContainText('Your meals, medication, care, sleep and training stay. TopEnd asks for your body data again, and syncs with Garmin only after that.');
   await sheet(page).getByRole('radio', {name: 'Everything'}).check();
-  await expect(page.locator('#er-what')).toContainText('every meal photo, your body data and every settings version, and every plan and routine');
+  await expect(page.locator('#er-what')).toContainText('every meal, AI proposal and meal photo, your body data and settings, every plan, routine and mark, and every night');
   await sheet(page).getByRole('button', {name: 'Erase everything'}).click();
   await expect(sheet(page).getByRole('heading', {name: 'Erase all your data?'})).toBeVisible();
   await sheet(page).getByRole('button', {name: 'Erase everything'}).click();
@@ -141,6 +142,29 @@ test('Keep my data, Close and Escape erase nothing, at either confirm', async ({
   await expect(sheet(page)).toHaveCount(0);
   expect(state.erases).toEqual([]);
 });
+
+for (const colorScheme of ['dark', 'light']) {
+  for (const width of [375, 1440]) {
+    test(`the privacy page at ${width}, ${colorScheme}: Garmin as a source, the key, no AI provider, and the older promises (R123, R101)`, async ({page}) => {
+      await page.setViewportSize({width, height: 900});
+      await page.emulateMedia({colorScheme, reducedMotion: 'reduce'});
+      await page.goto('/privacy.html');
+      const main = page.getByRole('main');
+      for (const text of [
+        'Sleep and training come from Garmin, read with a key the owner makes in Garmin Connect.',
+        'TopEnd keeps every night with its recovery measures, and every activity with its time, distance, energy, heart rate and training load.',
+        'The key is in the encrypted database, and so in its encrypted backups.',
+        'No night, recovery measure or activity is sent to an AI provider.',
+        'TopEnd is a single-owner service',
+        'No data is sold or shared with third parties.',
+        "in an encrypted database that is backed up daily. Encrypted copies of the backups lie in the owner's own Oracle storage.",
+      ]) await expect(main).toContainText(text);
+      const result = await new AxeBuilder({page}).withTags(WCAG).analyze();
+      expect(result.violations.map(v => v.id)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    });
+  }
+}
 
 test('an erase that does not finish says so', async ({page}) => {
   const state = await openPrivacy(page);

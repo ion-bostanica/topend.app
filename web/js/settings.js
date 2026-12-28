@@ -1,6 +1,7 @@
 import {GOALS, seg, radios, numField, dateField, todayIn, deviceZone} from './onboarding.js';
 import {keyOf} from './log.js';
 import * as pending from './pending.js';
+import * as garmin from './garmin.js';
 
 export const WEEKDAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 export const DAY_TYPES = [['hard', 'Hard'], ['easy', 'Easy'], ['rest', 'Rest']];
@@ -192,14 +193,14 @@ function waitHtml() {
 }
 
 function privacyHtml() {
-  return `<section class="blk" aria-labelledby="pd-h"><h2 class="heading" id="pd-h">Your data</h2><p class="te-small te-soft">Export every record and photo in one zip, or erase meals, targets, medication and care, or everything. You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} Medication and care are not sent to them.</p>`
+  return `<section class="blk" aria-labelledby="pd-h"><h2 class="heading" id="pd-h">Your data</h2><p class="te-small te-soft">Export every record and photo in one zip, or erase meals, targets, medication and care, sleep and training, or everything. You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} Medication, care, sleep and training are not sent to them. Your Garmin key is not in the export.</p>`
     + `<div class="te-row">${btn('Export my data', 'se-export')}${btn('Erase my data', 'se-erase', ' te-btn--danger')}</div></section>` + lateHtml() + waitHtml();
 }
 
 function screen() {
   if (S.noProfile) return head() + `<section class="s1-note" aria-labelledby="np-h"><h2 id="np-h">No body data or targets.</h2><p class="te-small">Set up TopEnd again to get targets.</p><div class="te-row">${btn('Set up', 'se-setup', ' te-btn--primary te-btn--small')}</div></section>` + privacyHtml();
   if (!S.loaded) return head() + waitingHtml() + (S.failed && shellState === 'home' ? privacyHtml() : '');
-  return head() + `<div class="se-grid">${bodyHtml()}${phaseHtml()}${targetsHtml()}<section class="te-folds" aria-label="Set once">${fastingHtml()}${factorsHtml()}${historyHtml()}</section><div class="se-data lg-side">${privacyHtml()}</div></div>`;
+  return head() + `<div class="se-grid">${bodyHtml()}${phaseHtml()}${targetsHtml()}<section class="te-folds" aria-label="Set once">${fastingHtml()}${factorsHtml()}${historyHtml()}</section><div class="se-data lg-side">${garmin.html()}${privacyHtml()}</div></div>`;
 }
 
 let drawing = false;
@@ -214,11 +215,13 @@ function keepFolds() {
 }
 
 // The control in focus keeps it, wherever it moved while a save ran; `keep` stands in when that control is gone.
-function render({focus = false, keep = ''} = {}) {
+// The Garmin key goes from field to field: it is kept nowhere else.
+function render({focus = false, keep = '', key = garmin.keyIn(root)} = {}) {
   if (!root || !root.isConnected) return;
   const was = keyOf(document.activeElement, root);
   keepFolds();
   redraw(() => { root.innerHTML = screen(); });
+  garmin.putKey(root, key);
   for (const [id, value] of Object.entries(S.draft)) { const el = root.querySelector('#' + CSS.escape(id)); if (el) el.value = value; }
   const target = !focus && ((was && root.querySelector(was)) || (keep && root.querySelector(keep)));
   if (target) target.focus({preventScroll: true});
@@ -376,26 +379,29 @@ const DATA_TIMEOUT = 60000;
 const MEALS_GO = 'every meal with its earlier versions, every AI proposal and every meal photo';
 const TARGETS_GO = 'your body data and every settings version';
 const CARE_GO = 'every plan and routine with its earlier versions, and every mark and logged use';
+const SLEEP_GO = 'every night with its recovery measures and every activity from your watch';
 const PART = {
-  meals: {name: 'Meals', ask: 'Erase your meals?', go: 'Erase meals', gone: MEALS_GO, stay: ' Your targets, medication and care stay.'},
-  targets: {name: 'Targets', ask: 'Erase your targets?', go: 'Erase targets', gone: TARGETS_GO, stay: ' Your meals, medication and care stay, and TopEnd asks for your body data again before it shows them.'},
-  care: {name: 'Medication and care', ask: 'Erase medication and care?', go: 'Erase medication and care', gone: CARE_GO, stay: ' Your meals and targets stay.'},
-  all: {name: 'Everything', ask: 'Erase all your data?', go: 'Erase everything', gone: `${MEALS_GO}, ${TARGETS_GO}, and ${CARE_GO}`, stay: ''},
+  meals: {name: 'Meals', ask: 'Erase your meals?', go: 'Erase meals', gone: MEALS_GO, stay: 'Your targets, medication, care, sleep and training stay.'},
+  targets: {name: 'Targets', ask: 'Erase your targets?', go: 'Erase targets', gone: TARGETS_GO, stay: 'Your meals, medication, care, sleep and training stay. TopEnd asks for your body data again, and syncs with Garmin only after that.'},
+  care: {name: 'Medication and care', ask: 'Erase medication and care?', go: 'Erase medication and care', gone: CARE_GO, stay: 'Your meals, targets, sleep and training stay.'},
+  sleep: {name: 'Sleep and training', ask: 'Erase sleep and training?', go: 'Erase sleep and training', gone: SLEEP_GO, stay: 'The sync stops until you start it again. Past calorie targets use the planned training again. Garmin keeps its own copy. Your meals, targets, medication and care stay.'},
+  all: {name: 'Everything', ask: 'Erase all your data?', go: 'Erase everything', gone: `every meal, AI proposal and meal photo, your body data and settings, every plan, routine and mark, and ${SLEEP_GO}`, stay: 'The sync stops, and your Garmin key is deleted at once: an undo does not bring it back. Encrypted backups keep the key, normally for seven days. Garmin keeps its own copy of your data.'},
 };
 const PARTS = Object.entries(PART).map(([part, {name}]) => [part, name]);
 const SEVEN_DAYS = 7 * 86400000;
-const whatGoes = part => `This removes ${PART[part].gone}.${PART[part].stay}`;
+const whatGoes = part => `This removes ${PART[part].gone}.`;
 const withCare = part => part === 'care' || part === 'all';
 const outside = part => part === 'meals' || part === 'all' ? AI_COPIES : '';
 const unsentText = part => `${withCare(part) ? 'Marks not sent yet are deleted from this device at once, and an undo does not bring them back. A meal not sent yet' : 'What is not sent yet'} stays on this device until you send or discard it.`;
 const KINDS = {meals: ['meal', 'meals'], mealVersions: ['meal version', 'meal versions'], proposals: ['AI proposal', 'AI proposals'], photos: ['photo', 'photos'], profile: ['body data version', 'body data versions'], settings: ['settings version', 'settings versions'],
-  planVersions: ['plan version', 'plan versions'], careMarks: ['mark', 'marks'], careUses: ['logged use', 'logged uses']};
+  planVersions: ['plan version', 'plan versions'], careMarks: ['mark', 'marks'], careUses: ['logged use', 'logged uses'],
+  watchDays: ['day', 'days'], activities: ['activity', 'activities']};
 const running = {export: false, erase: false};
 let dialog = null;
 
 // The page behind an open sheet is inert, its live region too, so the sheet carries the words itself.
-function tell(id, title, text, done = false) {
-  ctx.toast(id, title, text, done, `[data-act="se-${id}"]`);
+function tell(id, title, text, done = false, from = `[data-act="se-${id}"]`) {
+  ctx.toast(id, title, text, done, from);
   const note = dialog && dialog.querySelector('#er-note');
   if (note) note.textContent = `${title}. ${text}`;
   else ctx.say(`${title}. ${text}`);
@@ -423,12 +429,13 @@ function openDialog(title, body) {
 function askErase(part = 'meals') {
   if (running.erase) return;
   const box = openDialog('Erase your data?', `<div class="te-field"><span class="te-legend" id="er-part-l">What to erase</span><div class="ca-seg" role="radiogroup" aria-labelledby="er-part-l">${radios('er-part', PARTS, part)}</div></div>`
-    + `<p id="er-what">${whatGoes(part)}</p><p class="te-small te-soft" id="er-unsent">${unsentText(part)}</p>`
+    + `<p id="er-what">${whatGoes(part)}</p><p class="te-small te-soft" id="er-stay">${PART[part].stay}</p><p class="te-small te-soft" id="er-unsent">${unsentText(part)}</p>`
     + `<p class="te-small te-soft">Export first if you want to keep a copy. <span id="er-note" role="status"></span></p>`
     + `<div class="te-row">${btn('Export my data', 'er-export')}${btn(PART[part].go, 'er-next', ' te-btn--danger')}${btn('Keep my data', 'er-close', ' te-btn--primary')}</div>`);
   box.addEventListener('change', e => {
     part = e.target.value;
     box.querySelector('#er-what').textContent = whatGoes(part);
+    box.querySelector('#er-stay').textContent = PART[part].stay;
     box.querySelector('#er-unsent').textContent = unsentText(part);
     box.querySelector('[data-act="er-next"]').textContent = PART[part].go;
   });
@@ -439,10 +446,12 @@ function askErase(part = 'meals') {
 }
 
 function confirmErase(part) {
-  const box = openDialog(PART[part].ask, `<p>${whatGoes(part)}</p><p>You can undo it until ${due(new Date(Date.now() + SEVEN_DAYS).toISOString())}. Then the records are deleted for good, from the backups too.</p>${outside(part) ? `<p class="te-small te-soft">${outside(part)}</p>` : ''}`
+  const box = openDialog(PART[part].ask, `<p>${whatGoes(part)}</p><p class="te-small te-soft">${PART[part].stay}</p><p>You can undo it until ${due(new Date(Date.now() + SEVEN_DAYS).toISOString())}. Then the records are deleted for good, from the backups too.</p>${outside(part) ? `<p class="te-small te-soft">${outside(part)}</p>` : ''}`
     + `<div class="te-row">${btn(PART[part].go, 'er-go', ' te-btn--danger')}${btn('Keep my data', 'er-close', ' te-btn--primary')}</div>`);
   box.addEventListener('click', e => { if (e.target.closest('[data-act="er-go"]')) eraseData(part); });
 }
+
+garmin.use({get ctx() { return ctx; }, get root() { return root; }, get state() { return shellState; }, open: openDialog, shut: closeDialog, tell, onDate, shift, and});
 
 function dropJob(id) {
   ctx.toast(id);
@@ -553,7 +562,8 @@ async function undo(erase) {
   if (done) {
     const still = (list || erases.list || []).filter(e => e.id !== erase.id).map(e => PART[e.part].name.toLowerCase());
     ctx.undone(erase.part);
-    tell('erase', 'Undone', `${erase.part === 'all' ? 'Everything is' : `${PART[erase.part].name} are`} back.${still.length ? ` Still erased: ${and([...new Set(still)])}.` : ''}`, true);
+    const back = await garmin.undoneText(erase.part) || `${erase.part === 'all' ? 'Everything is' : `${PART[erase.part].name} are`} back.`;
+    tell('erase', 'Undone', `${back}${still.length ? ` Still erased: ${and([...new Set(still)])}.` : ''}`, true);
   } else if (now && now.state === 'waiting') tell('erase', 'Not undone', 'The records are still erased. Try again.', true);
   else if (now || status === 202) tell('erase', ...STUCK[now ? now.state : 'undoing'], true);
   else if (status === 404) tell('erase', 'Not undone', UNKNOWN, true);
@@ -575,17 +585,23 @@ const deleteNow = erase => moving(async () => {
   } else tell('erase', ...NO_ANSWER, true);
 });
 
-function addedText({plans = [], bodyData = false, meals = 0}) {
+const daysText = days => `Since the erase TopEnd has fetched ${n(days)} ${days === 1 ? 'day' : 'days'} from Garmin again. For ${days === 1 ? 'that day' : 'those days'} the newer record stays.`;
+
+function addedText({plans = [], bodyData = false, meals = 0, days = 0}) {
   return [
     bodyData ? 'Your newer body data keeps counting for your targets. The earlier values come back in the history.' : '',
     plans.length ? `The erased plans come back beside ${and(plans.map(esc))}. If one of them is the same medication or supplement, Today lists it twice: stop or remove one.` : '',
     meals ? `${n(meals)} ${meals === 1 ? 'meal was' : 'meals were'} logged since, and ${meals === 1 ? 'it stays' : 'they stay'}.` : '',
+    days ? daysText(days) : '',
   ].filter(Boolean);
 }
 
 // Answers whether to undo, once the sheet is closed.
 function askUndo(erase, texts) {
-  const box = openDialog('Undo the erase?', `<p>You added something since you erased ${longDay(erase.erasedAt)}. It stays.</p>${texts.map(text => `<p>${text}</p>`).join('')}<div class="te-row">${btn('Undo the erase', 'er-undo', ' te-btn--primary')}${btn('Leave it erased', 'er-close')}</div>`);
+  const [title, body, leave] = erase.part === 'sleep'
+    ? ['Undo erasing sleep and training?', `<p>Your nights and activities come back.</p>${texts.map(text => `<p class="te-small te-soft">${text}</p>`).join('')}`, 'Not now']
+    : ['Undo the erase?', `<p>You added something since you erased ${longDay(erase.erasedAt)}. It stays.</p>${texts.map(text => `<p>${text}</p>`).join('')}`, 'Leave it erased'];
+  const box = openDialog(title, `${body}<div class="te-row">${btn('Undo the erase', 'er-undo', ' te-btn--primary')}${btn(leave, 'er-close')}</div>`);
   return new Promise(ok => {
     let yes = false;
     box.addEventListener('click', e => { if (e.target.closest('[data-act="er-undo"]')) { yes = true; box.close(); } });
@@ -626,6 +642,7 @@ export async function bodyErases(shellCtx) {
 const windows = settings => (settings.fastingWindows || []).map(w => ({startDay: w.startDay, startTime: hhmm(w.startTime), hours: +w.hours}));
 
 const ACTS = {
+  ...garmin.ACTS,
   'se-weigh': saveWeight,
   'se-more': () => ctx.go('more'),
   'se-setup': () => location.reload(),
@@ -690,6 +707,7 @@ function onLeave(e) {
 export async function mount(el, shellCtx, {focus = false, state = 'home', opened = false, reload = false} = {}) {
   ctx = shellCtx;
   shellState = state;
+  const key = opened ? '' : garmin.keyIn(root);
   if (root !== el) {
     keepFolds();
     root = el;
@@ -698,9 +716,12 @@ export async function mount(el, shellCtx, {focus = false, state = 'home', opened
     el.addEventListener('input', onDraft);
     el.addEventListener('change', onDraft);
     el.addEventListener('change', onChange);
+    el.addEventListener('submit', garmin.onSubmit);
+    el.addEventListener('input', garmin.onInput);
   }
   if (opened) { S.body = {}; S.draft = {}; copy = unasked(); erases.asked = false; }
-  render({focus});
+  garmin.mount({opened, reload});
+  render({focus, key});
   if (state === 'home' && !copy.asked) askCopy();
   if (state === 'home' && (reload || !erases.asked)) readErases().catch(() => {});
   if (state === 'home' && (focus || reload || !S.loaded || S.failed)) {
@@ -711,6 +732,7 @@ export async function mount(el, shellCtx, {focus = false, state = 'home', opened
 
 export function reset() {
   closeDialog();
+  garmin.reset();
   S = fresh();
   copy = unasked();
   erases = unread();
@@ -719,6 +741,7 @@ export function reset() {
 // After an erase or an undo: nothing read before it may show again.
 export async function forget() {
   S = fresh();
+  garmin.forget();
   if (!root || !root.isConnected) return;
   if (await load() !== false) render({keep: '[data-act="se-erase"]'});
 }

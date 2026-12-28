@@ -22,6 +22,7 @@ import app.topend.api.security.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.BDDMockito;
@@ -84,7 +85,8 @@ class DataControllerTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "meals", "meals?confirm=", "meals?confirm=all", "all?confirm=meals", "sleep?confirm=sleep" })
+	@ValueSource(strings = { "meals", "meals?confirm=", "meals?confirm=all", "all?confirm=meals", "sleep", "sleep?confirm=all",
+			"heart?confirm=heart" })
 	void withoutTheSamePartInConfirmNothingIsErased(String call) {
 		owner().delete().uri("/api/nutrition/data/" + call).exchange().expectStatus().isBadRequest();
 
@@ -113,18 +115,19 @@ class DataControllerTest {
 					JsonCompareMode.STRICT);
 	}
 
-	@Test
-	void careIsAPartThatCanBeErased() {
-		BDDMockito.given(this.erases.erase(Part.care, OWNER_SUB))
-			.willReturn(Mono.just(erased(Part.care, Map.of(), Progress.done)));
+	@ParameterizedTest
+	@EnumSource(names = { "care", "sleep" })
+	void aPartWithoutRecordsIsErasedToo(Part part) {
+		BDDMockito.given(this.erases.erase(part, OWNER_SUB))
+			.willReturn(Mono.just(erased(part, Map.of(), Progress.done)));
 
 		owner().delete()
-			.uri("/api/nutrition/data/care?confirm=care")
+			.uri("/api/nutrition/data/" + part + "?confirm=" + part)
 			.exchange()
 			.expectStatus()
 			.isOk()
 			.expectBody()
-			.json("{\"erased\": {}}");
+			.json("{\"part\": \"" + part + "\", \"erased\": {}}");
 	}
 
 	@Test
@@ -161,7 +164,7 @@ class DataControllerTest {
 			.json("""
 					[{"id": "erase-1", "part": "meals", "erasedAt": "2026-12-22T12:00:00Z",
 					  "deleteAt": "2026-12-29T12:00:00Z", "state": "waiting",
-					  "added": {"plans": [], "bodyData": false, "meals": 2}}]""", JsonCompareMode.STRICT);
+					  "added": {"plans": [], "bodyData": false, "meals": 2, "days": 0}}]""", JsonCompareMode.STRICT);
 	}
 
 	static Stream<Arguments> refusals() {

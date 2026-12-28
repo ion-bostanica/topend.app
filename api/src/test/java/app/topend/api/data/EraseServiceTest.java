@@ -15,6 +15,9 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.EnumMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +44,7 @@ import app.topend.api.data.application.port.in.EraseUseCase.Progress;
 import app.topend.api.data.application.port.out.BackupEraser;
 import app.topend.api.data.application.port.out.EraseLedger;
 import app.topend.api.data.application.port.out.EraseLedger.State;
+import app.topend.api.data.application.port.out.EraseSteps;
 import app.topend.api.data.application.port.out.ErasedRecords;
 import app.topend.api.data.application.port.out.Records;
 import app.topend.api.data.application.port.out.Records.Live;
@@ -66,6 +70,8 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
@@ -90,7 +96,7 @@ class EraseServiceTest {
 
 	/** The calls after which a stopped service can leave a move half done. */
 	static final Set<String> WRITES = Set.of("save", "change", "copyAside", "removeLive", "bringBack", "dropCopy",
-			"deleteAside", "replaceBackups");
+			"deleteAside", "replaceBackups", "beforeErase", "afterUndo");
 
 	/** Later than the photos, which the store stamps with the system's clock. */
 	private final Instant start = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.MILLIS);
@@ -132,6 +138,8 @@ class EraseServiceTest {
 
 	private EraseService service;
 
+	private final List<String> heard = new ArrayList<>();
+
 	private Map<String, Set<String>> saved;
 
 	@BeforeEach
@@ -143,9 +151,10 @@ class EraseServiceTest {
 	private void reset() {
 		this.mongo.getCollectionNames()
 			.filter(name -> !name.startsWith("system."))
-			.concatMap(name -> this.mongo.remove(new org.springframework.data.mongodb.core.query.Query(), name))
+			.concatMap(name -> this.mongo.remove(new Query(), name))
 			.blockLast();
 		this.now = this.start;
+		this.heard.clear();
 		String photo = this.photos.save(new byte[] { 1, 2, 3 }).block();
 		Meal lasagne = eat("meal-1", "lasagne", 800, photo);
 		this.meals.save(lasagne.correct(this.now, dish("lasagne", 700), lasagne.totals(), OWNER, this.now.plusSeconds(5)))
@@ -203,7 +212,11 @@ class EraseServiceTest {
 	}
 
 	private EraseService service(List<Records> stores, Path markerFolder, Duration patience) {
-		return new EraseService(stores, stoppable(EraseLedger.class, this.ledger),
+		return service(stores, List.of(), markerFolder, patience);
+	}
+
+	private EraseService service(List<Records> stores, List<EraseSteps> steps, Path markerFolder, Duration patience) {
+		return new EraseService(stores, steps, stoppable(EraseLedger.class, this.ledger),
 				stoppable(ErasedRecords.class, this.records),
 				stoppable(BackupEraser.class, new MarkerBackupEraser(markerFolder.toString())), new Clock() {
 					@Override
@@ -655,11 +668,241 @@ class EraseServiceTest {
 		withCare.erase(Part.all, OWNER).block();
 		eat("meal-5", "rice", 260, null);
 		assertThat(withCare.open().filter(open -> open.part() == Part.all).single().block().added())
-			.isEqualTo(new Live(List.of("Vitamin D"), false, 1));
+			.isEqualTo(new Live(List.of("Vitamin D"), false, 1, 0));
 	}
 
 	private Live added(String id) {
 		return this.service.open().filter(open -> open.id().equals(id)).map(Open::added).single().block();
+	}
+
+	/** A feature that saves nights by itself, as {@code data} sees it. */
+	private Records nights() {
+		return new Records() {
+			@Override
+			public Part part() {
+				return Part.sleep;
+			}
+
+			@Override
+			public List<Kind> kinds() {
+				return List.of(new Kind("nights", "nights", List.of("savedAt"),
+						EraseServiceTest.this.mongo.findAll(Document.class, "nights"), Mono.just(0L)));
+			}
+
+			@Override
+			public Mono<Live> live() {
+				return EraseServiceTest.this.mongo.count(new Query(), "nights").map(Live::ofDays);
+			}
+		};
+	}
+
+	private Mono<Void> sleep(String night) {
+		return Mono.defer(() -> this.mongo.insert(new Document("_id", night).append("savedAt", Date.from(this.now)),
+				"nights"))
+			.then();
+	}
+
+	private List<String> liveNights() {
+		return this.mongo.findAll(Document.class, "nights").map(night -> night.getString("_id")).sort().collectList()
+			.block();
+	}
+
+	private EraseService withSleep() {
+		EraseSteps steps = stoppable(EraseSteps.class, new EraseSteps() {
+			@Override
+			public Part part() {
+				return Part.sleep;
+			}
+
+			@Override
+			public Mono<Void> beforeErase(Part asked) {
+				return Mono.fromRunnable(() -> EraseServiceTest.this.heard.add("before " + asked));
+			}
+
+			@Override
+			public Mono<Void> afterUndo(Instant erasedAt) {
+				return Mono
+					.zip(EraseServiceTest.this.mongo.count(new Query(), "nights"),
+							EraseServiceTest.this.ledger.open().next())
+					.doOnNext(now -> EraseServiceTest.this.heard
+						.add("after " + erasedAt + " nights=" + now.getT1() + " " + now.getT2().state()))
+					.then();
+			}
+		});
+		return service(Stream.concat(stores().stream(), Stream.of(nights())).toList(), List.of(steps), this.markers,
+				Duration.ofSeconds(20));
+	}
+
+	@Test
+	void sleepErasesNothingWhileNoFeatureKeepsIt() {
+		Erased erased = this.service.erase(Part.sleep, OWNER).block();
+
+		assertThat(erased.progress()).isEqualTo(Progress.done);
+		assertThat(erased.counts()).isEmpty();
+		assertThat(live()).isEqualTo(this.saved);
+	}
+
+	@Test
+	void aFeatureHearsOnlyOfErasesThatCoverItsPartAndWhichOneWasAsked() {
+		this.service = withSleep();
+		erase(Part.meals);
+		erase(Part.targets);
+		String care = erase(Part.care);
+		undo(care);
+		assertThat(this.heard).isEmpty();
+
+		erase(Part.sleep);
+		erase(Part.all);
+		assertThat(this.heard).containsExactly("before sleep", "before all");
+	}
+
+	@Test
+	void aRecordSavedWhileTheFeatureStopsIsSetAsideWithTheOthers() {
+		this.service = withSleep();
+		sleep("night-1").block();
+		pass(Duration.ofMinutes(1));
+		this.before.put("beforeErase", Mono.defer(() -> {
+			pass(Duration.ofSeconds(30));
+			return sleep("night-2");
+		}));
+
+		Erased erased = this.service.erase(Part.sleep, OWNER).block();
+
+		assertThat(erased.counts()).isEqualTo(Map.of("nights", 2L));
+		assertThat(erased.erase().erasedAt()).isEqualTo(this.now);
+		assertThat(liveNights()).isEmpty();
+		assertThat(live()).isEqualTo(this.saved);
+	}
+
+	@Test
+	void whenTheFeatureCannotStopNothingIsErased() {
+		this.service = withSleep();
+		sleep("night-1").block();
+		pass(Duration.ofMinutes(1));
+
+		for (Part part : List.of(Part.sleep, Part.all)) {
+			this.before.put("beforeErase", Mono.error(new IllegalStateException("cannot stop")));
+			assertThatThrownBy(() -> this.service.erase(part, OWNER).block()).hasMessage("cannot stop");
+		}
+
+		assertThat(this.mongo.findAll(Document.class, "erases").collectList().block()).isEmpty();
+		assertThat(liveNights()).containsExactly("night-1");
+		assertThat(live()).isEqualTo(this.saved);
+		assertThat(aside()).isEmpty();
+	}
+
+	@Test
+	void anEraseThatGoesOnDoesNotStopTheFeatureAgain() {
+		this.service = withSleep();
+		sleep("night-1").block();
+		pass(Duration.ofMinutes(1));
+		this.before.put("removeLive", Mono.error(new IllegalStateException("stopped")));
+		Erased erased = this.service.erase(Part.sleep, OWNER).block();
+		assertThat(erased.progress()).isEqualTo(Progress.goesOnByItself);
+		assertThat(liveNights()).containsExactly("night-1");
+
+		this.service.goOn().block();
+
+		assertThat(state(erased.erase().id())).isEqualTo(State.waiting);
+		assertThat(liveNights()).isEmpty();
+		assertThat(this.heard).containsExactly("before sleep");
+	}
+
+	@Test
+	void theFeatureHearsOfAnUndoOnceAndAgainWhenItStoppedBeforeItsEnd() {
+		this.service = withSleep();
+		sleep("night-1").block();
+		sleep("night-2").block();
+		pass(Duration.ofMinutes(1));
+		Instant erasedAt = this.now;
+		String after = "after " + erasedAt + " nights=2 undoing";
+		String id = erase(Part.all);
+		this.heard.clear();
+
+		undo(id);
+		assertThat(this.service.undo(id).block()).isEqualTo(Progress.done);
+		this.service.goOn().block();
+		assertThat(this.heard).containsExactly(after);
+
+		erasedAt = this.now;
+		after = "after " + erasedAt + " nights=2 undoing";
+		String second = erase(Part.sleep);
+		this.heard.clear();
+		this.before.put("afterUndo", Mono.error(new IllegalStateException("stopped")));
+		assertThat(this.service.undo(second).block()).isEqualTo(Progress.goesOnByItself);
+		assertThat(state(second)).isEqualTo(State.undoing);
+		assertThat(this.heard).isEmpty();
+		this.before.put("change", Mono.error(new IllegalStateException("stopped")));
+		this.service.goOn().block();
+		assertThat(state(second)).isEqualTo(State.undoing);
+		this.service.goOn().block();
+
+		assertThat(state(second)).isEqualTo(State.undone);
+		assertThat(this.heard).containsExactly(after, after);
+		assertThat(liveNights()).containsExactly("night-1", "night-2");
+	}
+
+	@Test
+	void addedCountsTheDaysThatLiveSinceForSleepAndForEverything() {
+		this.service = withSleep();
+		sleep("night-1").block();
+		pass(Duration.ofMinutes(1));
+		Map<Part, String> erases = new EnumMap<>(Part.class);
+		for (Part part : Part.values()) {
+			erases.put(part, erase(part));
+		}
+		assertThat(added(erases.get(Part.sleep))).isEqualTo(Live.NOTHING);
+
+		sleep("night-2").block();
+		sleep("night-3").block();
+
+		erases.forEach((part, id) -> assertThat(added(id).days()).as(part.name())
+			.isEqualTo(part.covers(Part.sleep) ? 2 : 0));
+	}
+
+	@Test
+	void anEraseSavedBeforeSleepWasAPartIsReadUndoneAndDeleted() {
+		this.service = withSleep();
+		for (Part part : List.of(Part.meals, Part.all)) {
+			for (boolean undone : List.of(true, false)) {
+				reset();
+				insertEarlierErase(part);
+
+				Open open = this.service.open().single().block();
+				assertThat(open.part()).isEqualTo(part);
+				assertThat(open.state()).isEqualTo(State.waiting);
+				if (undone) {
+					undo("earlier");
+					assertThat(this.meals.findById("meal-1").block()).isNotNull();
+				}
+				else {
+					assertThat(this.service.deleteNow("earlier").block()).isEqualTo(Progress.done);
+					assertThat(this.meals.findById("meal-1").block()).isNull();
+				}
+				assertThat(state("earlier")).isEqualTo(undone ? State.undone : State.deleted);
+				assertThat(aside()).isEmpty();
+			}
+		}
+	}
+
+	/** The documents as the service before this part wrote them. */
+	private void insertEarlierErase(Part part) {
+		Date asked = Date.from(this.now);
+		this.mongo
+			.insert(new Document("_id", "earlier").append("part", part.name())
+				.append("erasedAt", asked)
+				.append("deleteAt", Date.from(this.now.plus(Duration.ofDays(7))))
+				.append("state", "waiting")
+				.append("since", asked)
+				.append("author", OWNER)
+				.append("_class", EraseLedger.Erase.class.getName()), "erases")
+			.block();
+		Document meal = this.mongo.findById("meal-1", Document.class, "meals").block();
+		this.mongo
+			.insert(new Document("_id", new Document("erase", "earlier").append("id", "meal-1")).append("doc", meal),
+					"erased_meals")
+			.block();
+		this.mongo.remove(Query.query(Criteria.where("_id").is("meal-1")), "meals").block();
 	}
 
 	@Test

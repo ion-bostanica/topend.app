@@ -1,0 +1,76 @@
+package app.topend.api.wearable;
+
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import org.junit.jupiter.api.Test;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+
+/** The watch's module reads the profile's time zone and hands its records to export and erase. */
+class WearableModuleTest {
+
+	private final JavaClasses app = new ClassFileImporter().withImportOption(new ImportOption.DoNotIncludeTests())
+		.importPackages("app.topend.api");
+
+	@Test
+	void theDomainIsFreeOfSpringAndMongo() {
+		noClasses().that()
+			.resideInAPackage("app.topend.api.wearable.domain..")
+			.should()
+			.dependOnClassesThat()
+			.resideInAnyPackage("org.springframework..", "com.mongodb..", "org.bson..", "reactor..",
+					"app.topend.api.wearable.application..", "app.topend.api.wearable.adapter..")
+			.check(this.app);
+	}
+
+	@Test
+	void onlyTheProfileAdapterKnowsNutrition() {
+		noClasses().that()
+			.resideInAPackage("app.topend.api.wearable..")
+			.and()
+			.resideOutsideOfPackage("app.topend.api.wearable.adapter.out.profile..")
+			.should()
+			.dependOnClassesThat()
+			.resideInAPackage("app.topend.api.nutrition..")
+			.check(this.app);
+	}
+
+	@Test
+	void onlyTheAdaptersKnowTheDataModuleAndNothingKnowsCare() {
+		noClasses().that()
+			.resideInAnyPackage("app.topend.api.wearable.domain..", "app.topend.api.wearable.application..")
+			.should()
+			.dependOnClassesThat()
+			.resideInAPackage("app.topend.api.data..")
+			.check(this.app);
+		noClasses().that()
+			.resideInAPackage("app.topend.api.wearable..")
+			.should()
+			.dependOnClassesThat()
+			.resideInAPackage("app.topend.api.care..")
+			.check(this.app);
+	}
+
+	@Test
+	void nothingOfTheWatchReachesAnAiProvider() {
+		noClasses().that()
+			.resideInAPackage("app.topend.api.wearable..")
+			.should()
+			.dependOnClassesThat()
+			.resideInAnyPackage("app.topend.api.nutrition.adapter.out.ai..", "org.springframework.ai..",
+					"com.anthropic..", "com.openai..")
+			.check(this.app);
+	}
+
+	@Test
+	void nobodyKnowsTheWatch() {
+		noClasses().that()
+			.resideOutsideOfPackage("app.topend.api.wearable..")
+			.should()
+			.dependOnClassesThat()
+			.resideInAPackage("app.topend.api.wearable..")
+			.check(this.app);
+	}
+
+}

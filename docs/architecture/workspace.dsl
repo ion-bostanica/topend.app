@@ -17,6 +17,7 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
                 fdcClient = component "FdcClient" "WebClient consumer of USDA FDC search API"
                 targets = component "TargetsService" "Profile, target settings and daily targets; the profile holds the owner's time zone"
                 care = component "Care module" "/api/care/plans: plans for medication and supplements, care routines, every version of them, and what is due on a day"
+                wearable = component "Wearable module" "Nights, recovery measures and activities from Garmin, one record per day and per activity (docs/dbml/wearable.dbml), and the state of the sync with the owner's Garmin key; an erase stops the sync before a record moves"
                 data = component "Data module" "/api/nutrition/export and /api/nutrition/data/{part}: export, erase and replacement of the backups, for the records each feature module hands it"
                 security = component "Security" "Google sign-in (authorization code), server-side session cookie, owner-only check at sign-in and on every /api request; /api answers 401 without the owner's session"
             }
@@ -39,6 +40,10 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
             tags "External"
         }
 
+        garmin = softwareSystem "Garmin personal API" "Sleep, recovery and activities of the owner's watch, read with a key the owner makes in Garmin Connect (ADR 0021)" {
+            tags "External"
+        }
+
         storage = softwareSystem "Oracle Object Storage" "The owner's private bucket for the encrypted backups, without versions; its access key reaches this bucket only" {
             tags "External"
         }
@@ -50,6 +55,7 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
         topend -> anthropic "Vision extraction + tool-use loop" "HTTPS"
         topend -> openai "Vision extraction + tool-use loop" "HTTPS"
         topend -> fdc "GET /v1/foods/search" "HTTPS"
+        topend -> garmin "Reads nights and activities" "HTTPS"
         topend -> storage "Copies the encrypted backups" "HTTPS, S3-compatible"
 
         user -> webApp "Opens and installs" "HTTPS"
@@ -59,6 +65,7 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
         api -> anthropic "chat w/ image + tools"
         api -> openai "chat w/ image + tools"
         api -> fdc "food search"
+        api -> garmin "reads nights and activities with the owner's key" "HTTPS"
         api -> db "Connects as the topend user" "MongoDB wire protocol"
         backups -> db "Dumps as the topend user" "MongoDB wire protocol"
         backups -> storage "Copies the encrypted archives, deletes the old ones" "HTTPS, S3-compatible"
@@ -69,6 +76,7 @@ workspace "TopEnd" "Open source personal fitness app — learning-in-public" {
         controller -> service "delegates"
         care -> targets "reads the profile's time zone"
         care -> data "hands its records"
+        wearable -> data "hands its records, and stops its sync before an erase"
         service -> data "hands its records"
         targets -> data "hands its records"
         service -> extraction "VisionExtractionPort"

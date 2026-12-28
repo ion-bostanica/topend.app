@@ -1,0 +1,101 @@
+// TopEnd — Wearable data model (nights, recovery, activities and the state of the sync)
+// Canonical source. ER diagram rendered via dbdiagram.io.
+// Stored in MongoDB (ADR 0007): one collection per table with a primary key. Night, hrv and
+// body_battery are embedded documents, drawn as tables for the diagram.
+// A day and an activity are replaced when they are read again (R38); there are no versions.
+// Dates and local times are stored as ISO text, so no time zone can move them; timestamps are UTC.
+// A value the watch did not give is left out of the document.
+// Names, places and photos of activities are never taken from Garmin (R118).
+
+Enum stopped_by {
+  erase
+  restore
+}
+
+Enum trouble {
+  refused
+  unreachable
+  limited
+  part
+}
+
+Enum watch_kind {
+  sleep
+  hrv
+  bodyBattery
+  restingHeartRate
+  activities
+}
+
+// One per calendar day of the watch, also for a day without any value. Export: watchDays.
+Table wearable_days {
+  date date [pk, note: '_id; the day the night ended on']
+  source varchar [not null, note: 'garmin']
+  night night [null, note: 'embedded; stays with its measures when a later answer no longer has it (R117)']
+  nap_min int [null, note: 'minutes of naps on the day']
+  hrv hrv [null, note: 'embedded']
+  body_battery body_battery [null, note: 'embedded']
+  resting_heart_rate int [null, note: 'beats per minute']
+  watch_data boolean [not null, note: 'Garmin held data from the watch for the day; completes the days before it']
+  complete boolean [not null, note: 'over in the profile zone, every kind read, and watch data for a later day (R38); false again after an undo for a day saved since the erase (R122)']
+  saved_at timestamp [not null, note: 'when the day was last read']
+}
+
+Table night {
+  start timestamp [not null]
+  end timestamp [not null]
+  deep_min int [null]
+  light_min int [null]
+  rem_min int [null]
+  awake_min int [null]
+  unmeasured_min int [null]
+  score int [null, note: 'sleep score']
+}
+
+Table hrv {
+  last_night int [null, note: 'milliseconds']
+  balanced_low int [null]
+  balanced_high int [null]
+  status varchar [null, note: 'the word Garmin uses, kept as it is']
+}
+
+Table body_battery {
+  at_bedtime int [null, note: 'the reading nearest to the start of the night, at most 30 minutes away']
+  on_waking int [null, note: 'the same for its end']
+}
+
+// One per activity. Removed when a whole answer for its day no longer has it (R117). Export: activities.
+Table wearable_activities {
+  id varchar [pk, note: '_id; the id Garmin gave it']
+  source varchar [not null, note: 'garmin']
+  day date [not null, ref: > wearable_days.date, note: 'the day it began on, where it began']
+  kind varchar [not null, note: 'the word Garmin uses, such as strength_training']
+  start timestamp [not null]
+  local_start datetime [not null, note: 'where it began']
+  seconds bigint [null]
+  meters decimal [null]
+  kcal int [null, note: 'the energy Garmin gives']
+  resting_kcal int [null, note: 'its resting part']
+  average_heart_rate int [null]
+  highest_heart_rate int [null]
+  load decimal [null]
+  aerobic_effect decimal [null]
+  anaerobic_effect decimal [null]
+  effect_label varchar [null, note: 'the word Garmin uses for the training effect']
+  saved_at timestamp [not null, note: 'when the activity was last read']
+}
+
+// One document. It belongs to no record kind: it is in no export, and an erase only stops the sync
+// and, for everything, deletes the key (R111, R121, R127). An undo changes nothing here.
+Table wearable_sync {
+  id varchar [pk, note: '_id = garmin']
+  key varchar [null, note: 'the Garmin key; never in an answer, an export or a log (R12); null = not connected']
+  last_day date [null, note: 'the last day of the key; goes with it']
+  first_day date [null, note: 'the day the sync goes back to; stays when the key goes']
+  stopped_by stopped_by [null, note: 'null = not stopped; only a first day clears it (R122)']
+  trouble trouble [null, note: 'how the last run failed; null when it did not']
+  missing "watch_kind[]" [null, note: 'the kinds the last run could not read']
+  again_at timestamp [null, note: 'when the sync tries again by itself']
+  last_sync_at timestamp [null, note: 'the last sync that worked']
+  morning_of date [null, note: 'the last day whose morning sync has run']
+}
