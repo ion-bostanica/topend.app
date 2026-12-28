@@ -223,7 +223,7 @@ const why = () => !G || !G.connected ? 'The key was removed.' : G.stoppedBy || G
 // Answers the message for what the owner waited for, once it has ended.
 function ended() {
   if (!wait || !wait.sent) return null;
-  const connect = wait.kind === 'connect', worked = !!G.lastSyncAt && G.lastSyncAt !== wait.last, arrived = worked || (connect && !!G.reachedDay);
+  const connect = wait.kind === 'connect', worked = !!G.lastSyncAt && G.lastSyncAt !== wait.last, arrived = worked || (connect && !!G.reachedDay && G.trouble !== 'part');
   if (G.running && !arrived) return null;
   wait = null;
   if (connect && G.connected) return () => tell('Garmin is connected', !arrived ? why() : `Today and yesterday are here.${G.firstDay < host.shift(today(), -1) ? ' Earlier days follow by themselves.' : ''}`);

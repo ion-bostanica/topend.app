@@ -243,6 +243,19 @@ test('a first piece that fails says how the sync stands, not that the days are h
   await expect(message(page)).toContainText('Garmin is connectedGarmin could not be reached; TopEnd tries again in an hour.');
 });
 
+for (const [what, change, said] of [
+  ['of which a measure failed', {reachedDay: '2026-12-27', trouble: 'part', missing: ['sleep', 'bodyBattery']}, 'Garmin is connectedSleep and Body Battery could not be read; TopEnd tries again in an hour.'],
+  ['that came whole before an earlier day failed', {reachedDay: '2026-11-27', lastSyncAt: '2026-12-28T12:19:00Z', trouble: 'part', missing: ['sleep']}, 'Garmin is connectedToday and yesterday are here. Earlier days follow by themselves.'],
+]) {
+  test(`a first piece ${what} is told as it is (R39, R113, R115)`, async ({page}) => {
+    const service = await open(page, 'connect');
+    await connect(page);
+    await expect(block(page).getByRole('button', {name: 'Syncing with Garmin'})).toBeVisible();
+    service.set({running: false, hasRecords: true, againAt: '2026-12-28T13:20:00Z', ...change});
+    await expect(message(page)).toContainText(said);
+  });
+}
+
 for (const [what, ends, text] of [['over', '2026-12-27', /That day is over\. Make a new key in Garmin\./], ['too far', '2027-12-30', /One year is the longest\. Enter the day Garmin shows\./]]) {
   test(`a last day that is ${what} is said at its field and sends nothing (R110)`, async ({page}) => {
     const service = await open(page, 'connect');
