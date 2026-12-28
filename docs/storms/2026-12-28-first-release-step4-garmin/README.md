@@ -19,19 +19,19 @@ The API gets a wearable module for nights, activities, the key and the sync, bes
 
 ## Design
 
-A new tab, Sleep & training: the night as a filled level under the time in bed, four recovery measures, the activities and what counts in the target. Settings gets a Garmin block. Nutrition gets one line, More and the erase sheet a small change each. 42 states work with invented data in dark and light, at phone and desktop width. Sources: the round's own files in `docs/design/kit/step4/`.
+A new tab, Sleep & training: the night as a filled level under the length of the night, four recovery measures, the activities and what counts in the target. Settings gets a Garmin block. Nutrition gets one line, More and the erase sheet a small change each. 47 states work with invented data in dark and light, at phone and desktop width. Sources: the round's own files in `docs/design/kit/step4/`.
 
 ## Requirements
 
 - R12. The sign-in secrets and the AI providers' keys shall be kept in a secret store and the Garmin key in the encrypted database; none of them shall be in a repository file, shown or logged.
 - R36. The app shall read sleep and training data from Garmin with the owner's key once a day, in the morning of the profile's time zone, and on request.
-- R37. The app shall save each night with its minutes of deep, light and REM sleep and awake, its naps, sleep score, Body Battery, heart rate variability and resting heart rate, and each activity with its kind, start, length, distance, energy, heart rate, load and training effect, as far as Garmin has them.
+- R37. The app shall save each night with its start and end, its minutes of deep, light and REM sleep, awake and not measured, its naps, sleep score, Body Battery, heart rate variability and resting heart rate, and each activity with its kind, start, length, distance, energy, heart rate, load and training effect, as far as Garmin has them.
 - R38. On every sync the app shall fetch today, yesterday and every earlier day that is not complete, and replace what it saved for them. A day is complete when it was fetched after it ended and Garmin then held watch data for a later day. A complete day shall be fetched again only when the owner asks for it. A repeated sync shall create no duplicates.
 - R39. If a sync fails or Garmin refuses the key, then the app shall keep showing the last saved data and shall say when the last sync worked.
 - R73. The app shall show the saved nights and activities by day, with the date of the last sync that worked, on a tab of its own between Nutrition and More, with the last seven nights and any older day back to the first day fetched.
 - R87. Until a day is complete, its target shall use the higher of the day type's planned activity energy and the energy recorded for the day. For a complete day it shall use the recorded energy, or the planned energy if nothing was recorded.
 - R110. When the owner enters a Garmin key with its last day and the first day to fetch, the app shall check the key with Garmin and save it only if Garmin accepts it. If not, then the app shall say whether Garmin refused the key or could not be reached, and shall keep what was entered in the fields.
-- R111. The service shall never send the saved key to the browser, to the export or to a log. When the owner removes the key, the service shall delete it at once and stop the sync, and the saved nights and activities shall stay.
+- R111. The service shall never send the saved key to the browser, to the export or to a log. When the owner removes the key, the service shall delete it at once and stop the sync, the saved nights and activities shall stay, and Sleep and training shall say that Garmin is not connected.
 - R112. From fourteen days before the key's last day, the app shall name that day on Sleep and training and in Settings and offer to enter a new key. If Garmin refuses the key, then the app shall say that a new key is needed, apart from the message that Garmin could not be reached.
 - R113. When Garmin is connected, the service shall fetch today and yesterday first and then earlier days back to the first day, on its own and also after a restart, and the app shall show how far it has come. When the owner sets an earlier first day, the service shall fetch the days in between.
 - R114. If last night is not in the morning's sync, then the service shall ask again every hour until noon.
@@ -41,8 +41,8 @@ A new tab, Sleep & training: the night as a filled level under the time in bed, 
 - R118. The service shall save none of Garmin's positions, place names, activity names, photos or account names; an activity shall go by its kind.
 - R119. The service shall save an activity's energy without its resting part and shall count a session of several sports once.
 - R120. If a sync is asked for while one runs, then the service shall join the running one. If the service was down at the time of the daily sync, then it shall run it at its next start.
-- R121. The app shall include nights and activities in the export, and shall erase them as the part "Sleep and training" or with everything. Before that erase the app shall say that the sync stops, that past targets return to the planned energy and that Garmin keeps its own copy. Erasing everything shall also delete the Garmin key at once, and an undo shall not bring it back.
-- R122. When sleep and training are erased, the sync shall stop until the owner starts it again with a first day, also after an undo, and a sync that runs at that moment shall save nothing more. If days were fetched again before an undo, then the app shall say so first and the newer record of a day shall stay.
+- R121. The app shall include nights and activities in the export, and shall erase them as the part "Sleep and training" or with everything. Before that erase the app shall say that the sync stops, that past targets return to the planned energy and that Garmin keeps its own copy. Erasing everything shall also delete the Garmin key at once, and an undo shall not bring it back; the app shall say that encrypted backups keep it for up to seven days.
+- R122. When sleep and training are erased, the sync shall stop until the owner starts it again with a first day, also after an undo or a new key, and Sleep and training shall say that it is stopped. A sync that runs at that moment shall save nothing more. If days were fetched again before an undo, then the app shall say so first and the newer record of a day shall stay.
 - R123. The service shall send no night, recovery measure or activity to an AI provider in step 4; the Settings text shall say so for as long as that holds, and the privacy page shall name Garmin as a source.
 - R124. While no profile is saved, the service shall not sync.
 - R125. When the owner asks to fetch an earlier day again, the service shall replace that day with what Garmin holds then.
@@ -78,6 +78,7 @@ A new tab, Sleep & training: the night as a filled level under the time in bed, 
 - Data: TopEnd starts holding a year or more of sleep and heart data. It lies in the encrypted database, its backups and the backup copies.
 - Access: the Garmin key opens the owner's Garmin data to anyone who has it. It lies in the encrypted database and for up to seven days in encrypted backups; the encryption key is on the same server.
 - Access: the key ends after a year at the latest. Until a new one is entered nothing new arrives.
+- Access: Garmin may end the old key as soon as a new one is made (a third party's report, not checked). The app tells the owner to enter the new one straight away.
 - Cost: none is known. Garmin names no price and no limit on requests.
 - New outside service: Garmin's personal API. The server sends it the key and dates, nothing from TopEnd's records.
 - Changed rule: the recovery measures stand in for Training Readiness, which the official key does not offer (amends decision 8, R37).

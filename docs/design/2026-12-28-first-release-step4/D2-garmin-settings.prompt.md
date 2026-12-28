@@ -12,12 +12,12 @@ A Garmin block in Settings, before Your data. It explains how to make the key in
 
 ## States
 1. Connect; fields that need attention; checking the key; Garmin refuses it; Garmin not reached.
-2. Connected; the first sync runs; the sync fails; the key ends soon; the key not accepted; stopped after an erase.
+2. Connected; the first sync runs; the sync fails; only part arrived; Garmin asks to wait; the key ends soon; the key not accepted; stopped after an erase.
 3. Sheets: a new key, an earlier first day, remove the key.
 
 ## Interactions
 - Connect checks the key with Garmin and saves only a key Garmin accepts. A refused form keeps its fields.
-- Enter a new key replaces the old one and the sync goes on.
+- Enter a new key replaces the old one and the sync goes on, except after an erase: then it stays stopped. The sheet says to enter the new key straight away, because Garmin may end the old one.
 - Remove the key stops the sync and leaves what is saved. After an erase, Start again asks for the first day.
 
 New pieces: the two numbered steps.

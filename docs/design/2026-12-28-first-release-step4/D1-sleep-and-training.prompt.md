@@ -8,7 +8,7 @@ How the owner slept, how recovered they are and what they trained, for one day, 
 
 ## Content and data
 - The day with its day type, the last sync that worked and Sync now.
-- The night that ended on the day: time asleep, bedtime and wake time, minutes of deep, light and REM sleep, minutes awake. A nap stands apart from the night.
+- The night that ended on the day: time asleep, when the night began and ended, minutes of deep, light and REM sleep, minutes awake and minutes the watch could not measure. A nap stands apart from the night.
 - Recovery: Garmin's sleep score, Body Battery on waking and at bedtime, heart rate variability with Garmin's status and usual range, resting heart rate.
 - Activities by kind, never by Garmin's name for them, because those carry places: energy without the resting part, start time, length, distance, load, average and highest pulse, training effect.
 - The training energy in the day's calorie target, whether it is planned or recorded, and why.
@@ -19,11 +19,12 @@ How the owner slept, how recovered they are and what they trained, for one day, 
 2. An earlier day with a nap; a night the watch did not record; a day not complete; an older day picked by date.
 3. Garmin not connected; the first sync runs; syncing; synced.
 4. Garmin not reached; only part arrived; Garmin asks to wait; the key not accepted; the key ends soon.
-5. Erased; loading; the day could not load; no connection.
+5. The key removed; erased; everything erased, the key too; the erase undone with the sync still stopped; loading; the day could not load; no connection.
 
 ## Interactions
 - A bar opens its day. Show opens the picked day. Back to today returns.
 - Sync now fetches today, yesterday and every day not complete. Fetch this day again replaces one earlier day.
+- A control that is busy stays in place with new words and keeps the focus. While a note offers Try again, or Garmin asks to wait, Sync now is not offered beside it.
 - What is saved stays on screen through every failure, and each failure says what it means and what happens next.
 
 New pieces: none. The night uses the level, the measures use the bands, the activities use the meal rows.
