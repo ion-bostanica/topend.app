@@ -20,4 +20,4 @@ export const days = () => ({
   [d(-5)]: {type: 'Easy day', plan: 300, night: night('22:55', '06:30', 88, 240, 101, 26, 84, [59, 'Balanced', 52, 66], [22, 89], 51), acts: [{...WALK, id: 'a6'}], fetched: 'Thu 24 Dec at 07:05'},
   [d(-6)]: {type: 'Hard day', plan: HARD, night: night('01:10', '06:40', 48, 190, 62, 30, 54, [44, 'Low', 52, 66], [12, 47], 58), acts: [{...STRENGTH, id: 'a7'}], fetched: 'Wed 23 Dec at 07:08'},
 });
-export const older = () => ({type: 'Hard day', plan: HARD, night: night('23:25', '07:00', 79, 233, 103, 40, 80, [57, 'Balanced', 51, 65], [23, 85], 52), acts: [{...RUN, id: 'a8'}], fetched: 'Tue 22 Dec at 19:40, with the first sync'});
+export const older = () => ({type: 'Hard day', plan: HARD, night: night('23:25', '07:00', 79, 233, 103, 40, 80, [57, 'Balanced', 51, 65], [23, 85], 52), acts: [{...RUN, id: 'a8'}], fetched: 'Tue 22 Dec at 19:40'});
