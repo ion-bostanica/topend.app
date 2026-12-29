@@ -345,3 +345,8 @@ session: 597443b3-874d-4e77-8478-03e7c331b23d
 ## 💓 2026-12-29T14:40Z — HEARTBEAT — Ion Bostanica (Europe/Chisinau)
 session: 46963ab3-4cd2-4420-8797-35368d78c097
 item: 2026-12-28-001-feat-garmin-connection-plan
+
+## 💓 2026-12-29T14:56Z — HEARTBEAT — Ion Bostanica (Europe/Chisinau)
+session: 46963ab3-4cd2-4420-8797-35368d78c097
+item: 2026-12-28-001-feat-garmin-connection-plan
+item: 2026-12-28-002-feat-sleep-training-screen-plan
