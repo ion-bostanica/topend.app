@@ -1,6 +1,7 @@
 import {wordmark} from './signin.js';
 import * as today from './today.js';
 import * as nutrition from './nutrition.js';
+import * as sleep from './sleep.js';
 import * as care from './care.js';
 import * as onboarding from './onboarding.js';
 import * as settings from './settings.js';
@@ -8,12 +9,12 @@ import * as pending from './pending.js';
 import {keyOf, applyVars, plural} from './log.js';
 
 export const STEPS = ['Foundation', 'Meals and targets', 'Medication, supplements and care', 'Sleep and training', 'Goals, habits and dependencies', 'Training and day plans', 'Dashboards'];
-const LIVE_STEPS = 3;
-export const PARTS = [['today', 'Today'], ['nutrition', 'Nutrition'], ['more', 'More']];
+const LIVE_STEPS = 4;
+export const PARTS = [['today', 'Today'], ['nutrition', 'Nutrition'], ['sleep', 'Sleep & training'], ['more', 'More']];
 const UNDER = {care: 'more', form: 'more', settings: 'more'};
 export const OPENS_ON = 'today';
 // The element each view is drawn in, and the module that draws it. The plan form is care's second view.
-const SCREENS = {today: ['td-part', today], nutrition: ['nu-part', nutrition], care: ['ca-part', care], form: ['ca-part', care], settings: ['se-part', settings]};
+const SCREENS = {today: ['td-part', today], nutrition: ['nu-part', nutrition], sleep: ['sl-part', sleep], care: ['ca-part', care], form: ['ca-part', care], settings: ['se-part', settings]};
 export const OFFLINE = 'No connection. Nothing is sent until you’re back online.';
 export const UNREACHABLE = 'TopEnd can’t reach its server.';
 const EMAIL = 'topend.email';
@@ -80,9 +81,9 @@ function moreHtml() {
   const band = (id, title, sub) => `<button class="te-band" type="button" data-act="part" data-id="${id}"><span><b>${title}</b>${sub}</span><span></span></button>`;
   const at = i => i < LIVE_STEPS ? ['Live', 1] : i === LIVE_STEPS ? ['Next', 0.12] : ['Ahead', 0];
   const steps = STEPS.map((t, i) => `<li class="te-band" data-v="--lv:${at(i)[1]}"><span><b>${t}</b><small>${at(i)[0]}</small></span><span><small>Step ${i + 1}</small></span></li>`).join('');
-  return '<header class="top"><h1 class="title" id="s1-h" tabindex="-1">More</h1><div class="te-small te-soft nu-sub">Everything else, each at its level.</div></header>'
-    + `<div class="mo-grid"><nav class="te-bands" aria-label="More screens">${band('care', 'Plans and care', countHtml())}${band('settings', 'Settings', '<small>Targets, body weight, fasting windows, your data</small>')}</nav>`
-    + `<section class="te-stack" aria-labelledby="st-h"><div class="blk"><h2 class="heading" id="st-h">The first release</h2><p class="te-small te-soft">${LIVE_STEPS} of ${STEPS.length} steps are live. Sleep and training come next.</p></div><ul class="te-bands">${steps}</ul></section></div>`;
+  return '<header class="top"><h1 class="title" id="s1-h" tabindex="-1">More</h1><p class="te-small te-soft">Everything else, each at its level.</p></header>'
+    + `<div class="mo-grid"><nav class="te-bands" aria-label="More screens">${band('care', 'Plans and care', countHtml())}${band('settings', 'Settings', '<small>Targets, body weight, fasting windows, Garmin, your data</small>')}</nav>`
+    + `<section class="te-stack" aria-labelledby="st-h"><div class="blk"><h2 class="heading" id="st-h">The first release</h2><p class="te-small te-soft">${LIVE_STEPS} of ${STEPS.length} steps are live. ${STEPS[LIVE_STEPS]} come next.</p></div><ul class="te-bands">${steps}</ul></section></div>`;
 }
 
 let countsAsked = 0;
@@ -122,7 +123,7 @@ function frameHtml() {
     + `<nav class="te-nav s1-tabs" aria-label="Main">${tabs.join('')}</nav>`;
 }
 
-const SAY = {today: 'Today', nutrition: 'Nutrition', more: 'More', care: 'Plans and care', settings: 'Settings', onboarding: 'Set up TopEnd'};
+const SAY = {today: 'Today', nutrition: 'Nutrition', sleep: 'Sleep and training', more: 'More', care: 'Plans and care', settings: 'Settings', onboarding: 'Set up TopEnd'};
 const ANNOUNCE = {offline: OFFLINE, unreachable: UNREACHABLE, loading: 'Loading'};
 
 function onboarded() {
@@ -185,7 +186,7 @@ function contextOf(app) {
 }
 
 function forget(part) {
-  for (const screen of [today, nutrition, care, settings]) screen.forget(part);
+  for (const screen of [today, nutrition, sleep, care, settings]) screen.forget(part);
   counts = '';
   countsAsked++;
   if (view === 'more' && state === 'home') readCounts();
@@ -209,7 +210,7 @@ export function listDropped() {
 
 function dropAll() {
   closeAccount({restore: false});
-  for (const screen of [today, nutrition, care, onboarding, settings]) screen.reset();
+  for (const screen of [today, nutrition, sleep, care, onboarding, settings]) screen.reset();
   if (log) (log.reset || log.forget)();
   document.getElementById('toasts')?.remove();
   measure();

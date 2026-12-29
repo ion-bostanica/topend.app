@@ -11,12 +11,12 @@ const load = createRequire(path.join(web, 'package.json'));
 const {chromium} = load('@playwright/test');
 const AxeBuilder = load('@axe-core/playwright').default;
 const PORT = Number(process.env.WEB_PORT || 4195), KIT_PORT = PORT + 1;
-const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${KIT_PORT}/step3/index.html`;
-const WIDTHS = [375, 1440];
+const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${KIT_PORT}/step4/index.html`;
+const WIDTHS = [375, 1440, 2550];
 const SCHEMES = ['dark', 'light'];
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const PROPS = ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'min-height', 'border-radius', 'text-align', 'padding-left', 'padding-top', 'row-gap', 'column-gap'];
-const PARTS = '.s1-main, .s1-main .nu-part, .top, .top .title, .top .nu-sub, .mo-grid, .mo-grid > nav, .mo-grid > section, .mo-grid .blk, .mo-grid .heading, .mo-grid .blk p, .mo-grid ul, .te-band, .te-band b, .te-band small, .s1-side, .s1-nav button, .s1-tabs, .s1-tabs > button, .tab-log';
+const PARTS = '.s1-main, .s1-main .nu-part, .top, .top .title, .top .te-small, .mo-grid, .mo-grid > nav, .mo-grid > section, .mo-grid .blk, .mo-grid .heading, .mo-grid .blk p, .mo-grid ul, .te-band, .te-band b, .te-band small, .s1-side, .s1-nav button, .s1-tabs, .s1-tabs > button, .tab-log';
 // The side rail's own text is left out: the app names the account for screen readers there, the drawing does not.
 // The plans the drawing holds: eight and three that run, and one that has ended.
 const PLANS = [...Array.from({length: 8}, (_, i) => ({id: `p${i}`, kind: i < 3 ? 'medication' : 'supplement', name: `Plan ${i}`, ended: false})),

@@ -2,6 +2,7 @@ package app.topend.api.wearable.adapter.out.mongo;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -50,6 +51,20 @@ public class MongoActivityStore implements ActivityStore, Records {
 					saved.savedAt());
 		}
 
+		SavedActivity saved() {
+			return new SavedActivity(new Activity(this.id, this.kind, this.start, LocalDateTime.parse(this.localStart),
+					this.seconds, this.meters, this.kcal, this.restingKcal, this.averageHeartRate,
+					this.highestHeartRate, this.load, this.aerobicEffect, this.anaerobicEffect, this.effectLabel),
+					this.savedAt);
+		}
+
+	}
+
+	@Override
+	public Flux<SavedActivity> between(LocalDate from, LocalDate to) {
+		return this.mongo
+			.find(Query.query(began(from, to)).with(Sort.by("start", "_id")), ActivityDocument.class, ACTIVITIES)
+			.map(ActivityDocument::saved);
 	}
 
 	@Override
@@ -62,9 +77,12 @@ public class MongoActivityStore implements ActivityStore, Records {
 	@Override
 	public Mono<Void> removeOthers(LocalDate from, LocalDate to, Set<String> ids) {
 		return this.mongo
-			.remove(Query.query(
-					Criteria.where("day").gte(from.toString()).lte(to.toString()).and("_id").nin(ids)), ACTIVITIES)
+			.remove(Query.query(began(from, to).and("_id").nin(ids)), ACTIVITIES)
 			.then();
+	}
+
+	private static Criteria began(LocalDate from, LocalDate to) {
+		return Criteria.where("day").gte(from.toString()).lte(to.toString());
 	}
 
 	@Override

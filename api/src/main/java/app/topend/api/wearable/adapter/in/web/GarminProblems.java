@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** What a Garmin address answers when it cannot do what was asked. */
-@RestControllerAdvice(assignableTypes = GarminController.class)
+@RestControllerAdvice(assignableTypes = { GarminController.class, WatchDaysController.class })
 class GarminProblems {
 
 	@ExceptionHandler(SyncUseCase.NotNow.class)

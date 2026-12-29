@@ -7,9 +7,9 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 
 import app.topend.api.MongoContainerConfig;
-import app.topend.api.nutrition.adapter.out.activity.PlannedActivityEnergy;
 import app.topend.api.data.application.port.out.Records;
 import app.topend.api.nutrition.application.TargetsService;
 import app.topend.api.nutrition.application.port.in.TargetsUseCase;
@@ -39,6 +39,8 @@ class MongoSettingsStoreTest {
 	static final LocalDate MONDAY = LocalDate.of(2026, 12, 21);
 
 	static final Instant MONDAY_LATE = Instant.parse("2026-12-21T22:30:00Z");
+
+	static final ActivityEnergyPort NOTHING_RECORDED = (from, to) -> Mono.just(Map.of());
 
 	@Autowired
 	MongoSettingsStore settings;
@@ -74,12 +76,12 @@ class MongoSettingsStoreTest {
 	@Test
 	void settingsChangedTodayLeaveYesterdaysTargetOnTheOldFactors() {
 		Instant sunday = MONDAY_LATE.minusSeconds(86_400);
-		TargetsService onSunday = service(sunday, new PlannedActivityEnergy());
+		TargetsService onSunday = service(sunday, NOTHING_RECORDED);
 		onSunday.saveProfile(ae13Profile("Europe/London", 80, null), "owner-sub").block();
 		onSunday.saveSettings(new TargetSettings.Change(1.3, null, null, null, null, null, null, null), "owner-sub")
 			.block();
 
-		TargetsService onMonday = service(MONDAY_LATE, new PlannedActivityEnergy());
+		TargetsService onMonday = service(MONDAY_LATE, NOTHING_RECORDED);
 		TargetsUseCase.Settings saved = onMonday
 			.saveSettings(new TargetSettings.Change(null, null, null, null, null, GoalPhase.getStronger, null,
 					List.of(new FastingWindow(DayOfWeek.SUNDAY, LocalTime.of(20, 0), 36))), "owner-sub")
@@ -113,7 +115,7 @@ class MongoSettingsStoreTest {
 
 	@Test
 	void theEffectiveDateIsTheLocalDateInTheProfilesZone() {
-		TargetsService service = service(MONDAY_LATE, new PlannedActivityEnergy());
+		TargetsService service = service(MONDAY_LATE, NOTHING_RECORDED);
 		service.saveProfile(ae13Profile("Asia/Tokyo", 80, null), "owner-sub").block();
 
 		TargetsUseCase.Settings saved = service
@@ -126,8 +128,8 @@ class MongoSettingsStoreTest {
 
 	@Test
 	void aRecordedActivityReplacesThePlannedEstimate() {
-		ActivityEnergyPort recorded = (date, type, inEffect) -> Mono
-			.just(new DayTarget.ActivityEnergy(950, DayTarget.ActivityEnergy.Source.recorded));
+		ActivityEnergyPort recorded = (from, to) -> Mono
+			.just(Map.of(MONDAY, new DayTarget.Recorded(950, true)));
 		TargetsService service = service(MONDAY_LATE, recorded);
 		service.saveProfile(ae13Profile("UTC", 80, null), "owner-sub").block();
 
@@ -140,7 +142,7 @@ class MongoSettingsStoreTest {
 
 	@Test
 	void eachTargetUsesTheWeightInEffectOnItsDate() {
-		TargetsService service = service(MONDAY_LATE, new PlannedActivityEnergy());
+		TargetsService service = service(MONDAY_LATE, NOTHING_RECORDED);
 		service.saveProfile(ae13Profile("UTC", 80, MONDAY.minusDays(7)), "owner-sub").block();
 		service.saveProfile(ae13Profile("UTC", 78, null), "owner-sub").block();
 
@@ -155,7 +157,7 @@ class MongoSettingsStoreTest {
 
 	@Test
 	void exportGivesEveryVersionAndEraseRemovesOnlyItsOwnKind() {
-		TargetsService service = service(MONDAY_LATE, new PlannedActivityEnergy());
+		TargetsService service = service(MONDAY_LATE, NOTHING_RECORDED);
 		service.saveProfile(ae13Profile("UTC", 80, null), "owner-sub").block();
 		service.saveProfile(ae13Profile("UTC", 78, null), "owner-sub").block();
 		service.saveSettings(new TargetSettings.Change(1.3, null, null, null, null, null, null, null), "owner-sub")
@@ -183,7 +185,7 @@ class MongoSettingsStoreTest {
 	void liveSaysWhetherThereIsBodyDataOrAChangedSetting() {
 		assertThat(this.profiles.live().block()).isEqualTo(Records.Live.NOTHING);
 		assertThat(this.settings.live().block()).isEqualTo(Records.Live.NOTHING);
-		TargetsService service = service(MONDAY_LATE, new PlannedActivityEnergy());
+		TargetsService service = service(MONDAY_LATE, NOTHING_RECORDED);
 		service.saveProfile(ae13Profile("UTC", 80, null), "owner-sub").block();
 		service.saveSettings(new TargetSettings.Change(1.3, null, null, null, null, null, null, null), "owner-sub")
 			.block();

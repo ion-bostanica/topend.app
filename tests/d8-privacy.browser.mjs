@@ -8,7 +8,7 @@ import path from 'node:path';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const web = path.join(repo, 'web');
 const {chromium} = createRequire(path.join(web, 'package.json'))('@playwright/test');
-const PORT = Number(process.env.WEB_PORT || 4189);
+const PORT = Number(process.env.WEB_PORT || 4205);
 const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${PORT + 1}/step4/index.html`;
 const WIDTHS = [375, 1440];
 const SCHEMES = ['dark', 'light'];

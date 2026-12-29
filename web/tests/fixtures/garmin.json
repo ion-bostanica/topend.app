@@ -12,6 +12,7 @@
     "missing": [],
     "againAt": null,
     "running": false,
+    "fetching": [],
     "hasRecords": false
   },
   "connected": {
@@ -27,6 +28,7 @@
     "missing": [],
     "againAt": null,
     "running": false,
+    "fetching": [],
     "hasRecords": true
   },
   "connected-first": {
@@ -42,6 +44,25 @@
     "missing": [],
     "againAt": null,
     "running": true,
+    "fetching": [],
+    "hasRecords": true
+  },
+  "connected-fetching": {
+    "today": "2026-12-28",
+    "zone": "Europe/Berlin",
+    "connected": true,
+    "lastDay": "2027-12-01",
+    "firstDay": "2025-12-28",
+    "reachedDay": null,
+    "lastSyncAt": "2026-12-28T06:00:12Z",
+    "stoppedBy": null,
+    "trouble": null,
+    "missing": [],
+    "againAt": null,
+    "running": true,
+    "fetching": [
+      "2026-11-18"
+    ],
     "hasRecords": true
   },
   "connected-failed": {
@@ -57,6 +78,7 @@
     "missing": [],
     "againAt": "2026-12-28T13:00:12Z",
     "running": false,
+    "fetching": [],
     "hasRecords": true
   },
   "connected-part": {
@@ -74,6 +96,7 @@
     ],
     "againAt": "2026-12-28T13:00:12Z",
     "running": false,
+    "fetching": [],
     "hasRecords": true
   },
   "connected-limited": {
@@ -89,6 +112,7 @@
     "missing": [],
     "againAt": "2026-12-28T13:05:00Z",
     "running": false,
+    "fetching": [],
     "hasRecords": true
   },
   "connected-ends": {
@@ -104,6 +128,7 @@
     "missing": [],
     "againAt": null,
     "running": false,
+    "fetching": [],
     "hasRecords": true
   },
   "connected-refused": {
@@ -119,6 +144,7 @@
     "missing": [],
     "againAt": null,
     "running": false,
+    "fetching": [],
     "hasRecords": true
   },
   "removed": {
@@ -134,6 +160,7 @@
     "missing": [],
     "againAt": null,
     "running": false,
+    "fetching": [],
     "hasRecords": true
   },
   "stopped": {
@@ -149,6 +176,7 @@
     "missing": [],
     "againAt": null,
     "running": false,
+    "fetching": [],
     "hasRecords": false
   },
   "stopped-restore": {
@@ -164,6 +192,7 @@
     "missing": [],
     "againAt": null,
     "running": false,
+    "fetching": [],
     "hasRecords": true
   }
 }

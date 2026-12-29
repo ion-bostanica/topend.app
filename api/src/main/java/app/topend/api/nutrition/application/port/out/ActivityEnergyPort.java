@@ -1,18 +1,15 @@
 package app.topend.api.nutrition.application.port.out;
 
 import java.time.LocalDate;
+import java.util.Map;
 
 import app.topend.api.nutrition.domain.targets.DayTarget;
-import app.topend.api.nutrition.domain.targets.DayType;
-import app.topend.api.nutrition.domain.targets.TargetSettings;
 import reactor.core.publisher.Mono;
 
-/**
- * The day's activity energy (decision 26): a recorded activity when one exists, else the day
- * type's planned estimate (R87). Garmin joins as an adapter in step 4.
- */
+/** The training energy that was recorded; what was planned stands in the settings (R87). */
 public interface ActivityEnergyPort {
 
-	Mono<DayTarget.ActivityEnergy> energyOn(LocalDate date, DayType dayType, TargetSettings settings);
+	/** The days between, both included; a day of which nothing is known may be left out. */
+	Mono<Map<LocalDate, DayTarget.Recorded>> recordedBetween(LocalDate from, LocalDate to);
 
 }

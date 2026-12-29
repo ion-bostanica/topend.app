@@ -25,9 +25,10 @@ public final class TargetEngine {
 	}
 
 	public static DayTarget target(LocalDate date, Profile profile, TargetSettings settings,
-			DayTarget.BodyWeight weight, DayTarget.ActivityEnergy activity) {
+			DayTarget.BodyWeight weight, DayTarget.Recorded recorded) {
 		DayType type = settings.dayTypeOn(date);
 		TargetSettings.DayFactors factors = settings.factorsFor(type);
+		DayTarget.ActivityEnergy activity = new DayTarget.ActivityEnergy(factors.plannedActivityKcal(), recorded);
 		double resting = restingKcal(profile, weight.kg(), date);
 		double energy = (resting * settings.dailyLivingFactor() + activity.kcal())
 				* (1 + settings.phaseShares().of(settings.goalPhase()));
@@ -37,7 +38,8 @@ public final class TargetEngine {
 		long carbs = Math.max(0, Math.round((kcal - protein * KCAL_PER_G_PROTEIN - fat * KCAL_PER_G_FAT) / KCAL_PER_G_CARBS));
 		boolean fast = settings.fastingWindows().stream().anyMatch(window -> window.covers(date, profile.zoneId()));
 		return new DayTarget(date, type, settings.goalPhase(), fast, kcal, protein, fat, carbs, Math.round(resting),
-				Math.round(activity.kcal()), activity.source(), weight.kg(), weight.date(), settings.id());
+				Math.round(activity.kcal()), activity.source(), Math.round(activity.plannedKcal()),
+				Math.round(recorded.kcal()), recorded.complete(), weight.kg(), weight.date(), settings.id());
 	}
 
 }

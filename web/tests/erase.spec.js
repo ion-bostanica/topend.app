@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {withPolicy} from './csp.js';
@@ -23,11 +24,14 @@ const CARE = erase('w1', 'care', '2026-12-21T17:40:00Z'), MEALS = erase('w2', 'm
 const WATCH = 'every night with its recovery measures and every activity from your watch';
 const SLEEP_STAYS = 'The sync stops until you start it again. Past calorie targets use the planned training again. Garmin keeps its own copy. Your meals, targets, medication and care stay.';
 const ALL_STAYS = 'The sync stops, and your Garmin key is deleted at once: an undo does not bring it back. Encrypted backups keep the key, normally for seven days. Garmin keeps its own copy of your data.';
+const SYNC = JSON.parse(fs.readFileSync(new URL('./fixtures/garmin.json', import.meta.url), 'utf8')).connected;
+const watchDay = (date, saved) => ({date, savedAt: saved ? '2026-12-23T06:08:00Z' : null, complete: false, napMin: null, hrv: null, bodyBattery: null, restingHeartRate: null, activities: [],
+  night: saved ? {start: `${date}T00:00:00Z`, end: `${date}T07:00:00Z`, deepMin: 80, lightMin: 220, remMin: 100, awakeMin: 20, unmeasuredMin: 0, score: 80} : null});
 const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
 
 // A fake service that sets records aside per erase and brings them back. `answer` replaces the next answer to an erase, an undo or a deletion:
-// it gets the route and a function that does the work.
-async function setup(page, {erases = [], profile = PROFILE} = {}) {
+// it gets the route and a function that does the work. `sync` is how the sync with Garmin stands, for the tests of Sleep and training.
+async function setup(page, {erases = [], profile = PROFILE, sync = null} = {}) {
   await page.clock.setFixedTime(new Date(NOW));
   const service = {profile, days: [{date: '2026-12-23', totals: MEAL.totals, meals: [MEAL]}], plans: [MAGNESIUM, ZINC], erases: structuredClone(erases), aside: {}, calls: [], answer: null, list: null, reads: 0};
   const covers = (part, one) => part === one || part === 'all';
@@ -60,10 +64,21 @@ async function setup(page, {erases = [], profile = PROFILE} = {}) {
       if (covers(part, 'meals')) service.days = [];
       if (covers(part, 'targets')) service.profile = null;
       if (covers(part, 'care')) service.plans = [];
+      if (service.sync && covers(part, 'sleep')) service.sync = {...service.sync, stoppedBy: 'erase', hasRecords: false, ...(part === 'all' ? {connected: false, lastDay: null} : {})};
       service.erases.push(made);
       return made;
     }, () => ({id: made.id, part, erasedAt: made.erasedAt, deleteAt: made.deleteAt, erased}));
   });
+  service.sync = sync;
+  if (sync) {
+    const watch = answer => route => service.profile ? json(route, 200, answer(route)) : json(route, 409, {code: 'noZone'});
+    await page.route('**/api/wearable/garmin', watch(() => service.sync));
+    await page.route('**/api/wearable/days?*', watch(route => {
+      const q = new URL(route.request().url()).searchParams, days = [];
+      for (let at = Date.parse(q.get('from')); at <= Date.parse(q.get('to')); at += DAY) days.push(watchDay(new Date(at).toISOString().slice(0, 10), service.sync.hasRecords));
+      return days;
+    }));
+  }
   await page.route('**/api/data/erases', route => { service.reads++; return service.list ? service.list(route) : json(route, 200, service.erases); });
   await page.route('**/api/data/erases/**', route => {
     const url = new URL(route.request().url()), id = url.pathname.split('/')[4], undo = route.request().method() === 'POST';
@@ -75,6 +90,7 @@ async function setup(page, {erases = [], profile = PROFILE} = {}) {
       if (covers(part, 'meals')) service.days = had.days;
       if (covers(part, 'targets')) service.profile ||= had.profile;
       if (covers(part, 'care')) service.plans = [...had.plans, ...service.plans];
+      if (service.sync && covers(part, 'sleep')) service.sync = {...service.sync, hasRecords: true};
     }, () => ({}));
   });
   return service;
@@ -526,4 +542,42 @@ test('the list is read again each time Settings opens', async ({page}) => {
   await go(page, 'More');
   await page.getByRole('button', {name: /^Settings/}).click();
   await expect(waiting(page).locator('article')).toHaveCount(1);
+});
+
+// ---------- Sleep and training after an erase and an undo ----------
+const night = page => page.locator('#night');
+const sleepPart = page => page.locator('#sl-part');
+for (const [part, name, erased, undone] of [
+  ['Sleep and training', 'Erase sleep and training', 'The sync is stopped, so nothing comes back by itself. You can undo the erase until Wed 30 Dec, or start again from a day you pick.', 'It stopped with the erase, and an undo does not start it.'],
+  ['Everything', 'Erase everything', 'The sync is stopped and the Garmin key is deleted, so nothing comes back by itself. You can undo the erase until Wed 30 Dec, or connect Garmin again.', 'Garmin is not connected'],
+]) {
+  test(`${part} erased: no night is left on Sleep and training; undone: the nights are back and the sync is not (R111, R122)`, async ({page}) => {
+    await setup(page, {sync: SYNC});
+    await page.goto('/');
+    await go(page, 'Sleep & training');
+    await expect(night(page)).toBeVisible();
+    await openSettings(page);
+    await eraseIt(page, part, name);
+    await expect(message(page)).toContainText('You can undo it until');
+    await go(page, 'Sleep & training');
+    await expect(sleepPart(page)).toContainText(erased);
+    await expect(sleepPart(page).locator('#night, .te-day, .te-meal')).toHaveCount(0);
+    await sleepPart(page).getByRole('button', {name: 'Open Settings'}).click();
+    await undoIt(page, part);
+    await expect(message(page)).toContainText('Undone');
+    await go(page, 'Sleep & training');
+    await expect(night(page)).toBeVisible();
+    await expect(sleepPart(page)).toContainText(undone);
+  });
+}
+
+test('targets erased: Sleep and training offers the set-up and names no undo of its own', async ({page}) => {
+  await setup(page, {sync: SYNC});
+  await page.goto('/');
+  await openSettings(page);
+  await eraseIt(page, 'Targets', 'Erase targets');
+  await expect(message(page)).toContainText('Targets erased');
+  await go(page, 'Sleep & training');
+  await expect(sleepPart(page).getByRole('region', {name: 'No body data or targets.'}).getByRole('button', {name: 'Set up'})).toBeVisible();
+  await expect(sleepPart(page)).not.toContainText('erased');
 });

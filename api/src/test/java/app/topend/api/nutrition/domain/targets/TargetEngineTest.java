@@ -6,8 +6,9 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
-import app.topend.api.nutrition.adapter.out.activity.PlannedActivityEnergy;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,10 +26,6 @@ class TargetEngineTest {
 		return new DayTarget.BodyWeight(kg, MONDAY);
 	}
 
-	static DayTarget.ActivityEnergy planned(TargetSettings settings, LocalDate date) {
-		return new PlannedActivityEnergy().energyOn(date, settings.dayTypeOn(date), settings).block();
-	}
-
 	@Test
 	void ae13ThirtyYearOldManOnAHardStaySteadyDayWithDefaults() {
 		TargetSettings settings = TargetSettings.DEFAULTS;
@@ -36,7 +33,7 @@ class TargetEngineTest {
 		assertThat(settings.goalPhase()).isEqualTo(GoalPhase.staySteady);
 
 		DayTarget target = TargetEngine.target(MONDAY, profile(Profile.Sex.male), settings, weight(80),
-				planned(settings, MONDAY));
+				DayTarget.Recorded.NOTHING);
 
 		assertThat(target.restingKcal()).isEqualTo(1780);
 		assertThat(target.activityKcal()).isEqualTo(600);
@@ -82,7 +79,7 @@ class TargetEngineTest {
 				"owner-sub", NOW);
 
 		DayTarget target = TargetEngine.target(MONDAY, profile(Profile.Sex.male), losing, weight(80),
-				planned(losing, MONDAY));
+				DayTarget.Recorded.NOTHING);
 
 		assertThat(target.kcal()).isEqualTo(Math.round(2736 * 0.85));
 		assertThat(target.goalPhase()).isEqualTo(GoalPhase.loseFat);
@@ -96,24 +93,36 @@ class TargetEngineTest {
 				"owner-sub", NOW);
 
 		DayTarget target = TargetEngine.target(MONDAY, profile(Profile.Sex.female), proteinHeavy, weight(80),
-				planned(proteinHeavy, MONDAY));
+				DayTarget.Recorded.NOTHING);
 
 		assertThat(target.proteinG() * 4 + target.fatG() * 9).isGreaterThan(target.kcal());
 		assertThat(target.carbsG()).isZero();
 	}
 
-	@Test
-	void plannedActivityIsTheDayTypesEstimateAndARecordedOneReplacesIt() {
-		LocalDate friday = MONDAY.plusDays(4);
-		assertThat(planned(TargetSettings.DEFAULTS, friday))
-			.isEqualTo(new DayTarget.ActivityEnergy(0, DayTarget.ActivityEnergy.Source.planned));
-		assertThat(planned(TargetSettings.DEFAULTS, MONDAY.plusDays(1)).kcal()).isEqualTo(300);
+	@ParameterizedTest
+	@CsvSource({ "500, 300, false, 500, planned", "500, 650, false, 650, recorded", "500, 500, false, 500, recorded",
+			"500, 300, true, 300, recorded", "500, 0, true, 500, planned", "500, 0, false, 500, planned",
+			"0, 0, true, 0, planned", "0, 0, false, 0, planned", "0, 120, false, 120, recorded" })
+	void theHigherCountsWhileTheDayIsOpenAndThenTheRecording(double planned, double recorded, boolean complete,
+			double counted, DayTarget.ActivityEnergy.Source source) {
+		DayTarget.ActivityEnergy energy = new DayTarget.ActivityEnergy(planned,
+				new DayTarget.Recorded(recorded, complete));
 
+		assertThat(energy.kcal()).isEqualTo(counted);
+		assertThat(energy.source()).isEqualTo(source);
+	}
+
+	@Test
+	void theTargetCountsTheRecordingAndNamesBothFigures() {
 		DayTarget target = TargetEngine.target(MONDAY, profile(Profile.Sex.male), TargetSettings.DEFAULTS,
-				weight(80), new DayTarget.ActivityEnergy(1000, DayTarget.ActivityEnergy.Source.recorded));
+				weight(80), new DayTarget.Recorded(1000, true));
 
 		assertThat(target.kcal()).isEqualTo(2136 + 1000);
+		assertThat(target.activityKcal()).isEqualTo(1000);
 		assertThat(target.activitySource()).isEqualTo(DayTarget.ActivityEnergy.Source.recorded);
+		assertThat(target.plannedActivityKcal()).isEqualTo(600);
+		assertThat(target.recordedActivityKcal()).isEqualTo(1000);
+		assertThat(target.dayComplete()).isTrue();
 	}
 
 	@Test
@@ -141,9 +150,9 @@ class TargetEngineTest {
 				"s-1", MONDAY, "owner-sub", NOW);
 
 		assertThat(TargetEngine.target(MONDAY, profile(Profile.Sex.male), fasting, weight(80),
-				planned(fasting, MONDAY)).fast()).isTrue();
+				DayTarget.Recorded.NOTHING).fast()).isTrue();
 		assertThat(TargetEngine.target(MONDAY.plusDays(1), profile(Profile.Sex.male), fasting, weight(80),
-				planned(fasting, MONDAY.plusDays(1))).fast()).isFalse();
+				DayTarget.Recorded.NOTHING).fast()).isFalse();
 	}
 
 }

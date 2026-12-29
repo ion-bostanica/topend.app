@@ -1,0 +1,343 @@
+{
+  "week": [
+    {
+      "date": "2026-12-22",
+      "savedAt": "2026-12-23T06:08:00Z",
+      "complete": true,
+      "night": {
+        "start": "2026-12-22T00:10:00Z",
+        "end": "2026-12-22T05:40:00Z",
+        "deepMin": 48,
+        "lightMin": 190,
+        "remMin": 62,
+        "awakeMin": 30,
+        "unmeasuredMin": 0,
+        "score": 54
+      },
+      "napMin": null,
+      "hrv": {
+        "lastNight": 44,
+        "balancedLow": 52,
+        "balancedHigh": 66,
+        "status": "LOW"
+      },
+      "bodyBattery": {
+        "atBedtime": 12,
+        "onWaking": 47
+      },
+      "restingHeartRate": 58,
+      "activities": [
+        {
+          "id": "1007",
+          "kind": "strength_training",
+          "start": "2026-12-22T10:30:00Z",
+          "seconds": 3480,
+          "meters": null,
+          "kcal": 656,
+          "averageHeartRate": 128,
+          "highestHeartRate": 164,
+          "load": 104.2,
+          "aerobicEffect": 2.4,
+          "anaerobicEffect": 3.1,
+          "effectLabel": "ANAEROBIC_CAPACITY"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-23",
+      "savedAt": "2026-12-24T06:05:00Z",
+      "complete": true,
+      "night": {
+        "start": "2026-12-22T21:55:00Z",
+        "end": "2026-12-23T05:30:00Z",
+        "deepMin": 88,
+        "lightMin": 240,
+        "remMin": 101,
+        "awakeMin": 26,
+        "unmeasuredMin": 0,
+        "score": 84
+      },
+      "napMin": null,
+      "hrv": {
+        "lastNight": 59,
+        "balancedLow": 52,
+        "balancedHigh": 66,
+        "status": "BALANCED"
+      },
+      "bodyBattery": {
+        "atBedtime": 22,
+        "onWaking": 89
+      },
+      "restingHeartRate": 51,
+      "activities": [
+        {
+          "id": "1006",
+          "kind": "walking",
+          "start": "2026-12-23T07:05:00Z",
+          "seconds": 1440,
+          "meters": null,
+          "kcal": 64,
+          "averageHeartRate": 98,
+          "highestHeartRate": 117,
+          "load": 9.5,
+          "aerobicEffect": null,
+          "anaerobicEffect": null,
+          "effectLabel": "RECOVERY"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-24",
+      "savedAt": "2026-12-25T06:07:00Z",
+      "complete": true,
+      "night": {
+        "start": "2026-12-23T22:40:00Z",
+        "end": "2026-12-24T05:48:00Z",
+        "deepMin": 74,
+        "lightMin": 236,
+        "remMin": 96,
+        "awakeMin": 22,
+        "unmeasuredMin": 0,
+        "score": 79
+      },
+      "napMin": null,
+      "hrv": {
+        "lastNight": 56,
+        "balancedLow": 52,
+        "balancedHigh": 66,
+        "status": "BALANCED"
+      },
+      "bodyBattery": {
+        "atBedtime": 26,
+        "onWaking": 82
+      },
+      "restingHeartRate": 52,
+      "activities": [
+        {
+          "id": "1004",
+          "kind": "running",
+          "start": "2026-12-24T17:20:00Z",
+          "seconds": 2520,
+          "meters": 7600.5,
+          "kcal": 438,
+          "averageHeartRate": 149,
+          "highestHeartRate": 171,
+          "load": 122.4,
+          "aerobicEffect": 3.6,
+          "anaerobicEffect": 0.8,
+          "effectLabel": "TEMPO"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-25",
+      "savedAt": "2026-12-26T06:06:00Z",
+      "complete": true,
+      "night": null,
+      "napMin": null,
+      "hrv": null,
+      "bodyBattery": null,
+      "restingHeartRate": 54,
+      "activities": []
+    },
+    {
+      "date": "2026-12-26",
+      "savedAt": "2026-12-27T06:05:00Z",
+      "complete": true,
+      "night": {
+        "start": "2026-12-25T22:02:00Z",
+        "end": "2026-12-26T06:11:00Z",
+        "deepMin": 94,
+        "lightMin": 251,
+        "remMin": 118,
+        "awakeMin": 26,
+        "unmeasuredMin": 0,
+        "score": 88
+      },
+      "napMin": 25,
+      "hrv": {
+        "lastNight": 61,
+        "balancedLow": 52,
+        "balancedHigh": 66,
+        "status": "BALANCED"
+      },
+      "bodyBattery": {
+        "atBedtime": 21,
+        "onWaking": 94
+      },
+      "restingHeartRate": 50,
+      "activities": [
+        {
+          "id": "1003",
+          "kind": "backcountry_skiing_snowboarding",
+          "start": "2026-12-26T08:10:00Z",
+          "seconds": 8040,
+          "meters": 18400.5,
+          "kcal": 1284,
+          "averageHeartRate": 141,
+          "highestHeartRate": 176,
+          "load": 212.6,
+          "aerobicEffect": 4.1,
+          "anaerobicEffect": 1.2,
+          "effectLabel": "AEROBIC_BASE"
+        },
+        {
+          "id": "1005",
+          "kind": "walking",
+          "start": "2026-12-26T18:40:00Z",
+          "seconds": 1440,
+          "meters": null,
+          "kcal": 64,
+          "averageHeartRate": 98,
+          "highestHeartRate": 117,
+          "load": 9.5,
+          "aerobicEffect": null,
+          "anaerobicEffect": null,
+          "effectLabel": "RECOVERY"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-27",
+      "savedAt": "2026-12-28T06:08:00Z",
+      "complete": true,
+      "night": {
+        "start": "2026-12-26T23:21:00Z",
+        "end": "2026-12-27T06:03:00Z",
+        "deepMin": 61,
+        "lightMin": 214,
+        "remMin": 88,
+        "awakeMin": 39,
+        "unmeasuredMin": 0,
+        "score": 68
+      },
+      "napMin": null,
+      "hrv": {
+        "lastNight": 49,
+        "balancedLow": 52,
+        "balancedHigh": 66,
+        "status": "UNBALANCED"
+      },
+      "bodyBattery": {
+        "atBedtime": 18,
+        "onWaking": 63
+      },
+      "restingHeartRate": 55,
+      "activities": []
+    },
+    {
+      "date": "2026-12-28",
+      "savedAt": "2026-12-28T06:08:00Z",
+      "complete": false,
+      "night": {
+        "start": "2026-12-27T22:18:00Z",
+        "end": "2026-12-28T05:52:00Z",
+        "deepMin": 82,
+        "lightMin": 228,
+        "remMin": 104,
+        "awakeMin": 40,
+        "unmeasuredMin": 0,
+        "score": 81
+      },
+      "napMin": null,
+      "hrv": {
+        "lastNight": 58,
+        "balancedLow": 52,
+        "balancedHigh": 66,
+        "status": "BALANCED"
+      },
+      "bodyBattery": {
+        "atBedtime": 24,
+        "onWaking": 86
+      },
+      "restingHeartRate": 51,
+      "activities": [
+        {
+          "id": "1001",
+          "kind": "walking",
+          "start": "2026-12-28T07:05:00Z",
+          "seconds": 1440,
+          "meters": null,
+          "kcal": 64,
+          "averageHeartRate": 98,
+          "highestHeartRate": 117,
+          "load": 9.5,
+          "aerobicEffect": null,
+          "anaerobicEffect": null,
+          "effectLabel": "RECOVERY"
+        }
+      ]
+    }
+  ],
+  "older": [
+    {
+      "date": "2026-11-18",
+      "savedAt": "2026-12-22T18:40:00Z",
+      "complete": true,
+      "night": {
+        "start": "2026-11-17T22:25:00Z",
+        "end": "2026-11-18T06:00:00Z",
+        "deepMin": 79,
+        "lightMin": 233,
+        "remMin": 103,
+        "awakeMin": 40,
+        "unmeasuredMin": 0,
+        "score": 80
+      },
+      "napMin": null,
+      "hrv": {
+        "lastNight": 57,
+        "balancedLow": 51,
+        "balancedHigh": 65,
+        "status": "BALANCED"
+      },
+      "bodyBattery": {
+        "atBedtime": 23,
+        "onWaking": 85
+      },
+      "restingHeartRate": 52,
+      "activities": [
+        {
+          "id": "1008",
+          "kind": "running",
+          "start": "2026-11-18T17:20:00Z",
+          "seconds": 2520,
+          "meters": 7600.5,
+          "kcal": 438,
+          "averageHeartRate": 149,
+          "highestHeartRate": 171,
+          "load": 122.4,
+          "aerobicEffect": 3.6,
+          "anaerobicEffect": 0.8,
+          "effectLabel": "TEMPO"
+        }
+      ]
+    }
+  ],
+  "without-watch": [
+    {
+      "date": "2026-11-17",
+      "savedAt": "2026-12-22T18:40:00Z",
+      "complete": true,
+      "night": null,
+      "napMin": null,
+      "hrv": null,
+      "bodyBattery": null,
+      "restingHeartRate": null,
+      "activities": []
+    }
+  ],
+  "never-fetched": [
+    {
+      "date": "2026-11-16",
+      "savedAt": null,
+      "complete": false,
+      "night": null,
+      "napMin": null,
+      "hrv": null,
+      "bodyBattery": null,
+      "restingHeartRate": null,
+      "activities": []
+    }
+  ]
+}

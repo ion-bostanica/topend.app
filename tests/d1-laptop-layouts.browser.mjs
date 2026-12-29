@@ -7,7 +7,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const web = path.join(repo, 'web');
 const {chromium} = createRequire(path.join(web, 'package.json'))('@playwright/test');
 const KIT = pathToFileURL(path.join(repo, 'docs/design/2026-12-23-laptop-layouts/D1-laptop-layouts/index.html')).href;
-const PORT = Number(process.env.WEB_PORT || 4190);
+const PORT = Number(process.env.WEB_PORT || 4207);
 const APP = `http://127.0.0.1:${PORT}`;
 const WIDTHS = [375, 1440];
 const SCHEMES = ['dark', 'light'];
@@ -124,14 +124,16 @@ async function appStates(browser, width, scheme) {
   await page.route('**/api/me', route => json(route, 200, {email: 'alex@example.com'}));
   await page.route('**/api/nutrition/profile', route => json(route, 200, PROFILE));
   await page.route('**/api/nutrition/days?*', route => json(route, 200, span(route).map(date => ({date, meals: date === DAYS[6] ? MEALS : []}))));
-  await page.route('**/api/nutrition/targets?*', route => json(route, 200, span(route).map(date => ({date, dayType: WEEK[(new Date(date).getUTCDay() + 6) % 7], fast: false, kcal: 2450, proteinG: 115, carbsG: 352, fatG: 65, weightKg: 72, weightDate: '2026-12-20'}))));
+  await page.route('**/api/nutrition/targets?*', route => json(route, 200, span(route).map(date => ({date, dayType: WEEK[(new Date(date).getUTCDay() + 6) % 7], fast: false, kcal: 2450, proteinG: 115, carbsG: 352, fatG: 65, activityKcal: 300, activitySource: 'planned', plannedActivityKcal: 300, recordedActivityKcal: 0, dayComplete: false, weightKg: 72, weightDate: '2026-12-20'}))));
   await page.route('**/api/nutrition/ai-error', route => json(route, 200, {photo: {count: 14, meanKcal: 12, meanAbsKcal: 29}, typed: {count: 4, meanKcal: 9, meanAbsKcal: 17}}));
   await page.route('**/api/nutrition/settings', route => json(route, 200, {current: CURRENT, defaults: []}));
   await page.route('**/api/nutrition/settings/history', route => json(route, 200, [CURRENT]));
   await page.route('**/api/nutrition/proposals', route => json(route, 201, PROPOSAL));
   const sig = {};
   await page.goto(APP + '/');
-  await page.waitForSelector('.s1-app[data-state="home"] #n-day');
+  await page.waitForSelector('.s1-app[data-state="home"] #s1-h');
+  await page.getByRole('button', {name: 'Nutrition', exact: true}).filter({visible: true}).click();
+  await page.waitForSelector('#nu-part #n-day');
   await page.evaluate(() => document.fonts.ready);
   sig.nutrition = await grab(page, 'nutrition', 1, width);
   await page.locator('.tab-log').filter({visible: true}).click();
@@ -156,12 +158,15 @@ async function appStates(browser, width, scheme) {
 const PX = /^-?\d+(\.\d+)?px$/;
 const equal = (k, a) => k === a || (PX.test(k ?? '') && PX.test(a ?? '') && Math.abs(parseFloat(k) - parseFloat(a)) <= 0.5);
 
+// An element in a grid or a flex box answers "auto" where one in a plain block answers "0px"; neither sets a least height.
+const read = (style, p) => p === 'min-height' && style[p] === 'auto' ? '0px' : style[p];
+
 function diff(state, width, kit, app, where) {
   const out = [];
   for (const [ks, as] of pairsAt(state, width)) {
     const k = kit.style[ks], a = app.style[as];
     if (!k || !a) { out.push(`${where} ${as}: missing (drawing ${!!k}, app ${!!a})`); continue; }
-    for (const p of PROPS) if (!equal(k[p], a[p])) out.push(`${where} ${as}: ${p} drawing=${k[p]} app=${a[p]}`);
+    for (const p of PROPS) if (!equal(read(k, p), read(a, p))) out.push(`${where} ${as}: ${p} drawing=${k[p]} app=${a[p]}`);
   }
   for (const [ks, as] of BOXES[state]) {
     const k = kit.box[ks], a = app.box[as];

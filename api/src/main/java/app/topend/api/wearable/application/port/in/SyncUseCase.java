@@ -2,6 +2,7 @@ package app.topend.api.wearable.application.port.in;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 
 import app.topend.api.wearable.domain.SyncState;
 import app.topend.api.wearable.domain.WatchKey;
@@ -30,16 +31,20 @@ public interface SyncUseCase {
 
 	Mono<Standing> syncNow();
 
+	/** Fetches one day from the first day up to today anew, also a complete one (R125). */
+	Mono<Standing> fetchAgain(LocalDate date);
+
 	/** Answers at once; what is fetched goes on behind it. */
 	Mono<Void> startWhenDue();
 
 	/**
 	 * @param today in the owner's zone
 	 * @param reachedDay how far back an open first fetch has come, null when none is open
+	 * @param fetching the days asked for by {@link #fetchAgain} that are not saved yet
 	 * @param hasRecords whether a night or an activity is saved
 	 */
 	record Standing(LocalDate today, ZoneId zone, SyncState sync, LocalDate reachedDay, boolean running,
-			boolean hasRecords) {
+			List<LocalDate> fetching, boolean hasRecords) {
 	}
 
 	/** The code of what stands in the way. */

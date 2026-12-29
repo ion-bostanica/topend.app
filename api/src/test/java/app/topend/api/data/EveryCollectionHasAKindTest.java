@@ -15,7 +15,6 @@ import app.topend.api.data.application.port.in.DataUseCase.Part;
 import app.topend.api.data.application.port.in.EraseUseCase;
 import app.topend.api.data.application.port.out.Records;
 import app.topend.api.data.application.port.out.Records.Kind;
-import app.topend.api.nutrition.adapter.out.activity.PlannedActivityEnergy;
 import app.topend.api.nutrition.adapter.out.mongo.ProfileBodyWeight;
 import app.topend.api.nutrition.application.ConsumptionService;
 import app.topend.api.nutrition.application.TargetsService;
@@ -27,6 +26,7 @@ import app.topend.api.nutrition.domain.MealProposal;
 import app.topend.api.nutrition.domain.targets.Profile;
 import app.topend.api.nutrition.domain.targets.TargetSettings;
 import app.topend.api.wearable.adapter.in.erase.SyncEraseSteps;
+import app.topend.api.wearable.adapter.in.nutrition.RecordedTraining;
 import app.topend.api.wearable.adapter.out.mongo.MongoSyncStateStore;
 import app.topend.api.wearable.application.SyncControl;
 import app.topend.api.wearable.application.SyncGate;
@@ -56,7 +56,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @DataMongoTest(includeFilters = @Filter(type = FilterType.ASSIGNABLE_TYPE, classes = Records.class))
 @Import({ MongoContainerConfig.class, ConsumptionService.class, TargetsService.class, ProfileBodyWeight.class,
-		PlannedActivityEnergy.class, MongoSyncStateStore.class, SyncGate.class, SyncControl.class, WatchRecords.class,
+		RecordedTraining.class, MongoSyncStateStore.class, SyncGate.class, SyncControl.class, WatchRecords.class,
 		SyncEraseSteps.class })
 class EveryCollectionHasAKindTest {
 

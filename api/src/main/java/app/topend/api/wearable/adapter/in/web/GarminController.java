@@ -83,14 +83,15 @@ public class GarminController {
 
 	record GarminAnswer(LocalDate today, String zone, boolean connected, LocalDate lastDay, LocalDate firstDay,
 			LocalDate reachedDay, Instant lastSyncAt, SyncState.StoppedBy stoppedBy, SyncState.Trouble trouble,
-			List<WatchKind> missing, Instant againAt, boolean running, boolean hasRecords) {
+			List<WatchKind> missing, Instant againAt, boolean running, List<LocalDate> fetching,
+			boolean hasRecords) {
 
 		static GarminAnswer of(Standing standing) {
 			SyncState sync = standing.sync();
 			return new GarminAnswer(standing.today(), standing.zone().getId(), sync.connected(), sync.lastDay(),
 					sync.firstDay(), standing.reachedDay(), sync.lastSyncAt(), sync.stoppedBy(), sync.trouble(),
 					sync.missing().stream().sorted().toList(), sync.againAt(), standing.running(),
-					standing.hasRecords());
+					standing.fetching(), standing.hasRecords());
 		}
 
 	}

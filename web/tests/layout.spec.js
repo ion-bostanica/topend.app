@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import {test, expect} from '@playwright/test';
 
 // Scrollbars that take up space, as on macOS with "always show scroll bars".
@@ -7,6 +8,8 @@ const SCROLLBAR = 15;
 const WIDTHS = [375, 1200, 1440, 2046, 2550];
 const NOW = new Date('2026-12-23T12:30:00Z');
 const TODAY = '2026-12-23';
+const {connected: GARMIN} = JSON.parse(fs.readFileSync(new URL('./fixtures/garmin.json', import.meta.url), 'utf8'));
+const {week: NIGHTS} = JSON.parse(fs.readFileSync(new URL('./fixtures/sleep-days.json', import.meta.url), 'utf8'));
 const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
 const food = (name, kcal, quantity) => ({name, fdcId: 170000, quantity, unit: 'g', liquid: false, kcal, macros: {proteinG: kcal / 15, carbs: {totalG: kcal / 9}, fat: {totalG: kcal / 40}}, micros: [], confidence: 0.9});
 const meal = (id, utc, name, kcal) => ({id, source: 'photo', eatenAt: `${TODAY}T${utc}:00Z`, version: 1, items: [food(name, kcal, 100)], totals: {kcal, proteinG: kcal / 15, carbsG: kcal / 9, fatG: kcal / 40}, aiError: {kcal: 38}, changedAt: null});
@@ -33,6 +36,8 @@ async function setup(page, {target = true} = {}) {
   await page.route('**/api/nutrition/settings', route => json(route, 200, {current: CURRENT, defaults: ['week', 'hard']}));
   await page.route('**/api/nutrition/settings/history', route => json(route, 200, [CURRENT]));
   await page.route('**/api/nutrition/proposals', route => json(route, 201, PROPOSAL));
+  await page.route('**/api/wearable/garmin', route => json(route, 200, {...GARMIN, zone: 'UTC'}));
+  await page.route('**/api/wearable/days?*', route => json(route, 200, span(route).map((date, i) => ({...NIGHTS[i], date}))));
   await page.route('**/api/nutrition/export', route => json(route, 500, {}));
   await page.goto('/');
   await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeVisible();
@@ -41,6 +46,7 @@ async function setup(page, {target = true} = {}) {
 const heading = (page, name) => expect(page.getByRole('heading', {level: 1, name})).toBeVisible();
 const go = (page, name) => page.getByRole('button', {name, exact: true}).filter({visible: true}).click();
 const openNutrition = async page => { await go(page, 'Nutrition'); await expect(page.locator('.te-week')).toBeVisible(); };
+const openSleep = async page => { await go(page, 'Sleep & training'); await expect(page.locator('.sl-grid')).toBeVisible(); };
 const openMore = async page => { await go(page, 'More'); await heading(page, 'More'); };
 const openLog = async page => { await page.locator('.tab-log').filter({visible: true}).click(); await heading(page, 'Log a meal'); };
 const openProposal = async page => {
@@ -68,6 +74,7 @@ const STILL = {scrolled: [0, 0], over: [0, 0, 0], bar: 0};
 const SCREENS = {
   Today: {open: async () => {}, grid: '#td-part'},
   Nutrition: {open: openNutrition, grid: '.nu-grid'},
+  'Sleep & training': {open: openSleep, grid: '.sl-grid'},
   More: {open: openMore, grid: '.mo-grid'},
   'Log a meal': {open: openLog, grid: '.lg-grid'},
   'Check the proposal': {open: openProposal, grid: '.lg-grid'},

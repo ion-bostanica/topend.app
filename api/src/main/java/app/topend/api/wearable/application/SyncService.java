@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.List;
 
 import app.topend.api.wearable.application.SyncRun.Wish;
 import app.topend.api.wearable.application.port.in.SyncUseCase;
@@ -63,11 +64,16 @@ public class SyncService implements SyncUseCase {
 		return zone().flatMap(this::standing);
 	}
 
+	/** Looks at the run before the state, so that a run that has ended comes with how it ended. */
 	private Mono<Standing> standing(ZoneId zone) {
 		LocalDate today = today(zone);
-		return state().flatMap(state -> Mono.zip(firstFetch(state, today), this.records.any())
-			.map(found -> new Standing(today, zone, state, found.getT1().reachedDay(),
-					this.run.running() && state.connected() && !state.stopped(), found.getT2())));
+		boolean running = this.run.running();
+		List<LocalDate> fetching = running ? this.run.fetchingAgain() : List.of();
+		return state().flatMap(state -> Mono.zip(firstFetch(state, today), this.records.any()).map(found -> {
+			boolean on = state.connected() && !state.stopped();
+			return new Standing(today, zone, state, found.getT1().reachedDay(), running && on,
+					on ? fetching : List.of(), found.getT2());
+		}));
 	}
 
 	private Mono<ZoneId> zone() {
@@ -174,7 +180,26 @@ public class SyncService implements SyncUseCase {
 
 	@Override
 	public Mono<Standing> syncNow() {
-		return zone().flatMap(zone -> state().flatMap(state -> {
+		return zone().flatMap(zone -> stateToFetchIn().flatMap(state -> {
+			this.run.ask(Wish.sync);
+			return standing(zone);
+		}));
+	}
+
+	@Override
+	public Mono<Standing> fetchAgain(LocalDate date) {
+		return zone().flatMap(zone -> stateToFetchIn().flatMap(state -> {
+			if (date.isAfter(today(zone)) || date.isBefore(state.firstDay())) {
+				return Mono.error(new Invalid("date"));
+			}
+			this.run.askAgain(date);
+			return standing(zone);
+		}));
+	}
+
+	/** The state when a fetch can be asked for; otherwise what stands in the way. */
+	private Mono<SyncState> stateToFetchIn() {
+		return state().flatMap(state -> {
 			if (!state.connected()) {
 				return Mono.error(new NotNow("notConnected"));
 			}
@@ -187,9 +212,8 @@ public class SyncService implements SyncUseCase {
 			if (waits(state)) {
 				return Mono.error(new NotNow("limited"));
 			}
-			this.run.ask(Wish.sync);
-			return standing(zone);
-		}));
+			return Mono.just(state);
+		});
 	}
 
 	@Override
