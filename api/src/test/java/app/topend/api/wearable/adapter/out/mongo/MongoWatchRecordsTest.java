@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -31,6 +32,7 @@ import app.topend.api.wearable.application.WatchRecords.Piece;
 import app.topend.api.wearable.application.port.out.ActivityStore;
 import app.topend.api.wearable.application.port.out.SyncStateStore;
 import app.topend.api.wearable.application.port.out.WatchDayStore;
+import app.topend.api.wearable.application.port.out.WatchSource.Levels;
 import app.topend.api.wearable.domain.SyncState;
 import app.topend.api.wearable.domain.SyncState.StoppedBy;
 import ch.qos.logback.classic.Level;
@@ -193,6 +195,10 @@ class MongoWatchRecordsTest extends WatchRecordsScenarios {
 	@Test
 	void theExportHoldsDaysAndActivitiesAndTheKeyIsNowhereInIt() throws IOException {
 		saveThreeDays();
+		this.records
+			.addBattery(this.gate.pass().block(), BEFORE, TODAY, new Levels(Map.of(), Set.of(BEFORE), null))
+			.block();
+		assertThat(saved(BEFORE).batteryAsked()).isTrue();
 
 		Map<String, String> files = export();
 
@@ -201,6 +207,7 @@ class MongoWatchRecordsTest extends WatchRecordsScenarios {
 		JsonNode day = JsonMapper.builder().build().readTree(files.get("watchDays.json")).get(0);
 		assertThat(day.get("date").asString()).isEqualTo(BEFORE.toString());
 		assertThat(day.get("source").asString()).isEqualTo("garmin");
+		assertThat(day.has("batteryAsked")).as("for the sync only").isFalse();
 		assertThat(day.get("night").get("score").asInt()).isEqualTo(70);
 		assertThat(day.get("savedAt").asString()).isEqualTo(START.toString());
 		JsonNode activity = JsonMapper.builder().build().readTree(files.get("activities.json")).get(0);

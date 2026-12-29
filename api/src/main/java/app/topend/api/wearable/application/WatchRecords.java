@@ -16,7 +16,10 @@ import java.util.stream.Stream;
 import app.topend.api.wearable.application.SyncGate.Pass;
 import app.topend.api.wearable.application.port.out.ActivityStore;
 import app.topend.api.wearable.application.port.out.WatchDayStore;
+import app.topend.api.wearable.application.port.out.WatchSource.Gap;
+import app.topend.api.wearable.application.port.out.WatchSource.Levels;
 import app.topend.api.wearable.domain.Activity;
+import app.topend.api.wearable.domain.BodyBattery;
 import app.topend.api.wearable.domain.SavedActivity;
 import app.topend.api.wearable.domain.SavedDay;
 import app.topend.api.wearable.domain.WatchDay;
@@ -71,6 +74,18 @@ public class WatchRecords {
 		}));
 	}
 
+	/**
+	 * Adds Body Battery to days between, where they have none. Answers false, and saves nothing, when the
+	 * sync was stopped or its key changed since.
+	 */
+	public Mono<Boolean> addBattery(Pass pass, LocalDate from, LocalDate to, Levels levels) {
+		return this.gate.write(pass, Mono.defer(() -> this.days.between(from, to)
+			.filter(day -> levels.found().containsKey(day.date()) || levels.answered().contains(day.date()))
+			.map(day -> day.withBattery(levels.found().get(day.date()), levels.answered().contains(day.date())))
+			.collectList()
+			.flatMap(this.days::save)));
+	}
+
 	/** Runs before the days are saved: a stop in between leaves them to be read again. */
 	private Mono<Void> saveActivities(Piece piece, Instant now) {
 		if (piece.reading().failed().contains(WatchKind.activities)) {
@@ -96,7 +111,7 @@ public class WatchRecords {
 			.filter(date -> !date.isAfter(piece.today()) || begun(date, reading))
 			.map(date -> {
 				SavedDay before = saved.getOrDefault(date, SavedDay.none(date));
-				return new SavedDay(before.day().readAgain(read.getOrDefault(date, WatchDay.empty(date)), failed),
+				return before.readAgain(read.getOrDefault(date, WatchDay.empty(date)), failed,
 						failed.contains(WatchKind.restingHeartRate) ? before.watchData()
 								: reading.daysWithWatchData().contains(date),
 						date.isBefore(piece.today()) && failed.isEmpty() && date.isBefore(latest), now);
@@ -123,6 +138,15 @@ public class WatchRecords {
 	/** The saved days that are not complete, newest first. */
 	public Flux<LocalDate> incomplete() {
 		return this.days.incomplete();
+	}
+
+	/** What the saved nights lack of Body Battery and was not asked for yet, newest first. */
+	public Flux<Gap> batteryGaps(LocalDate today) {
+		return this.days.withoutBattery(today).map(day -> {
+			BodyBattery battery = day.day().bodyBattery();
+			return new Gap(day.date(), battery == null || battery.atBedtime() == null,
+					battery == null || battery.onWaking() == null);
+		});
 	}
 
 	/** The days from the first one on that were never saved, newest first. */

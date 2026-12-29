@@ -39,6 +39,7 @@ Table wearable_days {
   watch_data boolean [not null, note: 'Garmin held data from the watch for the day; completes the days before it']
   complete boolean [not null, note: 'over in the profile zone, every kind read, and watch data for a later day (R38); false again after an undo for a day saved since the erase (R122)']
   saved_at timestamp [not null, note: 'when the day was last read']
+  battery_asked boolean [null, note: 'true = Garmin was asked for the Body Battery the daily report does not give, and answered; not asked again while the night stays the same. For the sync only, not in the export; left out otherwise']
 }
 
 Table night {
@@ -60,8 +61,8 @@ Table hrv {
 }
 
 Table body_battery {
-  at_bedtime int [null, note: 'the reading nearest to the start of the night, at most 30 minutes away']
-  on_waking int [null, note: 'the same for its end']
+  at_bedtime int [null, note: 'the reading of the daily report nearest to the start of the night, at most 30 minutes away; without one, bodyBattery.endOfDayValue that Garmin gives for the day before']
+  on_waking int [null, note: 'the same reading for its end; without one, bodyBatteryAtWakeTime that Garmin gives for the day']
 }
 
 // One per activity. Removed when a whole answer for its day no longer has it (R117). Export: activities.

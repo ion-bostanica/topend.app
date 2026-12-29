@@ -20,6 +20,8 @@ import app.topend.api.wearable.application.WatchRecords.Piece;
 import app.topend.api.wearable.application.port.out.ActivityStore;
 import app.topend.api.wearable.application.port.out.SyncStateStore;
 import app.topend.api.wearable.application.port.out.WatchDayStore;
+import app.topend.api.wearable.application.port.out.WatchSource.Gap;
+import app.topend.api.wearable.application.port.out.WatchSource.Levels;
 import app.topend.api.wearable.domain.Activity;
 import app.topend.api.wearable.domain.BodyBattery;
 import app.topend.api.wearable.domain.Hrv;
@@ -157,6 +159,39 @@ public abstract class WatchRecordsScenarios {
 			.isEqualTo(new WatchDay(BEFORE, day(BEFORE, 71).night(), null, new Hrv(48, 40, 60, "BALANCED"), null, 49));
 		assertThat(kept.complete()).isFalse();
 		assertThat(activityDays()).containsKeys("1", "2");
+	}
+
+	@Test
+	void bodyBatteryStaysWithItsNightAndGoesWithAnotherOne() {
+		save(BEFORE, YESTERDAY, reading(List.of(withBattery(BEFORE, 70, null), withBattery(YESTERDAY, 75, null)), List.of()));
+		save(TODAY, TODAY, reading(List.of(withBattery(TODAY, 80, null)), List.of()));
+		assertThat(gaps()).containsExactly(new Gap(TODAY, true, true), new Gap(YESTERDAY, true, true),
+				new Gap(BEFORE, true, true));
+		save(YESTERDAY, YESTERDAY, reading(List.of(withBattery(YESTERDAY, 75, null)), List.of()));
+
+		this.records.addBattery(this.gate.pass().block(), BEFORE, TODAY, new Levels(
+				Map.of(BEFORE, new BodyBattery(33, null), TODAY, new BodyBattery(34, null)),
+				Set.of(BEFORE, YESTERDAY, TODAY), null)).block();
+
+		assertThat(saved(BEFORE).day().bodyBattery()).isEqualTo(new BodyBattery(33, null));
+		assertThat(gaps()).as("today is not over").containsExactly(new Gap(TODAY, false, true));
+
+		save(BEFORE, BEFORE, reading(List.of(withBattery(BEFORE, 70, new BodyBattery(null, 81))), List.of()));
+		assertThat(saved(BEFORE).day().bodyBattery()).isEqualTo(new BodyBattery(33, 81));
+		assertThat(saved(BEFORE).batteryAsked()).isTrue();
+
+		save(BEFORE, BEFORE, reading(List.of(withBattery(BEFORE, 71, null)), List.of()));
+		assertThat(saved(BEFORE).day().bodyBattery()).isNull();
+		assertThat(gaps()).contains(new Gap(BEFORE, true, true));
+	}
+
+	private List<Gap> gaps() {
+		return this.records.batteryGaps(TODAY).collectList().block();
+	}
+
+	private static WatchDay withBattery(LocalDate date, int score, BodyBattery battery) {
+		WatchDay day = day(date, score);
+		return new WatchDay(date, day.night(), day.napMin(), day.hrv(), battery, day.restingHeartRate());
 	}
 
 	@Test

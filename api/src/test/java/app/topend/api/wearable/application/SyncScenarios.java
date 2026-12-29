@@ -31,6 +31,7 @@ import app.topend.api.wearable.application.port.in.SyncUseCase.Unreachable;
 import app.topend.api.wearable.application.port.out.ActivityStore;
 import app.topend.api.wearable.application.port.out.SyncStateStore;
 import app.topend.api.wearable.application.port.out.WatchDayStore;
+import app.topend.api.wearable.domain.BodyBattery;
 import app.topend.api.wearable.domain.SavedDay;
 import app.topend.api.wearable.domain.SyncState.StoppedBy;
 import app.topend.api.wearable.domain.SyncState.Trouble;
@@ -184,7 +185,7 @@ abstract class SyncScenarios {
 		return this.garmin.requests()
 			.stream()
 			.skip(this.marked)
-			.filter(request -> request.kind() == WatchKind.restingHeartRate)
+			.filter(request -> request.kind() == WatchKind.sleep)
 			.map(request -> range(request.from(), request.to()))
 			.toList();
 	}
@@ -272,7 +273,8 @@ abstract class SyncScenarios {
 		});
 
 		SavedDay open = first.get(TODAY.minusDays(4));
-		this.days.save(List.of(new SavedDay(open.day(), open.watchData(), false, open.savedAt()))).block();
+		this.days.save(List.of(new SavedDay(open.day(), open.watchData(), false, open.savedAt(),
+				open.batteryAsked()))).block();
 		mark();
 		this.sync.syncNow().block();
 		settle();
@@ -704,6 +706,156 @@ abstract class SyncScenarios {
 		assertThat(sent()).isEmpty();
 		this.sync.removeKey().block();
 		assertThat(this.states.key().blockOptional()).isEmpty();
+	}
+
+	/** The daily reports of the days before hold no readings; the nights are there. */
+	private void noReadingsBefore(LocalDate day) {
+		this.garmin.answer(WatchKind.bodyBattery,
+				request -> Response.ok(FakeGarmin.list(request.from().datesUntil(request.to().plusDays(1)).toList(),
+						each -> each.isBefore(day) ? FakeGarmin.bodyBatteryWithoutReadings(each)
+								: FakeGarmin.bodyBattery(each))));
+	}
+
+	private BodyBattery battery(LocalDate date) {
+		return saved().get(date).day().bodyBattery();
+	}
+
+	@Test
+	void nightsWithoutReadingsGetTheValuesGarminGivesForTheDay() {
+		noReadingsBefore(TODAY.minusDays(5));
+		connected(TODAY.minusDays(40));
+
+		assertThat(trouble()).isNull();
+		assertThat(battery(TODAY)).isEqualTo(new BodyBattery(20, 75));
+		assertThat(battery(TODAY.minusDays(5))).as("only its evening has no reading").isEqualTo(new BodyBattery(21, 75));
+		assertThat(battery(TODAY.minusDays(6))).isEqualTo(new BodyBattery(21, 74));
+		assertThat(battery(TODAY.minusDays(40))).as("the evening before the first day").isEqualTo(new BodyBattery(21, 74));
+	}
+
+	private void noValues() {
+		noReadingsBefore(LocalDate.MAX);
+		this.garmin.answerSingleDay(request -> Response.ok(FakeGarmin.singleDay(request.from(), "null")));
+		this.garmin.answer(WatchKind.restingHeartRate, request -> Response
+			.ok(this.garmin.usual(request).body().replace("\"endOfDayValue\":21", "\"endOfDayValue\":null")));
+	}
+
+	private List<LocalDate> singleDays() {
+		return sent().stream().filter(Request::singleDay).map(Request::from).toList();
+	}
+
+	private static List<LocalDate> newestFirst(LocalDate newest, int days) {
+		return newest.minusDays(days - 1).datesUntil(newest.plusDays(1)).toList().reversed();
+	}
+
+	@Test
+	void nightsSavedBeforeAreAskedForOnceAfterEverythingElseAndNeverAgain() {
+		noValues();
+		connected(TODAY.minusDays(40));
+		this.days.save(saved().values()
+			.stream()
+			.map(day -> new SavedDay(day.day(), day.watchData(), day.complete(), day.savedAt(), false))
+			.toList()).block();
+		Map<LocalDate, SavedDay> before = saved();
+		mark();
+
+		this.sync.syncNow().block();
+		settle();
+
+		assertThat(singleDays()).containsExactlyElementsOf(newestFirst(TODAY, 41));
+		assertThat(sent().subList(0, 5)).as("today and yesterday first").noneMatch(Request::singleDay);
+		assertThat(trouble()).isNull();
+		assertThat(saved().values()).filteredOn(day -> !day.complete())
+			.extracting(SavedDay::date)
+			.containsExactly(TODAY);
+		assertThat(saved().get(TODAY.minusDays(9)).day()).isEqualTo(before.get(TODAY.minusDays(9)).day());
+		assertThat(saved().get(TODAY.minusDays(9)).savedAt()).isEqualTo(before.get(TODAY.minusDays(9)).savedAt());
+
+		mark();
+		restart();
+		this.sync.syncNow().block();
+		settle();
+		assertThat(singleDays()).as("today is not over, so it may still come").containsExactly(TODAY);
+		mark();
+		look(TODAY.plusDays(1), "09:00");
+		assertThat(singleDays()).containsExactly(TODAY.plusDays(1), TODAY);
+		mark();
+		look(TODAY.plusDays(2), "09:00");
+		assertThat(singleDays()).containsExactly(TODAY.plusDays(2), TODAY.plusDays(1));
+	}
+
+	@Test
+	void tooManySingleDaysKeepWhatWasReadAndTheNextSyncBeginsWithLastNight() {
+		noReadingsBefore(LocalDate.MAX);
+		LocalDate limit = TODAY.minusDays(10);
+		this.garmin.answerSingleDay(request -> request.from().equals(limit) ? Response.tooMany("1200")
+				: this.garmin.usual(request));
+		connected(TODAY.minusDays(20));
+
+		assertThat(trouble()).isEqualTo(Trouble.limited);
+		assertThat(standing().sync().againAt()).isEqualTo(this.now.plusSeconds(1200));
+		assertThat(standing().sync().lastSyncAt()).as("everything else came whole").isEqualTo(this.now);
+		assertThat(saved()).hasSize(21);
+		assertThat(battery(limit.plusDays(1))).isEqualTo(new BodyBattery(21, 74));
+		assertThat(battery(limit)).isEqualTo(new BodyBattery(21, null));
+		look(TODAY, "10:19");
+		assertThat(sent()).isEmpty();
+
+		LocalDate day = TODAY.plusDays(1);
+		look(day, "07:00");
+
+		assertThat(pieces().getFirst()).startsWith(range(TODAY, day));
+		assertThat(saved().get(day).day().night()).as("last night, although Garmin asks to wait again").isNotNull();
+		assertThat(trouble()).isEqualTo(Trouble.limited);
+		mark();
+		this.garmin.answerSingleDay(this.garmin::usual);
+		look(day, "07:20");
+		assertThat(singleDays()).containsExactlyElementsOf(newestFirst(limit, 11));
+		assertThat(trouble()).isNull();
+		assertThat(battery(TODAY.minusDays(20))).isEqualTo(new BodyBattery(21, 74));
+	}
+
+	@Test
+	void singleDaysThatFailAreNoTroubleAndAreAskedForAgainWithTheNextSync() {
+		noReadingsBefore(LocalDate.MAX);
+		this.garmin.answerSingleDay(request -> Response.status(500));
+		connected(TODAY.minusDays(40));
+
+		assertThat(trouble()).isNull();
+		assertThat(standing().sync().missing()).isEmpty();
+		assertThat(standing().sync().lastSyncAt()).isEqualTo(this.now);
+		assertThat(this.garmin.singleDays()).as("three in a row end the asking").hasSize(3);
+		assertThat(battery(TODAY.minusDays(5))).as("the evening is another answer").isEqualTo(new BodyBattery(21, null));
+
+		this.garmin.answerSingleDay(this.garmin::usual);
+		this.sync.syncNow().block();
+		settle();
+		assertThat(singleDays()).hasSize(41);
+		assertThat(battery(TODAY.minusDays(40))).isEqualTo(new BodyBattery(21, 74));
+	}
+
+	@Test
+	void aValueThatWasFilledInStaysWhenItsDayIsReadAgain() {
+		noReadingsBefore(LocalDate.MAX);
+		connected(TODAY.minusDays(3));
+		this.sync.syncNow().block();
+		settle();
+
+		assertThat(singleDays()).isEmpty();
+		assertThat(battery(TODAY)).isEqualTo(new BodyBattery(21, 74));
+		assertThat(battery(YESTERDAY)).isEqualTo(new BodyBattery(21, 74));
+	}
+
+	@Test
+	void aStopWhileSingleDaysAreReadSavesNoneOfThem() {
+		noReadingsBefore(LocalDate.MAX);
+		this.garmin.answerSingleDay(request -> {
+			this.control.stopForErase(false).block();
+			return this.garmin.usual(request);
+		});
+		connected(YESTERDAY);
+
+		assertThat(saved().values()).extracting(day -> day.day().bodyBattery()).containsOnlyNulls();
+		assertThat(standing().sync().stoppedBy()).isEqualTo(StoppedBy.erase);
 	}
 
 	@Test

@@ -51,6 +51,15 @@ public class InMemoryWatch {
 		}
 
 		@Override
+		public Flux<SavedDay> withoutBattery(LocalDate last) {
+			return Flux.defer(() -> Flux.fromIterable(
+					List.copyOf(InMemoryWatch.this.days.headMap(last, true).descendingMap().values())))
+				.filter(day -> day.day().night() != null && !day.batteryAsked())
+				.filter(day -> day.day().bodyBattery() == null || day.day().bodyBattery().atBedtime() == null
+						|| day.day().bodyBattery().onWaking() == null);
+		}
+
+		@Override
 		public Mono<Boolean> watchDataAfter(LocalDate date) {
 			return Mono.fromSupplier(() -> InMemoryWatch.this.days.tailMap(date, false)
 				.values()
@@ -72,7 +81,8 @@ public class InMemoryWatch {
 		@Override
 		public Mono<Void> reopenSavedAfter(Instant instant) {
 			return Mono.fromRunnable(() -> InMemoryWatch.this.days.replaceAll((date, day) -> day.savedAt()
-				.isAfter(instant) ? new SavedDay(day.day(), day.watchData(), false, day.savedAt()) : day));
+				.isAfter(instant) ? new SavedDay(day.day(), day.watchData(), false,
+						day.savedAt(), day.batteryAsked()) : day));
 		}
 
 	};

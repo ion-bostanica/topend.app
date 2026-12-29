@@ -12,6 +12,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -23,6 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import app.topend.api.wearable.application.port.out.WatchSource;
 import app.topend.api.wearable.domain.Activity;
@@ -75,6 +77,11 @@ public class GarminClient implements WatchSource {
 	private static final int DAYS_PER_REQUEST = 31;
 
 	private static final int PAGE = 100;
+
+	/** So many single days in a row without a usable answer end the asking. */
+	private static final int FAILURES = 3;
+
+	private static final String SUMMARIES = "/usersummary-service/v2/dailysummaries";
 
 	private static final Pattern BEARER_TOKEN = Pattern.compile("[A-Za-z0-9._~+/-]+=*");
 
@@ -203,6 +210,123 @@ public class GarminClient implements WatchSource {
 				return ended.answer;
 			}
 		}).subscribeOn(Schedulers.boundedElastic());
+	}
+
+	@Override
+	public Mono<Levels> levels(WatchKey key, List<Gap> gaps) {
+		return Mono.fromCallable(() -> {
+			Map<LocalDate, BodyBattery> found = new TreeMap<>();
+			Set<LocalDate> answered = new HashSet<>();
+			try {
+				LocalDate from = gaps.stream().map(Gap::date).min(Comparator.naturalOrder()).orElseThrow();
+				LocalDate to = gaps.stream().map(Gap::date).max(Comparator.naturalOrder()).orElseThrow();
+				Call call = new Call(key, from, to, to, new AtomicReference<>(token(key)));
+				Set<LocalDate> open = atBedtime(call, gaps, found);
+				gaps.stream()
+					.filter(gap -> !gap.onWaking() && !open.contains(gap.date()))
+					.forEach(gap -> answered.add(gap.date()));
+				onWaking(call, gaps.stream().filter(Gap::onWaking).map(Gap::date).toList(), open, found, answered);
+				return new Levels(found, answered, null);
+			}
+			catch (Ended ended) {
+				return new Levels(found, answered, ended.answer);
+			}
+		}).subscribeOn(Schedulers.boundedElastic());
+	}
+
+	/** Garmin keeps the last value before sleep with the day before the night ended. Answers the days it failed for. */
+	private Set<LocalDate> atBedtime(Call call, List<Gap> gaps, Map<LocalDate, BodyBattery> found) {
+		Set<LocalDate> missing = gaps.stream().filter(Gap::atBedtime).map(Gap::date).collect(Collectors.toSet());
+		if (missing.isEmpty()) {
+			return Set.of();
+		}
+		try {
+			for (JsonNode row : rows(call, SUMMARIES + "?startDate={from}&endDate={to}", call.from().minusDays(1),
+					call.to().minusDays(1))) {
+				Integer level = level(row.path("bodyBattery").path("endOfDayValue"));
+				LocalDate evening = Rows.date(row, "calendarDate", level != null);
+				if (level != null && missing.contains(evening.plusDays(1))) {
+					found.put(evening.plusDays(1), new BodyBattery(level, null));
+				}
+			}
+			return Set.of();
+		}
+		catch (KindFailed ex) {
+			log.warn("Garmin: Body Battery at bedtime could not be read, status {}", ex.status);
+		}
+		catch (Rows.Unreadable ex) {
+			log.warn("Garmin: Body Battery at bedtime came in an unexpected shape: {}", ex.field());
+		}
+		return missing;
+	}
+
+	private void onWaking(Call call, List<LocalDate> dates, Set<LocalDate> open, Map<LocalDate, BodyBattery> found,
+			Set<LocalDate> answered) {
+		int asked = 0;
+		int values = 0;
+		int failures = 0;
+		try {
+			for (LocalDate date : dates) {
+				asked++;
+				try {
+					Integer level = atWakeTime(call, date);
+					failures = 0;
+					if (level != null) {
+						values++;
+						found.merge(date, new BodyBattery(null, level),
+								(evening, morning) -> new BodyBattery(evening.atBedtime(), morning.onWaking()));
+					}
+					if (!open.contains(date)) {
+						answered.add(date);
+					}
+				}
+				catch (KindFailed ex) {
+					log.warn("Garmin: Body Battery of a single day could not be read, status {}", ex.status);
+					failures++;
+				}
+				catch (Rows.Unreadable ex) {
+					log.warn("Garmin: Body Battery of a single day came in an unexpected shape: {}", ex.field());
+					failures++;
+				}
+				if (failures == FAILURES) {
+					throw new Ended(new Unreachable());
+				}
+			}
+		}
+		finally {
+			if (asked > 0) {
+				log.info("Garmin read: {} single days for Body Battery on waking, {} with a value", asked, values);
+			}
+		}
+	}
+
+	/** Null when Garmin has none for the day. */
+	private Integer atWakeTime(Call call, LocalDate date) {
+		Reply reply = answer(call, "/usersummary-service/usersummary/daily?calendarDate={date}", date);
+		if (reply.ok() && reply.body().length == 0) {
+			return null;
+		}
+		JsonNode summary = reply.ok() ? parse(reply) : null;
+		if (summary == null) {
+			throw new KindFailed(reply.status());
+		}
+		if (summary.isNull() || summary.isArray() && summary.isEmpty()) {
+			return null;
+		}
+		if (!summary.isObject()) {
+			throw new Rows.Unreadable("the day");
+		}
+		LocalDate given = Rows.date(summary, "calendarDate", false);
+		if (given != null && !given.equals(date)) {
+			throw new Rows.Unreadable("calendarDate");
+		}
+		return level(summary.path("bodyBatteryAtWakeTime"));
+	}
+
+	/** Garmin gives Body Battery from 5 to 100; anything else is no value. */
+	private static Integer level(JsonNode value) {
+		return value.isNumber() && value.asDouble() >= 5 && value.asDouble() <= 100
+				? (Integer) (int) Math.round(value.asDouble()) : null;
 	}
 
 	private Token token(WatchKey key) {
@@ -340,7 +464,7 @@ public class GarminClient implements WatchSource {
 
 	private Map<LocalDate, Integer> restingHeartRates(Call call, Set<LocalDate> withWatchData) {
 		Map<LocalDate, Integer> resting = new TreeMap<>();
-		for (JsonNode row : daily(call, call.from(), "/usersummary-service/v2/dailysummaries")) {
+		for (JsonNode row : daily(call, call.from(), SUMMARIES)) {
 			boolean watchData = row.path("includesWellnessData").asBoolean(false);
 			Integer value = Rows.whole(row, "heartRate.restingValue");
 			LocalDate date = Rows.date(row, "calendarDate", watchData || value != null);
@@ -413,7 +537,8 @@ public class GarminClient implements WatchSource {
 		}
 	}
 
-	private List<JsonNode> rows(Call call, String uri, Object... variables) {
+	/** Ends the read when Garmin asks to wait. */
+	private Reply answer(Call call, String uri, Object... variables) {
 		Reply reply = get(call, uri, variables);
 		if (reply.status() == UNAUTHORIZED) {
 			this.token = null;
@@ -423,6 +548,11 @@ public class GarminClient implements WatchSource {
 		if (reply.status() == TOO_MANY) {
 			throw new Ended(limited(reply));
 		}
+		return reply;
+	}
+
+	private List<JsonNode> rows(Call call, String uri, Object... variables) {
+		Reply reply = answer(call, uri, variables);
 		if (reply.status() == NO_CONTENT) {
 			return List.of();
 		}
