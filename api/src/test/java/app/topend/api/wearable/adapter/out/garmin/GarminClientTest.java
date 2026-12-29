@@ -11,6 +11,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.LongStream;
 
@@ -18,6 +20,8 @@ import app.topend.api.wearable.adapter.out.garmin.FakeGarmin.Request;
 import app.topend.api.wearable.adapter.out.garmin.FakeGarmin.Response;
 import app.topend.api.wearable.application.port.out.WatchSource.Accepted;
 import app.topend.api.wearable.application.port.out.WatchSource.Answer;
+import app.topend.api.wearable.application.port.out.WatchSource.Gap;
+import app.topend.api.wearable.application.port.out.WatchSource.Levels;
 import app.topend.api.wearable.application.port.out.WatchSource.Limited;
 import app.topend.api.wearable.application.port.out.WatchSource.Read;
 import app.topend.api.wearable.application.port.out.WatchSource.Refused;
@@ -55,6 +59,8 @@ class GarminClientTest {
 	private static final Instant NOW = Instant.parse("2026-12-28T09:00:00Z");
 
 	private static final LocalDate TODAY = LocalDate.parse("2026-12-28");
+
+	private static final LocalDate YESTERDAY = TODAY.minusDays(1);
 
 	private static final WatchKey KEY = new WatchKey(FakeGarmin.KEY);
 
@@ -387,6 +393,93 @@ class GarminClientTest {
 				.containsExactly(new BodyBattery(20, 75),
 						new BodyBattery(20, rows.contains("50") ? 50 : null), new BodyBattery(null, 75));
 		}
+	}
+
+	private Levels levels(Gap... gaps) {
+		return this.client.levels(KEY, List.of(gaps)).block();
+	}
+
+	private static Gap gap(LocalDate date) {
+		return new Gap(date, true, true);
+	}
+
+	@Test
+	void missingBodyBatteryComesFromTheDayBeforeAndFromTheDayItself(CapturedOutput output) {
+		LocalDate last = TODAY.minusDays(20);
+		Levels levels = levels(gap(TODAY), new Gap(YESTERDAY, true, false), new Gap(last, false, true));
+
+		assertThat(levels).isEqualTo(new Levels(Map.of(TODAY, new BodyBattery(21, 74), YESTERDAY,
+				new BodyBattery(21, null), last, new BodyBattery(null, 74)), Set.of(TODAY, YESTERDAY, last), null));
+		assertThat(this.garmin.singleDays()).containsExactly(TODAY, last);
+		assertThat(this.garmin.requests(WatchKind.restingHeartRate)).singleElement().satisfies(request -> {
+			assertThat(request.from()).isEqualTo(last.minusDays(1));
+			assertThat(request.to()).isEqualTo(YESTERDAY);
+		});
+		assertThat(output.toString().lines().filter(line -> line.contains("single days"))).singleElement()
+			.satisfies(line -> assertThat(line)
+				.endsWith("Garmin read: 2 single days for Body Battery on waking, 2 with a value"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", "null", "{}", "[]", "{\"calendarDate\":null,\"bodyBatteryAtWakeTime\":null}",
+			"{\"calendarDate\":\"2026-12-28\"}", "{\"bodyBatteryAtWakeTime\":-1}", "{\"bodyBatteryAtWakeTime\":101}",
+			"{\"bodyBatteryAtWakeTime\":43210000000000}", "{\"bodyBatteryAtWakeTime\":\"Oldtown\"}" })
+	void aSingleDayWithoutAValueIsAnAnswer(String body) {
+		this.garmin.answerSingleDay(request -> Response.ok(body));
+		assertThat(levels(new Gap(TODAY, false, true))).isEqualTo(new Levels(Map.of(), Set.of(TODAY), null));
+
+		this.garmin.answerSingleDay(request -> new Response(204, "", null));
+		assertThat(levels(new Gap(TODAY, false, true))).isEqualTo(new Levels(Map.of(), Set.of(TODAY), null));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "{\"calendarDate\":\"2026-12-27\"}", "{\"calendarDate\":\"2026-12-27\",\"bodyBattery\":null}",
+			"{\"calendarDate\":\"2026-12-27\",\"bodyBattery\":{\"endOfDayValue\":null,\"latestValue\":43}}",
+			"{\"calendarDate\":\"2026-12-27\",\"bodyBattery\":{\"endOfDayValue\":0}}", "null",
+			"{\"calendarDate\":null,\"bodyBattery\":null}" })
+	void aDayBeforeWithoutAValueIsAnAnswer(String row) {
+		this.garmin.answer(WatchKind.restingHeartRate, request -> Response.ok("[" + row + "]"));
+
+		assertThat(levels(new Gap(TODAY, true, false))).isEqualTo(new Levels(Map.of(), Set.of(TODAY), null));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "<html>", "4321", "[4321]", "{\"calendarDate\":\"2026-12-20\",\"bodyBatteryAtWakeTime\":43}",
+			"{\"calendarDate\":\"Oldtown\",\"bodyBatteryAtWakeTime\":43}" })
+	void aSingleDayThatCannotBeReadIsPassedOverAndStaysOpen(String body, CapturedOutput output) {
+		this.garmin.answerSingleDay(
+				request -> request.from().equals(YESTERDAY) ? Response.ok(body) : this.garmin.usual(request));
+
+		assertThat(levels(gap(TODAY), gap(YESTERDAY), gap(TODAY.minusDays(2)))).satisfies(levels -> {
+			assertThat(levels.answered()).containsExactlyInAnyOrder(TODAY, TODAY.minusDays(2));
+			assertThat(levels.found()).containsEntry(YESTERDAY, new BodyBattery(21, null)).hasSize(3);
+			assertThat(levels.ended()).isNull();
+		});
+		assertThat(output.toString().lines().filter(line -> line.contains("a single day")).toList()).singleElement()
+			.satisfies(line -> assertThat(line.substring(line.indexOf("Garmin: "))).doesNotContain("43", "Oldtown"));
+	}
+
+	@Test
+	void theDayBeforeThatFailsLeavesItsNightsOpenAndTheSingleDaysAreRead() {
+		this.garmin.answer(WatchKind.restingHeartRate, request -> Response.status(500));
+
+		assertThat(levels(gap(TODAY), new Gap(YESTERDAY, false, true)))
+			.isEqualTo(new Levels(Map.of(TODAY, new BodyBattery(null, 74), YESTERDAY, new BodyBattery(null, 74)),
+					Set.of(YESTERDAY), null));
+	}
+
+	@Test
+	void tooManyRequestsForSingleDaysKeepWhatWasRead() {
+		this.garmin.answerSingleDay(
+				request -> request.from().equals(YESTERDAY) ? Response.tooMany("120") : this.garmin.usual(request));
+
+		assertThat(levels(gap(TODAY), gap(YESTERDAY), gap(TODAY.minusDays(2)))).satisfies(levels -> {
+			assertThat(levels.ended()).isEqualTo(new Limited(NOW.plusSeconds(120)));
+			assertThat(levels.answered()).containsExactly(TODAY);
+			assertThat(levels.found()).containsEntry(TODAY, new BodyBattery(21, 74))
+				.containsEntry(YESTERDAY, new BodyBattery(21, null));
+		});
+		assertThat(this.garmin.singleDays()).containsExactly(TODAY, YESTERDAY);
 	}
 
 	@ParameterizedTest

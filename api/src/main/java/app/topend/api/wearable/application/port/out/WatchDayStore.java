@@ -19,6 +19,12 @@ public interface WatchDayStore {
 	/** The days with a record that are not complete, newest first. */
 	Flux<LocalDate> incomplete();
 
+	/**
+	 * The days up to {@code last} with a night whose Body Battery lacks a value that the maker was not
+	 * asked for yet, newest first.
+	 */
+	Flux<SavedDay> withoutBattery(LocalDate last);
+
 	/** Whether the maker held data from the watch for a day after {@code date}. */
 	Mono<Boolean> watchDataAfter(LocalDate date);
 

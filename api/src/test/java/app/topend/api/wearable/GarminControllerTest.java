@@ -114,6 +114,11 @@ class GarminControllerTest {
 					return Mono.never();
 				}
 
+				@Override
+				public Mono<Levels> levels(WatchKey key, List<Gap> gaps) {
+					return Mono.never();
+				}
+
 			};
 			WatchRecords records = new WatchRecords(this.stores.dayStore, this.stores.activityStore, this.gate,
 					clock.withZone(ZoneOffset.UTC));
@@ -193,7 +198,7 @@ class GarminControllerTest {
 			Instant end = date.atTime(6, 0).toInstant(ZoneOffset.UTC);
 			this.watch.stores.days.put(date,
 					new SavedDay(new WatchDay(date, new Night(end.minusSeconds(28_800), end, 80, 250, 100, 30, 20, 80),
-							null, null, null, 50), true, date.isBefore(TODAY), WORKED));
+							null, null, null, 50), true, date.isBefore(TODAY), WORKED, false));
 		});
 	}
 

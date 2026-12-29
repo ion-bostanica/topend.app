@@ -132,6 +132,7 @@ test('sign-in unavailable: offline when "Continue with Google" is tapped; "Try a
   await mockMe(page, 401);
   await mockGoogle(page);
   await page.goto('/');
+  await expect(screen(page, 'out')).toBeVisible();
   await context.setOffline(true);
   await page.getByRole('button', {name: 'Continue with Google'}).click();
   await expect(screen(page, 'unavailable')).toBeVisible();

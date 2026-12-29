@@ -41,15 +41,28 @@ public final class FakeGarmin implements AutoCloseable {
 			WatchKind.restingHeartRate, "/usersummary-service/v2/dailysummaries", WatchKind.activities,
 			"/activitylist-service/activities/search/activities");
 
-	/** @param kind null for the exchange of the key */
+	/** One calendar day per request, unlike every other path. */
+	private static final String SINGLE_DAY = "/usersummary-service/usersummary/daily";
+
+	/** @param kind null for the exchange of the key; Body Battery for a single day too */
 	public record Request(WatchKind kind, String method, String path, Map<String, String> query,
 			String authorization, String accept) {
 
+		public boolean singleDay() {
+			return this.path.equals(SINGLE_DAY);
+		}
+
 		public LocalDate from() {
+			if (singleDay()) {
+				return LocalDate.parse(this.query.get("calendarDate"));
+			}
 			return LocalDate.parse(this.kind == WatchKind.hrv ? this.path.split("/")[4] : this.query.get("startDate"));
 		}
 
 		public LocalDate to() {
+			if (singleDay()) {
+				return from();
+			}
 			return LocalDate.parse(this.kind == WatchKind.hrv ? this.path.split("/")[5] : this.query.get("endDate"));
 		}
 
@@ -83,6 +96,8 @@ public final class FakeGarmin implements AutoCloseable {
 	private volatile Function<Request, Response> exchange = request -> ("ApiKey " + KEY)
 		.equals(request.authorization()) ? newToken() : Response.status(401);
 
+	private volatile Function<Request, Response> singleDay = this::usual;
+
 	private volatile int tokens;
 
 	private volatile String token;
@@ -109,6 +124,11 @@ public final class FakeGarmin implements AutoCloseable {
 
 	public void answer(WatchKind kind, Function<Request, Response> answer) {
 		this.answers.put(kind, answer);
+	}
+
+	/** Replaces the answer for a single day. */
+	public void answerSingleDay(Function<Request, Response> answer) {
+		this.singleDay = answer;
 	}
 
 	/** Back to the invented answer. */
@@ -149,6 +169,10 @@ public final class FakeGarmin implements AutoCloseable {
 		return this.requests.stream().filter(request -> request.kind() == kind).toList();
 	}
 
+	public List<LocalDate> singleDays() {
+		return this.requests.stream().filter(Request::singleDay).map(Request::from).toList();
+	}
+
 	@Override
 	public void close() {
 		this.server.stop(0);
@@ -162,6 +186,9 @@ public final class FakeGarmin implements AutoCloseable {
 		}
 		if (request.to().isAfter(this.lastDay)) {
 			return Response.status(400);
+		}
+		if (request.singleDay()) {
+			return Response.ok(singleDay(request.from(), this.recorded.test(request.from()) ? "74" : "null"));
 		}
 		List<LocalDate> days = request.from()
 			.datesUntil(request.to().plusDays(1))
@@ -215,7 +242,20 @@ public final class FakeGarmin implements AutoCloseable {
 	public static String summary(LocalDate day) {
 		return """
 				{"calendarDate":"%s","userName":"Invented Owner","includesWellnessData":true,
-				"heartRate":{"minValue":44,"restingValue":48}}""".formatted(day);
+				"heartRate":{"minValue":44,"restingValue":48},
+				"bodyBattery":{"minValue":12,"maxValue":93,"latestValue":37,"endOfDayValue":21}}""".formatted(day);
+	}
+
+	public static String singleDay(LocalDate day, String atWakeTime) {
+		return """
+				{"calendarDate":"%s","userProfileId":4711,"includesWellnessData":true,"bodyBatteryHighestValue":93,
+				"bodyBatteryLowestValue":12,"bodyBatteryMostRecentValue":37,"bodyBatteryAtWakeTime":%s}"""
+			.formatted(day, atWakeTime);
+	}
+
+	/** A report as Garmin sends it for an older day. */
+	public static String bodyBatteryWithoutReadings(LocalDate day) {
+		return "{\"date\":\"%s\",\"charged\":null,\"drained\":null,\"bodyBatteryValuesArray\":[]}".formatted(day);
 	}
 
 	public static String activity(long id, LocalDate day) {
@@ -242,14 +282,17 @@ public final class FakeGarmin implements AutoCloseable {
 				.filter(each -> path.startsWith(each.getValue()))
 				.map(Map.Entry::getKey)
 				.findAny()
-				.orElse(null);
+				.orElse(path.equals(SINGLE_DAY) ? WatchKind.bodyBattery : null);
 			Request request = new Request(kind, exchange.getRequestMethod(), path,
 					UriComponentsBuilder.fromUri(exchange.getRequestURI()).build().getQueryParams().toSingleValueMap(),
 					exchange.getRequestHeaders().getFirst("Authorization"),
 					exchange.getRequestHeaders().getFirst("Accept"));
 			this.requests.add(request);
 			Response response;
-			if (kind != null) {
+			if (request.singleDay()) {
+				response = this.singleDay.apply(request);
+			}
+			else if (kind != null) {
 				response = this.answers.getOrDefault(kind, this::usual).apply(request);
 			}
 			else {
