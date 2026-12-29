@@ -4,7 +4,7 @@ reason:
 approved_by: Ion Bostanica
 approved_on: 2026-12-28
 approval_digest: sha256:2866ee687e469befab08f9630fb23c3939308da52432a88bddbfc8bd9e302eb4
-state: open
+state: closed
 design_manifest: docs/design/2026-12-28-first-release-step4/README.md
 ---
 # Storm: First release step 4, sleep and training from Garmin
@@ -131,6 +131,11 @@ None.
 | Plan | IDs | State |
 |---|---|---|
 | `docs/plans/2026-12-28-001-feat-garmin-connection-plan.md` | R12, R36, R37, R38, R39, R110, R111, R112, R113, R114, R115, R116, R117, R118, R120, R121, R122, R123, R124, R127, R128, AD1, AD2, D2, D3 | shipped |
-| `docs/plans/2026-12-28-002-feat-sleep-training-screen-plan.md` | R39, R73, R87, R111, R112, R113, R116, R119, R122, R125, R126, AD2, D1, D3 | open |
+| `docs/plans/2026-12-28-002-feat-sleep-training-screen-plan.md` | R39, R73, R87, R111, R112, R113, R116, R119, R122, R125, R126, AD2, D1, D3 | shipped |
 
 ## Permanent documents
+
+- Functional spec: [docs/specs/topend.md](../../specs/topend.md)
+- AD1: [docs/adr/0021-garmin-is-read-with-its-official-key.md](../../adr/0021-garmin-is-read-with-its-official-key.md)
+- AD2: [docs/adr/0022-recorded-training-counts-in-the-days-target.md](../../adr/0022-recorded-training-counts-in-the-days-target.md)
+- Designs: [docs/design/2026-12-28-first-release-step4/README.md](../../design/2026-12-28-first-release-step4/README.md)
