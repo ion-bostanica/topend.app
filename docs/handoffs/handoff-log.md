@@ -334,3 +334,7 @@ session: 597443b3-874d-4e77-8478-03e7c331b23d
 
 ## 📌 2026-12-28T20:13Z — CLAIM — Ion Bostanica (Europe/Chisinau)
 - released: fix/fix-garmin-body-battery-columns — branch fix/fix-garmin-body-battery-columns — done
+
+## 📌 2026-12-29T08:40Z — CLAIM — Ion Bostanica (Europe/Chisinau)
+session: 597443b3-874d-4e77-8478-03e7c331b23d
+- claimed: fix/fix-garmin-body-battery-history — branch fix/fix-garmin-body-battery-history — Body Battery is missing for older nights and for many bedtimes although Garmin has it
