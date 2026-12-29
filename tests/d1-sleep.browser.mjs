@@ -32,7 +32,6 @@ function targetOf({date, complete, activities}) {
 }
 
 // ---------- the drawn states: what the service answers, the steps that lead there, and the parts to compare ----------
-// `words` are the approved words that differ from the drawing (the table of deviations in the design's README).
 const WHOLE = ['.nu-part'], TOAST = [...WHOLE, '.te-toast'];
 const noNight = d => { Object.assign(d[TODAY], {night: null, activities: []}); };
 const late = d => { Object.assign(d[YESTERDAY], {complete: false, savedAt: YESTERDAY_AT}); };
@@ -46,23 +45,31 @@ const STATES = {
   'no-night': {change: d => { noNight(d); d[YESTERDAY].complete = false; }, parts: WHOLE},
   workout: {change: d => d[TODAY].activities.push({...d['2026-12-22'].activities[0], start: `${TODAY}T10:30:00Z`}), garmin: {lastSyncAt: '2026-12-28T12:02:00Z'}, parts: WHOLE},
   gaps: {change: d => { d[TODAY].hrv = null; Object.assign(d[TODAY].night, {score: null, awakeMin: 28, unmeasuredMin: 12}); }, parts: WHOLE},
+  'gaps-more': {change: d => { d[TODAY].bodyBattery.atBedtime = null; d[TODAY].restingHeartRate = null; }, parts: WHOLE},
   earlier: {act: bar('2026-12-26'), shows: 'Sat 26 Dec', parts: WHOLE},
   'not-worn': {act: bar('2026-12-25'), shows: 'Fri 25 Dec', parts: WHOLE},
   incomplete: {change: d => { noNight(d); d[YESTERDAY].complete = false; }, act: bar(YESTERDAY), shows: 'Sun 27 Dec', parts: WHOLE},
-  older: {act: older, shows: 'Wed 18 Nov', words: [[', with the first sync', '']], parts: WHOLE},
+  'not-fetched': {change: d => { Object.assign(d['2026-12-25'], {complete: false, savedAt: null}); }, act: bar('2026-12-25'), shows: 'Fri 25 Dec', parts: WHOLE},
+  older: {act: older, shows: 'Wed 18 Nov', parts: WHOLE},
   none: {garmin: SYNC.connect, ready: '.te-empty', parts: WHOLE},
   first: {garmin: {running: true, reachedDay: '2026-08-30'}, parts: WHOLE},
   syncing: {act: sync, ready: '.sl-grid', then: '.sl-sync [aria-disabled="true"]', parts: WHOLE},
   synced: {act: sync, ends: {lastSyncAt: NOW}, then: '.te-toast', parts: TOAST},
   failed: {change: d => { noNight(d); late(d); }, garmin: {...SYNC['connected-failed'], lastSyncAt: YESTERDAY_AT}, parts: WHOLE},
   part: {change: d => { d[TODAY].activities = []; late(d); }, garmin: {...SYNC['connected-part'], lastSyncAt: YESTERDAY_AT}, parts: WHOLE},
+  'part-sleep': {change: d => { noNight(d); late(d); }, garmin: {...SYNC['connected-part'], missing: ['sleep', 'hrv'], lastSyncAt: YESTERDAY_AT}, parts: WHOLE},
   limited: {garmin: {trouble: 'limited', againAt: '2026-12-28T13:05:00Z'}, parts: WHOLE},
   refused: {change: d => { noNight(d); late(d); }, garmin: {...SYNC['connected-refused'], lastDay: YESTERDAY, lastSyncAt: YESTERDAY_AT}, parts: WHOLE},
   ends: {garmin: {lastDay: '2027-01-06'}, parts: WHOLE},
+  'failed-ends': {change: d => { noNight(d); late(d); }, garmin: {...SYNC['connected-failed'], lastDay: '2027-01-06', lastSyncAt: YESTERDAY_AT}, parts: WHOLE},
+  ended: {garmin: {lastDay: YESTERDAY}, parts: WHOLE},
   removed: {garmin: {connected: false, lastDay: null}, parts: WHOLE},
   erased: {garmin: {stoppedBy: 'erase', hasRecords: false}, erases: [erase('sleep')], ready: '.te-empty', parts: WHOLE},
+  'erased-late': {garmin: {stoppedBy: 'erase', hasRecords: false}, ready: '.te-empty', parts: WHOLE},
   'erased-all': {state: noZone, days: noZone, erases: [erase('all')], ready: '.te-empty', parts: WHOLE},
+  'no-targets': {state: noZone, days: noZone, ready: '.s1-note', parts: WHOLE},
   'stopped-undone': {garmin: {stoppedBy: 'erase'}, parts: WHOLE},
+  'stopped-restore': {garmin: {stoppedBy: 'restore'}, parts: WHOLE},
   loading: {days: () => {}, ready: '[aria-busy="true"]', parts: WHOLE},
   'load-failed': {days: route => route.fulfill({status: 500, body: '{}'}), ready: '.s1-note', parts: WHOLE},
   offline: {offline: true, ready: '.blk', parts: WHOLE},
@@ -97,17 +104,6 @@ function signature([selector, props]) {
       style: Object.fromEntries(props.map(p => [p, cs.getPropertyValue(p)])),
     };
   });
-}
-
-// Puts the approved words into the drawing before it is measured, so its boxes are as wide as those words.
-function reword(words) {
-  const texts = [], walk = document.createTreeWalker(document.querySelector('.nu-part'), NodeFilter.SHOW_TEXT);
-  while (walk.nextNode()) texts.push(walk.currentNode);
-  for (const [was, now] of words) {
-    const node = texts.find(x => x.data.includes(was));
-    if (!node) throw new Error(`the drawing does not say "${was}"`);
-    node.data = node.data.replace(was, now);
-  }
 }
 
 async function settle(page) {
@@ -150,12 +146,11 @@ async function openApp(page, state) {
 async function shot(browser, state, width, scheme, side) {
   const context = await browser.newContext({viewport: {width, height: 1600}, colorScheme: scheme, reducedMotion: 'reduce', serviceWorkers: 'block', timezoneId: ZONE});
   try {
-    const page = await context.newPage(), {parts, words = []} = STATES[state];
+    const page = await context.newPage(), {parts} = STATES[state];
     page.setDefaultTimeout(15000);
     if (side === 'kit') {
       await page.goto(`${KIT}#${state}.${scheme}`);
       await page.waitForSelector('html[data-ready="1"]');
-      await page.evaluate(reword, words);
     } else await openApp(page, state);
     for (const part of parts) await page.waitForSelector(part);
     await settle(page);

@@ -45,6 +45,7 @@ const STATES = {
   'connected-ends': {change: {...TODAY, lastDay: '2027-01-06'}, parts: [NOTE, BLOCK]},
   'connected-refused': {change: {...YESTERDAY, lastDay: '2026-12-27'}, parts: [NOTE, BLOCK]},
   stopped: {change: TODAY, parts: [BLOCK]},
+  'connected-restored': {answer: 'connected', change: {...TODAY, stoppedBy: 'restore'}, parts: [BLOCK]},
   'new-key': {answer: 'connected', change: TODAY, act: press('Enter a new key'), parts: [SHEET]},
   'first-day': {answer: 'connected', change: TODAY, act: press('Set an earlier first day'), parts: [SHEET]},
   'remove-key': {answer: 'connected', change: TODAY, act: press('Remove the key'), parts: [SHEET]},

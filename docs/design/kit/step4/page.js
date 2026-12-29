@@ -9,39 +9,46 @@ const btn = (label, act, cls = '', o = {}, extra = '') => `<button class="te-btn
 const link = (label, act, o = {}, aria = '', extra = '') => `<button class="te-link" type="button" data-act="${act}"${data(o)}${aria ? ` aria-label="${esc(aria)}"` : ''}${extra}>${label}</button>`;
 const head = (title, sub = '', back = '') => `<header class="top">${back ? `<div>${link(back[0], 'go', {to: back[1]})}</div>` : ''}<h1 class="title" id="s1-h" tabindex="-1">${title}</h1>${sub}</header>`;
 const small = text => `<p class="te-small te-soft">${text}</p>`;
-const note = (title, text, buttons = '', glow = '') => `<section class="s1-note${glow}"><h2>${title}</h2>${small(text)}${buttons ? `<div class="te-row">${buttons}</div>` : ''}</section>`;
+const note = (title, text, buttons = '', glow = '') => `<section class="s1-note${glow}"><h2>${title}</h2>${text ? small(text) : ''}${buttons ? `<div class="te-row">${buttons}</div>` : ''}</section>`;
 const hm = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 const words = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
 const $ = (q, el = document) => el.querySelector(q);
 const say = text => { $('#live').textContent = text; };
 
 const D = days();
-const S = {view: 'sleep', date: TODAY, off: false, problem: '', busy: '', trouble: '', G: {on: true, first: FIRST, ends: shift(TODAY, 341), last: 'today at 07:08', stopped: false, back: ''}, F: null, waiting: [], part: 'all', gone: false, since: 0, erased: TODAY};
+const S = {view: 'sleep', date: TODAY, off: false, problem: '', busy: '', trouble: '', G: {on: true, first: FIRST, ends: shift(TODAY, 341), last: 'today at 07:08', stopped: false, back: '', missing: 'Activities'}, F: null, waiting: [], part: 'all', gone: false, undo: true, bare: false, since: 0, erased: TODAY};
 let dialog = null;
 const recorded = x => x.acts.reduce((k, a) => k + a.kcal, 0);
 const asleep = g => g.deep + g.light + g.rem;
 // Garmin gives the start and the end of the night, not the time in bed.
 const mins = t => t.split(':').reduce((h, m) => h * 60 + +m, 0), span = g => (mins(g.to) - mins(g.from) + 1440) % 1440;
 
+// The note about the key's last day, apart from any trouble. A key Garmin refuses has its own note.
+function keyEnd(make, enter) {
+  const {on, ends} = S.G;
+  if (!on || S.trouble === 'refused' || ends > shift(TODAY, 14)) return null;
+  return ends < TODAY ? ['Your Garmin key has ended', `Its last day was ${longDay(ends)}. Make a new one ${make} and enter it ${enter}.`]
+    : ['Your Garmin key ends soon', `Its last day is ${longDay(ends)}. Make a new one ${make} and enter it ${enter} straight away: Garmin may end the old key when you make the new one.`];
+}
+
 // ---------- Sleep and training ----------
 function troubleHtml() {
   const G = S.G, today = 'What is saved stays below.', again = btn(S.busy ? 'Trying again' : 'Try again', 'sync', ' te-btn--primary te-btn--small', {}, S.busy ? ' aria-disabled="true"' : '');
   const T = {
     failed: ['Garmin could not be reached', `The last sync that worked was ${G.last}. TopEnd tries again in an hour. ${today}`, again],
-    part: ['Not everything arrived', `Sleep is up to date. Activities could not be read: they are as of ${G.last}. TopEnd tries again in an hour.`, again],
+    part: ['Not everything arrived', G.missing === 'Activities' ? `Sleep is up to date. Activities could not be read: they are as of ${G.last}. TopEnd tries again in an hour.` : `${G.missing} could not be read. The last sync that worked was ${G.last}. TopEnd tries again in an hour.`, again],
     limited: ['Garmin asks TopEnd to wait', `Too many requests in a short time. TopEnd goes on at 14:05. ${today}`],
     refused: ['Garmin does not accept the key', `It has ended or was removed in Garmin. The last sync that worked was ${G.last}. ${today}`, btn('Enter a new key', 'go', ' te-btn--primary te-btn--small', {to: 'settings'})],
-    ends: ['Your Garmin key ends soon', `Its last day is ${longDay(G.ends)}. Make a new one in Garmin Connect and enter it in Settings straight away: Garmin may end the old key when you make the new one.`, btn('Enter a new key', 'go', ' te-btn--primary te-btn--small', {to: 'settings'})],
   }[S.trouble];
   if (!G.on) return note('Garmin is not connected', `Nothing new arrives. The last sync was ${G.last}. ${today}`, btn('Connect Garmin', 'go', ' te-btn--primary te-btn--small', {to: 'settings'}));
-  if (G.stopped) return note('The sync is stopped', `It stopped with the erase, and an undo does not start it. The last sync was ${G.last}. ${today}`, btn('Start again in Settings', 'go', ' te-btn--primary te-btn--small', {to: 'settings'}));
+  if (G.stopped) return note('The sync is stopped', `${G.stopped === 'restore' ? 'It stopped, since a backup was restored.' : 'It stopped with the erase, and an undo does not start it.'} The last sync was ${G.last}. ${today}`, btn('Start again in Settings', 'go', ' te-btn--primary te-btn--small', {to: 'settings'}));
   return T ? note(...T) : '';
 }
 const canSync = () => S.G.on && !S.G.stopped && !['limited', 'refused'].includes(S.trouble);
 function syncLine() {
   const G = S.G, x = D[S.date], now = S.date === TODAY, wait = ' aria-disabled="true"';
   const act = !canSync() ? '' : now ? (['failed', 'part'].includes(S.trouble) ? '' : link(S.busy ? 'Syncing with Garmin' : 'Sync now', 'sync', {}, '', S.busy ? wait : '')) : link(S.busy === 'day' ? 'Fetching this day again' : 'Fetch this day again', 'again', {}, '', S.busy ? wait : '');
-  return `<div class="sl-sync te-small"><span class="te-soft">${now ? `Last sync ${G.last}` : `Fetched ${x.fetched}`}</span>${act}</div>`;
+  return `<div class="sl-sync te-small"><span class="te-soft">${now ? `Last sync ${G.last}` : x.fetched ? `Fetched ${x.fetched}` : 'Not fetched yet'}</span>${act}</div>`;
 }
 function weekHtml() {
   const bars = Array.from({length: 7}, (_, i) => shift(TODAY, i - 6)).map(x => {
@@ -65,11 +72,11 @@ function nightHtml(x, today) {
 function bodyHtml(x) {
   const g = x.night;
   if (!g) return '';
-  const miss = ['score', 'hrv', 'battery'].filter(k => !g[k]).map(k => ({score: 'sleep score', hrv: 'heart rate variability', battery: 'Body Battery'}[k]));
+  const miss = ['score', 'hrv', 'battery', 'pulse'].filter(k => !g[k]).map(k => ({score: 'sleep score', hrv: 'heart rate variability', battery: 'Body Battery', pulse: 'resting heart rate'}[k]));
   const rows = [g.score && band({lv: g.score / 100, name: 'Sleep score', sub: 'From Garmin', num: g.score, of: 'of 100'}),
-    g.battery && band({lv: g.battery[1] / 100, name: 'Body Battery on waking', sub: `${g.battery[0]} at bedtime`, num: g.battery[1], of: 'of 100'}),
+    g.battery && band({lv: g.battery[1] / 100, name: 'Body Battery on waking', sub: g.battery[0] ? `${g.battery[0]} at bedtime` : '', num: g.battery[1], of: 'of 100'}),
     g.hrv && band({lv: 0, name: 'Heart rate variability', sub: `${g.hrv[1]}. Your usual: ${g.hrv[2]} to ${g.hrv[3]} ms`, num: g.hrv[0], of: 'ms'}),
-    band({lv: 0, name: 'Resting heart rate', sub: 'For this day', num: g.pulse, of: 'beats a minute'})].filter(Boolean).join('');
+    g.pulse && band({lv: 0, name: 'Resting heart rate', sub: 'For this day', num: g.pulse, of: 'beats a minute'})].filter(Boolean).join('');
   return `<section class="sl-body te-stack" aria-labelledby="bo-h"><h2 class="heading" id="bo-h" style="padding-inline:var(--gutter)">Recovery</h2><div class="te-bands">${rows}</div>${miss.length ? small(`Garmin has no ${miss.length > 1 ? `${miss.slice(0, -1).join(', ')} or ${miss.at(-1)}` : miss[0]} for this night.`) : ''}</section>`;
 }
 function actRow(a) {
@@ -97,11 +104,13 @@ function sleepHtml() {
   if (S.problem === 'loading') return head(title) + SKEL;
   if (S.problem === 'failed') return head(title) + `<section class="s1-note"><h2>Sleep and training could not load.</h2><div class="te-row">${btn('Load again', 'reload', ' te-btn--primary te-btn--small')}</div></section>`;
   if (S.off) return head(title) + `<section class="blk">${small('Your nights and activities show when you’re back online.')}</section>`;
-  if (S.gone) return head(title) + `<div class="te-empty"><b class="te-fig" aria-hidden="true">0</b><h2>Sleep and training are erased</h2><p>${G.on ? 'The sync is stopped' : 'The sync is stopped and the Garmin key is deleted'}, so nothing comes back by itself. You can undo the erase until ${longDay(shift(S.erased, 7))}, or ${G.on ? 'start again from a day you pick' : 'connect Garmin again'}.</p><div class="te-row">${btn('Open Settings', 'go', ' te-btn--primary', {to: 'settings'})}</div></div>`;
+  if (S.bare) return head(title) + note('No body data or targets.', '', btn('Set up', 'close', ' te-btn--primary te-btn--small'));
+  if (S.gone) return head(title) + `<div class="te-empty"><b class="te-fig" aria-hidden="true">0</b><h2>Sleep and training are erased</h2><p>${G.on ? 'The sync is stopped' : 'The sync is stopped and the Garmin key is deleted'}, so nothing comes back by itself. You can ${S.undo ? `undo the erase until ${longDay(shift(S.erased, 7))}, or ` : ''}${G.on ? 'start again from a day you pick' : 'connect Garmin again'}.</p><div class="te-row">${btn('Open Settings', 'go', ' te-btn--primary', {to: 'settings'})}</div></div>`;
   if (!G.on && !G.last) return head(title) + `<div class="te-empty"><b class="te-fig" aria-hidden="true">0</b><h2>Nothing from your watch yet</h2><p>Connect Garmin once. TopEnd then fetches your nights and activities every morning.</p><div class="te-row">${btn('Connect Garmin', 'go', ' te-btn--primary', {to: 'settings'})}</div></div>`;
   const first = G.back ? note('Fetching your earlier days', `Back to ${day(G.back, true)} so far, on the way to ${day(G.first, true)}. You can close TopEnd: it goes on by itself.`) : '';
-  const open = !today && x.open ? note('This day is not complete', 'The watch has not sent all of it yet. TopEnd fetches it again with every sync until it is.') : '';
-  return head(title, sub + syncLine()) + troubleHtml() + first + open + `<div class="sl-grid">${weekHtml()}${nightHtml(x, today)}<div class="sl-side">${bodyHtml(x)}${trainHtml(x, today)}</div>${olderHtml()}</div>`;
+  const ends = keyEnd('in Garmin Connect', 'in Settings'), end = ends ? note(...ends, btn('Enter a new key', 'go', ' te-btn--primary te-btn--small', {to: 'settings'})) : '';
+  const open = !today && x.open && x.fetched ? note('This day is not complete', 'The watch has not sent all of it yet. TopEnd fetches it again with every sync until it is.') : '';
+  return head(title, sub + syncLine()) + troubleHtml() + end + first + open + `<div class="sl-grid">${weekHtml()}${nightHtml(x, today)}<div class="sl-side">${bodyHtml(x)}${trainHtml(x, today)}</div>${olderHtml()}</div>`;
 }
 
 // ---------- Garmin in Settings ----------
@@ -121,9 +130,9 @@ const lines = rows => `<dl class="te-lines">${rows.map(([k, v]) => `<div><dt>${k
 function garminHtml() {
   const G = S.G, h = '<h2 class="heading" id="ga-h">Garmin</h2>', wrap = html => `<section class="blk" aria-labelledby="ga-h">${h}${html}</section>`;
   if (!G.on) return wrap(small(`TopEnd reads your sleep, recovery and activities with a key you make in Garmin. It never sees your Garmin password.${S.gone ? ' The key is deleted, and nothing is fetched until you connect again.' : G.last ? ` What is saved stays. The last sync was ${G.last}.` : ''}`) + keyForm(true));
-  const state = G.stopped ? 'Stopped, since you erased sleep and training' : S.trouble === 'refused' ? 'Not syncing: Garmin does not accept the key' : S.trouble === 'failed' ? 'Garmin could not be reached; TopEnd tries again in an hour' : S.trouble === 'limited' ? 'Garmin asks to wait; TopEnd goes on at 14:05' : S.trouble === 'part' ? 'Activities could not be read; TopEnd tries again in an hour' : G.back ? `Fetching earlier days, back to ${day(G.back, true)} so far` : 'Every morning from 07:00, and when you press Sync now';
-  const near = S.trouble === 'ends';
-  return (S.trouble === 'refused' ? note('Garmin does not accept the key', 'It has ended or was removed in Garmin. Make a new one and enter it here. What is saved stays.', btn('Enter a new key', 'key', ' te-btn--primary te-btn--small')) : near ? note('Your Garmin key ends soon', `Its last day is ${longDay(G.ends)}. Make a new one in Garmin and enter it here straight away: Garmin may end the old key when you make the new one.`, btn('Enter a new key', 'key', ' te-btn--primary te-btn--small')) : '')
+  const state = G.stopped ? (G.stopped === 'restore' ? 'Stopped, since a backup was restored' : 'Stopped, since you erased sleep and training') : S.trouble === 'refused' ? 'Not syncing: Garmin does not accept the key' : S.trouble === 'failed' ? 'Garmin could not be reached; TopEnd tries again in an hour' : S.trouble === 'limited' ? 'Garmin asks to wait; TopEnd goes on at 14:05' : S.trouble === 'part' ? `${G.missing} could not be read; TopEnd tries again in an hour` : G.back ? `Fetching earlier days, back to ${day(G.back, true)} so far` : 'Every morning from 07:00, and when you press Sync now';
+  const near = keyEnd('in Garmin', 'here');
+  return (S.trouble === 'refused' ? note('Garmin does not accept the key', 'It has ended or was removed in Garmin. Make a new one and enter it here. What is saved stays.', btn('Enter a new key', 'key', ' te-btn--primary te-btn--small')) : near ? note(...near, btn('Enter a new key', 'key', ' te-btn--primary te-btn--small')) : '')
     + wrap(lines([['Sync', state], ['Last sync that worked', G.last], ['First day', day(G.first, true)], ['Last day of the key', day(G.ends, true)]])
     + `<div class="te-row">${G.stopped ? btn('Start again', 'start', ' te-btn--primary') : !canSync() ? '' : btn(S.busy ? 'Syncing with Garmin' : 'Sync now', 'sync', ' te-btn--primary', {}, S.busy ? ' aria-disabled="true"' : '')}${near || S.trouble === 'refused' ? '' : btn('Enter a new key', 'key')}${G.stopped || S.trouble === 'refused' ? '' : link('Set an earlier first day', 'first')}${link('Remove the key', 'remove')}</div>`);
 }
@@ -219,7 +228,7 @@ function sync(one = false) {
   if (S.busy) return;
   S.busy = one ? 'day' : 'all'; render(); say(one ? 'Fetching this day again.' : 'Syncing with Garmin.');
   setTimeout(() => {
-    S.busy = ''; if (S.trouble !== 'ends') S.trouble = '';
+    S.busy = S.trouble = '';
     if (one) D[S.date].fetched = `today at ${clock()}`; else S.G.last = `today at ${clock()}`;
     render(); toast(one ? 'Fetched' : 'Synced', one ? `${longDay(S.date)} is as Garmin has it now.` : 'Today and yesterday are as Garmin has them now.');
   }, 1400);
@@ -265,17 +274,19 @@ const late = () => Object.assign(D[shift(TODAY, -1)], {open: true, fetched: 'yes
 const START = {
   workout: () => { D[TODAY].acts = [WALK, STRENGTH]; D[TODAY].fetched = S.G.last = 'today at 13:02'; }, 'no-night': () => { empty(); D[shift(TODAY, -1)].open = true; },
   gaps: () => { Object.assign(D[TODAY].night, {score: 0, hrv: null, awake: 28}); }, earlier: () => { S.date = shift(TODAY, -2); }, 'not-worn': () => { S.date = shift(TODAY, -3); },
+  'gaps-more': () => { const g = D[TODAY].night; g.battery[0] = g.pulse = 0; }, 'not-fetched': () => { S.date = shift(TODAY, -3); Object.assign(D[S.date], {open: true, fetched: ''}); },
   incomplete: () => { S.date = shift(TODAY, -1); empty(); D[S.date].open = true; }, older: () => { S.date = shift(TODAY, -40); D[S.date] = older(); },
   syncing: () => { S.busy = 'all'; }, synced: () => { S.G.last = 'today at 13:20'; setTimeout(() => toast('Synced', 'Today and yesterday are as Garmin has them now.')); },
-  failed: () => { S.trouble = 'failed'; S.G.last = 'yesterday at 07:05'; empty(); late(); }, part: () => { S.trouble = 'part'; S.G.last = 'yesterday at 07:05'; D[TODAY].acts = []; late(); }, limited: () => { S.trouble = 'limited'; },
-  refused: () => { START.failed(); S.trouble = 'refused'; S.G.ends = shift(TODAY, -1); }, ends: () => { S.trouble = 'ends'; S.G.ends = shift(TODAY, 9); }, first: () => { S.G.back = shift(TODAY, -120); },
-  none: () => { Object.assign(S.G, {on: false, last: ''}); }, erased: () => { S.gone = S.G.stopped = true; }, 'erased-all': () => { S.gone = S.G.stopped = true; S.G.on = false; }, removed: () => { S.G.on = false; }, 'stopped-undone': () => { S.G.stopped = true; }, loading: () => { S.problem = 'loading'; }, 'load-failed': () => { S.problem = 'failed'; }, offline: () => { S.off = true; },
+  failed: () => { S.trouble = 'failed'; S.G.last = 'yesterday at 07:05'; empty(); late(); }, part: () => { S.trouble = 'part'; S.G.last = 'yesterday at 07:05'; D[TODAY].acts = []; late(); }, 'part-sleep': () => { START.failed(); S.trouble = 'part'; S.G.missing = 'Sleep and heart rate variability'; }, limited: () => { S.trouble = 'limited'; },
+  refused: () => { START.failed(); S.trouble = 'refused'; S.G.ends = shift(TODAY, -1); }, ends: () => { S.G.ends = shift(TODAY, 9); }, ended: () => { S.G.ends = shift(TODAY, -1); }, 'failed-ends': () => { START.failed(); START.ends(); }, first: () => { S.G.back = shift(TODAY, -120); },
+  none: () => { Object.assign(S.G, {on: false, last: ''}); }, erased: () => { S.gone = S.G.stopped = true; }, 'erased-all': () => { S.gone = S.G.stopped = true; S.G.on = false; }, removed: () => { S.G.on = false; }, 'erased-late': () => { START.erased(); S.undo = false; }, 'no-targets': () => { S.bare = true; }, 'stopped-undone': () => { S.G.stopped = true; }, 'stopped-restore': () => { S.G.stopped = 'restore'; }, loading: () => { S.problem = 'loading'; }, 'load-failed': () => { S.problem = 'failed'; }, offline: () => { S.off = true; },
   connect: () => set({on: false, last: ''}), 'connect-errors': () => { START.connect(); S.F.errs = {key: 'Paste the key from Garmin.', ends: 'Enter the last day Garmin shows for the key.'}; }, checking: () => { START.connect(); Object.assign(S.F, {key: 'example-key', ends: shift(TODAY, 365), busy: true}); },
   'connect-refused': () => { START.connect(); Object.assign(S.F, {key: 'example-key', ends: shift(TODAY, 365), errs: {key: 'Garmin does not accept this key. Copy it again, or make a new one.'}}); },
   'connect-down': () => { START.connect(); Object.assign(S.F, {key: 'example-key', ends: shift(TODAY, 365), down: true}); },
-  connected: () => set({}), 'connected-first': () => set({back: shift(TODAY, -120)}), 'connected-ends': () => { set({ends: shift(TODAY, 9)}); S.trouble = 'ends'; }, 'connected-refused': () => { set({ends: shift(TODAY, -1), last: 'yesterday at 07:05'}); S.trouble = 'refused'; },
+  connected: () => set({}), 'connected-first': () => set({back: shift(TODAY, -120)}), 'connected-ends': () => set({ends: shift(TODAY, 9)}), 'connected-refused': () => { set({ends: shift(TODAY, -1), last: 'yesterday at 07:05'}); S.trouble = 'refused'; },
   'connected-failed': () => { set({last: 'yesterday at 07:05'}); S.trouble = 'failed'; }, 'connected-limited': () => { set({}); S.trouble = 'limited'; }, 'connected-part': () => { set({last: 'yesterday at 07:05'}); S.trouble = 'part'; },
   stopped: () => { set({stopped: true}); S.waiting = ['Sleep and training']; S.gone = true; },
+  'connected-restored': () => set({stopped: 'restore'}),
   'undo-ask': () => { set({back: ''}); S.waiting = ['Sleep and training']; S.since = 3; S.erased = shift(TODAY, -2); setTimeout(undoSheet); },
   'new-key': () => { set({}); setTimeout(() => ACT.key()); }, 'first-day': () => { set({}); setTimeout(firstSheet); }, 'remove-key': () => { set({}); setTimeout(removeSheet); },
   'nutrition-plan': () => { S.view = 'nutrition'; }, 'nutrition-recorded': () => { START.workout(); S.view = 'nutrition'; }, more: () => { S.view = 'more'; },

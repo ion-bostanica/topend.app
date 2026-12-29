@@ -15,10 +15,10 @@ The three share one page of the kit, `docs/design/kit/step4/`, so each folder na
 
 | D-ID | what the code does instead | authorised by | kit |
 |---|---|---|---|
-| D2 | After a restore the Sync line reads "Stopped, since a backup was restored"; the drawing has only the words for an erase | Ion Bostanica, 2026-12-28 (storm README, Answers) | after 2026-12-28-001-feat-garmin-connection-plan |
-| D1 | A day never fetched says "Not fetched yet" and has no note that the watch has not sent it; an older day says when it was fetched, without "with the first sync" | Ion Bostanica, 2026-12-29 (planning question) | after 2026-12-28-002-feat-sleep-training-screen-plan |
-| D1 | When another kind than activities is missing: "<Kinds> could not be read. The last sync that worked was <time>. TopEnd tries again in an hour." | Ion Bostanica, 2026-12-29 (planning question) | after 2026-12-28-002-feat-sleep-training-screen-plan |
-| D1 | Stopped by a restore: "It stopped, since a backup was restored. The last sync was <time>. What is saved stays below." | Ion Bostanica, 2026-12-29 (planning question) | after 2026-12-28-002-feat-sleep-training-screen-plan |
-| D1 | The note about the key's end shows below another problem's note, and after the last day it says "Your Garmin key has ended" | Ion Bostanica, 2026-12-29 (planning question) | after 2026-12-28-002-feat-sleep-training-screen-plan |
-| D1 | Without a profile and an erase to undo: "No body data or targets." with Set up; without an undo left, the half-sentence about it is left out | Ion Bostanica, 2026-12-29 (planning question) | after 2026-12-28-002-feat-sleep-training-screen-plan |
-| D1 | No Body Battery at bedtime leaves out "at bedtime"; a missing resting heart rate is named with the other missing measures | Ion Bostanica, 2026-12-29 (planning question) | after 2026-12-28-002-feat-sleep-training-screen-plan |
+| D2 | After a restore the Sync line reads "Stopped, since a backup was restored"; the drawing has only the words for an erase | Ion Bostanica, 2026-12-28 (storm README, Answers) | synced 2026-12-29 |
+| D1 | A day never fetched says "Not fetched yet" and has no note that the watch has not sent it; an older day says when it was fetched, without "with the first sync" | Ion Bostanica, 2026-12-29 (planning question) | synced 2026-12-29 |
+| D1 | When another kind than activities is missing: "<Kinds> could not be read. The last sync that worked was <time>. TopEnd tries again in an hour." | Ion Bostanica, 2026-12-29 (planning question) | synced 2026-12-29 |
+| D1 | Stopped by a restore: "It stopped, since a backup was restored. The last sync was <time>. What is saved stays below." | Ion Bostanica, 2026-12-29 (planning question) | synced 2026-12-29 |
+| D1 | The note about the key's end shows below another problem's note, and after the last day it says "Your Garmin key has ended" | Ion Bostanica, 2026-12-29 (planning question) | synced 2026-12-29 |
+| D1 | Without a profile and an erase to undo: "No body data or targets." with Set up; without an undo left, the half-sentence about it is left out | Ion Bostanica, 2026-12-29 (planning question) | synced 2026-12-29 |
+| D1 | No Body Battery at bedtime leaves out "at bedtime"; a missing resting heart rate is named with the other missing measures | Ion Bostanica, 2026-12-29 (planning question) | synced 2026-12-29 |
