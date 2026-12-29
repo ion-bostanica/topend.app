@@ -5,10 +5,14 @@ import java.util.Collection;
 import java.util.Set;
 
 import app.topend.api.wearable.domain.SavedActivity;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /** One record per activity, by the maker's id. */
 public interface ActivityStore {
+
+	/** The activities that began on these days, both included, in the order they began. */
+	Flux<SavedActivity> between(LocalDate from, LocalDate to);
 
 	/** Replaces the record of each activity, also when it was on another day. */
 	Mono<Void> save(Collection<SavedActivity> activities);

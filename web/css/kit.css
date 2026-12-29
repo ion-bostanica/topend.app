@@ -23,7 +23,7 @@ h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-h1[tabindex="-1"]:focus-visible { outline: none; }
+h1[tabindex="-1"]:focus-visible, h2[tabindex="-1"]:focus-visible { outline: none; }
 .te-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* At the end of the page it would stand one pixel below the window, and the document would scroll. */
 body > .te-sr { top: 0; left: 0; }
@@ -546,4 +546,25 @@ a.te-link { color: inherit; }
   .td-parts { grid-template-columns: 1fr 1fr; column-gap: var(--space-6); }
   .ca-grid { grid-template-columns: 1fr 1fr 1fr; }
   .ca-grid--3 { grid-template-areas: "a b c" "d d d"; grid-template-rows: auto; }
+}
+
+/* Step 4: Sleep and training (docs/design/kit/step4/sleep.css). Phone first; columns from 1200 px. */
+.sl-sync { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); min-height: 44px; }
+.sl-grid { display: grid; gap: var(--space-5); align-content: start; min-width: 0; grid-template-areas: "week" "night" "side" "older"; }
+.sl-grid > * { min-width: 0; align-content: start; align-self: start; }
+.sl-week { grid-area: week; } .sl-weektop { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; padding: 0 calc(var(--gutter) - var(--inset)) 6px; } .sl-weektop span { font-size: 13px; line-height: 16px; font-weight: 600; } .sl-night { grid-area: night; display: grid; gap: var(--space-3); } .sl-side { grid-area: side; display: grid; gap: var(--space-5); } .sl-side > * { min-width: 0; } .sl-older { grid-area: older; padding-inline: var(--gutter); }
+.sl-night > p, .sl-body > p, .sl-night > .heading, .sl-body > .heading { padding-inline: var(--gutter); }
+.sl-night .te-empty { padding-bottom: var(--space-3); }
+.sl-facts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); font-size: 14px; line-height: 20px; color: var(--ink-soft); }
+.sl-facts b { font-weight: 600; color: var(--ink); }
+.sl-facts span { white-space: nowrap; }
+.s1-tabs > button:not(.tab-log) { padding: 0 2px; }
+.te-link[aria-disabled="true"] { text-decoration: none; cursor: default; }
+@container app (max-width: 1199.98px) { .sl-none::before { content: "–"; font-size: 13px; line-height: 16px; } }
+@container app (min-width: 1200px) {
+  .sl-grid { grid-template-columns: minmax(256px, 0.7fr) minmax(280px, 1fr) minmax(280px, 1.1fr); grid-template-areas: "week night side" "older night side"; grid-template-rows: min-content 1fr; column-gap: var(--space-6); }
+  .sl-week, .sl-older { padding: 0; }
+  .sl-weektop { padding-inline: var(--gutter); }
+  .sl-side .te-band { margin-inline: 0; }
+  .sl-night .te-level { border-radius: 0 0 var(--radius-glass) var(--radius-glass); }
 }

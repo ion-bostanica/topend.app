@@ -7,6 +7,7 @@ const SHELL = [
   '/js/signin.js',
   '/js/shell.js',
   '/js/today.js',
+  '/js/sleep.js',
   '/js/care.js',
   '/js/log.js',
   '/js/nutrition.js',

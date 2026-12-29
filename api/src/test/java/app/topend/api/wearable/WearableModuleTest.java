@@ -7,7 +7,10 @@ import org.junit.jupiter.api.Test;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-/** The watch's module reads the profile's time zone and hands its records to export and erase. */
+/**
+ * The watch's module reads the profile's time zone, hands nutrition the recorded energy of a day and hands its
+ * records to export and erase.
+ */
 class WearableModuleTest {
 
 	private final JavaClasses app = new ClassFileImporter().withImportOption(new ImportOption.DoNotIncludeTests())
@@ -25,11 +28,12 @@ class WearableModuleTest {
 	}
 
 	@Test
-	void onlyTheProfileAdapterKnowsNutrition() {
+	void onlyTheZoneAndTheTrainingAdapterKnowNutrition() {
 		noClasses().that()
 			.resideInAPackage("app.topend.api.wearable..")
 			.and()
-			.resideOutsideOfPackage("app.topend.api.wearable.adapter.out.profile..")
+			.resideOutsideOfPackages("app.topend.api.wearable.adapter.out.profile..",
+					"app.topend.api.wearable.adapter.in.nutrition..")
 			.should()
 			.dependOnClassesThat()
 			.resideInAPackage("app.topend.api.nutrition..")

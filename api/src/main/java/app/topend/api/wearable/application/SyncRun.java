@@ -9,6 +9,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -29,9 +30,10 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 /**
- * The one run of the sync (R120). It fetches piece by piece: today and yesterday, then the earlier
- * days that are not complete, then the days that were never saved, newest first. Before each piece it
- * looks again at what was asked for meanwhile. Logs hold no key and no value of a day.
+ * The one run of the sync (R120). It fetches piece by piece: today and yesterday, then the days asked
+ * for by their date (R125), then the earlier days that are not complete, then the days that were never
+ * saved, newest first. Before each piece it looks again at what was asked for meanwhile. Logs hold no
+ * key and no value of a day.
  */
 @Component
 public class SyncRun {
@@ -86,7 +88,13 @@ public class SyncRun {
 
 	}
 
-	private record Range(LocalDate from, LocalDate to) {
+	/** @param again whether it is a day asked for by its date */
+	private record Range(LocalDate from, LocalDate to, boolean again) {
+
+		private Range(LocalDate from, LocalDate to) {
+			this(from, to, false);
+		}
+
 	}
 
 	private final SyncControl control;
@@ -106,6 +114,9 @@ public class SyncRun {
 	private boolean running;
 
 	private Wish wish;
+
+	/** The days asked for by their date and not saved since, in the order they were asked for. */
+	private final Set<LocalDate> again = new LinkedHashSet<>();
 
 	private Round round;
 
@@ -137,6 +148,10 @@ public class SyncRun {
 		return this.running;
 	}
 
+	synchronized List<LocalDate> fetchingAgain() {
+		return List.copyOf(this.again);
+	}
+
 	/** Whether the maker asked to wait. */
 	boolean waits() {
 		return this.clock.instant().isBefore(this.waitUntil);
@@ -160,11 +175,21 @@ public class SyncRun {
 				state.lastSyncAt(), state.morningOf());
 	}
 
+	/** Fetches one day anew; a run that is under way takes it before its next earlier piece. */
+	void askAgain(LocalDate date) {
+		synchronized (this) {
+			this.again.add(date);
+			ask(Wish.earlierDays);
+		}
+	}
+
 	void ask(Wish asked) {
 		synchronized (this) {
 			this.wishes++;
-			if (asked == Wish.restart || this.wish == null && (!this.running
-					|| asked == Wish.sync && this.round != null && this.round.todayFetched)) {
+			if (asked == Wish.restart) {
+				this.again.clear();
+			}
+			if (asked == Wish.restart || !this.running || asked == Wish.sync && joinsNothing()) {
 				this.wish = asked;
 			}
 			if (this.running) {
@@ -176,6 +201,11 @@ public class SyncRun {
 		step().expand(goesOn -> goesOn ? step() : Mono.empty())
 			.subscribeOn(Schedulers.boundedElastic())
 			.subscribe();
+	}
+
+	/** Whether today is neither still to be fetched by the running sync nor by the next one. */
+	private boolean joinsNothing() {
+		return this.wish == Wish.earlierDays || this.wish == null && this.round != null && this.round.todayFetched;
 	}
 
 	/** Answers whether the run goes on. */
@@ -204,6 +234,7 @@ public class SyncRun {
 			return true;
 		}
 		this.wish = null;
+		this.again.clear();
 		this.round = null;
 		this.running = false;
 		return false;
@@ -228,6 +259,10 @@ public class SyncRun {
 				LocalDate yesterday = today.minusDays(1);
 				LocalDate from = state.firstDay().isAfter(yesterday) ? today : yesterday;
 				return fetch(round, new Range(from, LocalDate.ofInstant(now.toInstant(), EARLIEST_ZONE)), today);
+			}
+			List<LocalDate> again = fetchingAgain();
+			if (!again.isEmpty()) {
+				return fetch(round, new Range(again.getFirst(), again.getFirst(), true), today);
 			}
 			if (round.worked) {
 				return newest(round, this.records.neverSaved(state.firstDay(), today).collectList())
@@ -286,6 +321,9 @@ public class SyncRun {
 			this.pauseDue = true;
 			synchronized (this) {
 				round.todayFetched = true;
+				if (range.again()) {
+					this.again.remove(range.from());
+				}
 			}
 			return Mono.just(Next.goOn);
 		});

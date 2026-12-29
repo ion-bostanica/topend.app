@@ -83,8 +83,8 @@ class WatchDocumentTest {
 			.containsEntry("localStart", "2026-03-29T02:30")
 			.containsEntry("source", "garmin")
 			.doesNotContainKey("load");
-		assertThat(this.converter.read(ActivityDocument.class, document))
-			.isEqualTo(ActivityDocument.of(new SavedActivity(ride, NOW)));
+		assertThat(this.converter.read(ActivityDocument.class, document).saved())
+			.isEqualTo(new SavedActivity(ride, NOW));
 	}
 
 	@Test

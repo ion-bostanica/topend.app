@@ -43,7 +43,8 @@ import static org.assertj.core.api.Assertions.within;
 
 /**
  * Runs deployment/topend-restore.sh against the mongo, backup and erase-backups services of
- * docker-compose.prod.yml in real containers, in a temporary folder. Only systemd is replaced: a
+ * docker-compose.prod.yml in real containers, in a temporary folder; the database lies in a volume,
+ * because a folder of a Mac can refuse its file operations. Only systemd is replaced: a
  * small systemctl writes down each call, and starting topend-erase.path with a marker there runs
  * the real replacement of the backups. A docker wrapper can hold the load, cut it
  * off, or fail the stop of the sync.
@@ -114,19 +115,21 @@ class RestoreTest {
 				    container_name: %s
 				    ports:
 				      - "127.0.0.1::27017"
+				volumes:
+				  database:
 				""".formatted(MONGO));
-		DatabaseMoveTest.writeEnv(root, "TOPEND_DB_IMAGE=" + DatabaseMoveTest.ENCRYPTED + "\nTOPEND_DB_DIR=" + root
-				+ "/mongo-encrypted\nTOPEND_DB_ENCRYPTED=true");
+		DatabaseMoveTest.writeEnv(root, "TOPEND_DB_IMAGE=" + DatabaseMoveTest.ENCRYPTED
+				+ "\nTOPEND_DB_DIR=database\nTOPEND_DB_ENCRYPTED=true");
 		writeKey(DatabaseMoveTest.KEY);
 		run("docker", "rm", "-f", API);
-		compose("down", "-t", "60");
+		compose("down", "-v", "-t", "60");
 		ok(compose("up", "-d", "mongo"));
 		waitForMongo();
 	}
 
 	@AfterAll
 	static void stopTheDatabase() throws Exception {
-		compose("--profile", "backup", "down", "-t", "60");
+		compose("--profile", "backup", "down", "-v", "-t", "60");
 		inContainer("rm -rf /folder/mongo-encrypted /folder/backups /folder/status /folder/erase");
 		try (Stream<Path> files = Files.walk(root)) {
 			for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
@@ -156,6 +159,13 @@ class RestoreTest {
 		}
 		writeKey(DatabaseMoveTest.KEY);
 		run("docker", "rm", "-f", API);
+	}
+
+	@Test
+	void theDatabaseLiesInAVolumeAndNotInAFolderOfTheHost() throws Exception {
+		assertThat(ok(run("docker", "inspect", "--format",
+				"{{range .Mounts}}{{if eq .Destination \"/data/db\"}}{{.Type}}{{end}}{{end}}", MONGO))
+			.output()).isEqualTo("volume");
 	}
 
 	@Test

@@ -98,6 +98,8 @@ class GarminControllerTest {
 
 		final SyncControl control = new SyncControl(this.stores.stateStore, this.stores.dayStore, this.gate);
 
+		SyncService sync;
+
 		@Bean
 		SyncService syncService() {
 			InstantSource clock = () -> NOW;
@@ -119,7 +121,8 @@ class GarminControllerTest {
 					clock.withZone(ZoneOffset.UTC));
 			SyncRun run = new SyncRun(this.control, this.gate, records, source, owner, clock.withZone(ZoneOffset.UTC),
 					Duration.ZERO);
-			return new SyncService(this.control, run, records, source, owner, clock.withZone(ZoneOffset.UTC));
+			this.sync = new SyncService(this.control, run, records, source, owner, clock.withZone(ZoneOffset.UTC));
+			return this.sync;
 		}
 
 	}
@@ -229,6 +232,10 @@ class GarminControllerTest {
 		connected(LAST);
 		post("/sync", "").isEqualTo(202);
 		this.answers.put("connected-first", state());
+
+		saved(FIRST);
+		this.watch.sync.fetchAgain(LocalDate.of(2026, 11, 18)).block();
+		this.answers.put("connected-fetching", state());
 
 		JsonNode fixture = this.json.readTree(Files.readString(FIXTURE));
 		assertThat(new HashSet<>(fixture.propertyNames())).isEqualTo(this.answers.keySet());

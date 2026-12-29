@@ -20,4 +20,12 @@ public record Activity(String id, String kind, Instant start, LocalDateTime loca
 		return this.localStart.toLocalDate();
 	}
 
+	/** The energy without its resting part, which a day's target already counts; null without one (R119). */
+	public Integer activeKcal() {
+		if (this.kcal == null) {
+			return null;
+		}
+		return this.restingKcal == null ? this.kcal : Math.max(0, this.kcal - this.restingKcal);
+	}
+
 }

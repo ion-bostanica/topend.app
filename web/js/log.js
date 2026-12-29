@@ -31,7 +31,7 @@ const sec = ms => (ms / 1000).toFixed(1);
 const r2 = x => Math.round((+x || 0) * 100) / 100;
 export const r4 = x => +(+x || 0).toFixed(4);
 export const btn = (label, act, cls = '', extra = '') => `<button class="te-btn${cls}" type="button" data-act="${act}"${extra}>${label}</button>`;
-const head = (title, sub) => `<header class="top"><h1 class="title" id="lg-h" tabindex="-1">${title}</h1>${sub ? `<p class="te-small te-soft">${sub}</p>` : ''}</header>`;
+const head = (title, sub) => `<header class="top"><h1 class="title" id="lg-h" tabindex="-1">${title}</h1>${sub ? `<p class="te-small te-soft nu-sub">${sub}</p>` : ''}</header>`;
 export const blk = (html, attrs = '') => `<section class="blk"${attrs}>${html}</section>`;
 export const line = (k, v, c = '') => `<div${c ? ` class="${c}"` : ''}><dt>${k}</dt><dd>${v}</dd></div>`;
 export const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
@@ -41,6 +41,12 @@ export function band(o) {
   return `<div class="te-band${lv > 1 ? ' te-band--over' : ''}" data-v="--lv:${lv}"><span><b>${o.name}</b><small>${o.sub}</small></span><span><i>${o.num}</i><small>${o.of}</small></span></div>`;
 }
 export const macro = (label, v, max) => band({name: label, sub: v > max ? `${n(v - max)} g over the top end` : `${n(max - v)} g of headroom`, num: n(v), of: `of ${n(max)} g`, lv: max ? v / max : 0});
+
+// The training energy in a day's target, in the words of every screen that names it (R126). The service has decided which figure counts.
+export function counted({activityKcal: kcal, activitySource: by, plannedActivityKcal: plan, recordedActivityKcal: r, dayComplete}) {
+  if (by === 'recorded') return {kcal, by, sub: !dayComplete && plan ? `More than the ${n(plan)} kcal planned` : `Planned: ${n(plan)} kcal`, lv: 1};
+  return {kcal, by, sub: r ? `${n(r)} kcal recorded so far` : dayComplete ? 'Nothing was recorded' : 'No activity from your watch yet', lv: plan ? r / plan : 0};
+}
 
 // ---------- time, in the owner's zone (R10) ----------
 export const deviceZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };

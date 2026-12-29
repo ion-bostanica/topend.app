@@ -176,7 +176,7 @@ class TargetsControllerTest {
 	@Test
 	void targetCarriesTheWeightAndItsDate() {
 		DayTarget monday = new DayTarget(MONDAY, DayType.hard, GoalPhase.staySteady, false, 2736, 160, 80, 344, 1780,
-				600, DayTarget.ActivityEnergy.Source.planned, 80, MONDAY.minusDays(3), null);
+				600, DayTarget.ActivityEnergy.Source.planned, 600, 260, false, 80, MONDAY.minusDays(3), null);
 		BDDMockito.given(this.targets.targets(MONDAY, MONDAY)).willReturn(Mono.just(List.of(monday)));
 
 		owner().get()
@@ -190,6 +190,10 @@ class TargetsControllerTest {
 			.jsonPath("$[0].carbsG").isEqualTo(344)
 			.jsonPath("$[0].fast").isEqualTo(false)
 			.jsonPath("$[0].activitySource").isEqualTo("planned")
+			.jsonPath("$[0].activityKcal").isEqualTo(600)
+			.jsonPath("$[0].plannedActivityKcal").isEqualTo(600)
+			.jsonPath("$[0].recordedActivityKcal").isEqualTo(260)
+			.jsonPath("$[0].dayComplete").isEqualTo(false)
 			.jsonPath("$[0].weightKg").isEqualTo(80.0)
 			.jsonPath("$[0].weightDate").isEqualTo("2026-12-18");
 	}

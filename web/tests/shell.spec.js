@@ -11,8 +11,8 @@ const OFFLINE = 'No connection. Nothing is sent until you’re back online.';
 const UNREACHABLE = 'TopEnd can’t reach its server.';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 const STEPS = [
-  ['Foundation', 'Live'], ['Meals and targets', 'Live'], ['Medication, supplements and care', 'Live'], ['Sleep and training', 'Next'],
-  ['Goals, habits and dependencies', 'Ahead'], ['Training and day plans', 'Ahead'], ['Dashboards', 'Ahead'],
+  ['Foundation', 'Live'], ['Meals and targets', 'Live'], ['Medication, supplements and care', 'Live'], ['Sleep and training', 'Live'],
+  ['Goals, habits and dependencies', 'Next'], ['Training and day plans', 'Ahead'], ['Dashboards', 'Ahead'],
 ];
 
 const pause = ms => new Promise(r => setTimeout(r, ms));
@@ -74,14 +74,14 @@ for (const width of [375, 1440]) {
     await openMore(page);
     const screens = page.getByRole('navigation', {name: 'More screens'}).locator('.te-band');
     await expect(screens.locator('b')).toHaveText(['Plans and care', 'Settings']);
-    await expect(screens.locator('small')).toHaveText(['8 plans and 3 routines', 'Targets, body weight, fasting windows, your data']);
+    await expect(screens.locator('small')).toHaveText(['8 plans and 3 routines', 'Targets, body weight, fasting windows, Garmin, your data']);
     const release = page.getByRole('region', {name: 'The first release'});
-    await expect(release.getByText('3 of 7 steps are live. Sleep and training come next.')).toBeVisible();
+    await expect(release.getByText('4 of 7 steps are live. Goals, habits and dependencies come next.')).toBeVisible();
     const steps = release.getByRole('listitem');
     await expect(steps.locator('b')).toHaveText(STEPS.map(([name]) => name));
     await expect(steps.locator('span:first-child small')).toHaveText(STEPS.map(([, sub]) => sub));
     await expect(steps.locator('span:last-child small')).toHaveText(STEPS.map((_, i) => `Step ${i + 1}`));
-    expect(await steps.evaluateAll(els => els.map(el => el.style.getPropertyValue('--lv')))).toEqual(['1', '1', '1', '0.12', '0', '0', '0']);
+    expect(await steps.evaluateAll(els => els.map(el => el.style.getPropertyValue('--lv')))).toEqual(['1', '1', '1', '1', '0.12', '0', '0']);
     const [nav, list] = await Promise.all([page.locator('.mo-grid > nav').boundingBox(), release.boundingBox()]);
     if (width >= 1200) expect(list.x).toBeGreaterThan(nav.x + nav.width);
     else expect(list.y).toBeGreaterThan(nav.y + nav.height);
@@ -358,7 +358,7 @@ test('account: when /logout cannot be reached, the shell stays and says so', asy
 });
 
 for (const width of [375, 1440]) {
-  test(`menu at ${width}: only Today, Nutrition and More show, a fresh open lands on Today with focus on its heading (R77)`, async ({page}) => {
+  test(`menu at ${width}: only Today, Nutrition, Sleep & training and More show, a fresh open lands on Today with focus on its heading (R77)`, async ({page}) => {
     await page.setViewportSize({width, height: 900});
     await openApp(page);
     await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeFocused();
@@ -366,7 +366,7 @@ for (const width of [375, 1440]) {
     const nav = page.getByRole('navigation', {name: 'Main'}).filter({visible: true});
     await expect(nav).toHaveCount(1);
     const items = nav.locator('button[data-act="part"]');
-    await expect(items).toHaveText(['Today', 'Nutrition', 'More']);
+    await expect(items).toHaveText(['Today', 'Nutrition', 'Sleep & training', 'More']);
     await expect(items.nth(0)).toHaveAttribute('aria-current', 'page');
     await expect(items.nth(1)).not.toHaveAttribute('aria-current', 'page');
     await expect(nav.locator('.tab-log')).toBeVisible();
@@ -376,10 +376,14 @@ for (const width of [375, 1440]) {
     } else {
       await expect(nav).toHaveClass(/s1-tabs/);
       await expect(page.locator('.s1-bar .s1-who')).toBeVisible();
-      const [today, nutrition, plus, more] = await Promise.all([items.nth(0).boundingBox(), items.nth(1).boundingBox(), nav.locator('.tab-log').boundingBox(), items.nth(2).boundingBox()]);
+      const [bar, today, nutrition, plus, sleep, more] = await Promise.all([nav, items.nth(0), items.nth(1), nav.locator('.tab-log'), items.nth(2), items.nth(3)].map(el => el.boundingBox()));
       expect(today.x).toBeLessThan(nutrition.x);
       expect(nutrition.x).toBeLessThan(plus.x);
-      expect(plus.x).toBeLessThan(more.x);
+      expect(plus.x).toBeLessThan(sleep.x);
+      expect(sleep.x).toBeLessThan(more.x);
+      expect(Math.abs(plus.x + plus.width / 2 - width / 2)).toBeLessThan(1);
+      expect(today.x >= bar.x && more.x + more.width <= bar.x + bar.width).toBe(true);
+      expect(await nav.locator('button').evaluateAll(all => all.filter(el => el.scrollWidth > el.clientWidth).map(el => el.textContent))).toEqual([]);
     }
     await items.nth(1).click();
     await expect(page.getByRole('heading', {level: 1, name: 'Nutrition'})).toBeFocused();
@@ -387,12 +391,16 @@ for (const width of [375, 1440]) {
     await items.nth(0).click();
     await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeFocused();
     await items.nth(2).click();
+    await expect(page.getByRole('heading', {level: 1, name: 'Sleep and training'})).toBeFocused();
+    await expect(page.locator('#live')).toHaveText('Sleep and training');
+    await expect(items.nth(2)).toHaveAttribute('aria-current', 'page');
+    await items.nth(3).click();
     await expect(page.getByRole('heading', {level: 1, name: 'More'})).toBeFocused();
     await expect(page.locator('#live')).toHaveText('More');
     await page.getByRole('navigation', {name: 'More screens'}).getByRole('button', {name: /^Settings/}).click();
     await expect(page.getByRole('heading', {level: 1, name: 'Settings'})).toBeFocused();
-    await expect(items.nth(2)).toHaveAttribute('aria-current', 'page');
-    for (const later of ['Home', 'Meals', 'Body & care', 'Sleep & training', 'Goals & habits', 'Plans', 'Dashboards']) {
+    await expect(items.nth(3)).toHaveAttribute('aria-current', 'page');
+    for (const later of ['Home', 'Meals', 'Body & care', 'Goals & habits', 'Plans', 'Dashboards']) {
       await expect(page.getByRole('button', {name: later, exact: true})).toHaveCount(0);
     }
     await expect(page.getByText('Not sent yet')).toHaveCount(0);
@@ -523,7 +531,7 @@ async function withRecords(page) {
   await page.unroute('**/api/nutrition/days?*');
   await page.unroute('**/api/nutrition/targets?*');
   await page.route('**/api/nutrition/days?*', route => { calls.days++; const dates = span(route); return json(route, 200, dates.map(date => ({date, meals: date === dates.at(-1) ? [{...OATS, eatenAt: `${date}T08:00:00Z`}] : []}))); });
-  await page.route('**/api/nutrition/targets?*', route => json(route, 200, span(route).map(date => ({date, dayType: 'easy', fast: false, kcal: 2400, proteinG: 144, carbsG: 276, fatG: 80, weightKg: 80, weightDate: '2026-12-20'}))));
+  await page.route('**/api/nutrition/targets?*', route => json(route, 200, span(route).map(date => ({date, dayType: 'easy', fast: false, kcal: 2400, proteinG: 144, carbsG: 276, fatG: 80, activityKcal: 300, activitySource: 'planned', plannedActivityKcal: 300, recordedActivityKcal: 0, dayComplete: false, weightKg: 80, weightDate: '2026-12-20'}))));
   await page.route('**/api/nutrition/settings', route => { calls.settings++; return json(route, 200, {current: CURRENT, defaults: []}); });
   await page.route('**/api/nutrition/settings/history', route => json(route, 200, [CURRENT]));
   await page.route('**/api/data/backup-copy', route => json(route, 200, {late: false}));
@@ -632,7 +640,7 @@ test('served with the production header every view draws without a violation, it
   await tab(page, 'More').click();
   const steps = page.getByRole('region', {name: 'The first release'}).getByRole('listitem');
   await expect.poll(() => width(steps.first())).toBeCloseTo(1, 2);
-  await expect.poll(() => width(steps.nth(3))).toBeCloseTo(0.12, 2);
+  await expect.poll(() => width(steps.nth(4))).toBeCloseTo(0.12, 2);
   await page.getByRole('button', {name: /^Plans and care/}).click();
   await expect(page.getByRole('heading', {level: 1, name: 'Plans and care'})).toBeFocused();
   await tab(page, 'More').click();

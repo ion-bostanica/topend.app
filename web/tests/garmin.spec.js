@@ -37,6 +37,11 @@ async function setup(page, state = 'connect', change = {}) {
     set({stoppedBy: 'erase', hasRecords: false, running: false, reachedDay: null, trouble: null, ...(part === 'all' ? {connected: false, lastDay: null} : {})});
     return json(route, 200, {...made, erased: {watchDays: 3}});
   });
+  await page.route('**/api/wearable/days?*', route => {
+    const q = new URL(route.request().url()).searchParams, days = [];
+    for (let at = Date.parse(q.get('from')); at <= Date.parse(q.get('to')); at += 86400000) days.push({date: new Date(at).toISOString().slice(0, 10), savedAt: null, complete: false, night: null, napMin: null, hrv: null, bodyBattery: null, restingHeartRate: null, activities: []});
+    return json(route, 200, days);
+  });
   await page.route('**/api/wearable/garmin', route => {
     service.reads++;
     return service.answer.GET ? service.answer.GET(route) : json(route, 200, service.state);
@@ -550,6 +555,45 @@ test('after an erase of everything the key is deleted, and an undo asks to conne
   await undo(page);
   await expect(message(page)).toContainText('UndoneThe records are back. Connect Garmin again to go on.');
   await expect(block(page)).toContainText(`What is saved stays. The last sync was ${LAST}.`);
+});
+
+// ---------- the way from Sleep and training ----------
+for (const [state, name] of [['connected-refused', 'Enter a new key'], ['connected-ends', 'Enter a new key'], ['removed', 'Connect Garmin'], ['connect', 'Connect Garmin'], ['stopped-restore', 'Start again in Settings'], ['stopped', 'Open Settings']]) {
+  test(`${name} on Sleep and training (${state}) leads to the Garmin heading at 375, in view and in focus, on a first and a later visit (R112, R122)`, async ({page}) => {
+    await page.setViewportSize({width: 375, height: 700});
+    await setup(page, state);
+    await page.goto('/');
+    for (const visit of ['first', 'later']) {
+      await go(page, 'Sleep & training');
+      await page.locator('#sl-part').getByRole('button', {name, exact: true}).click();
+      await expect(page.locator('#ga-h'), visit).toBeFocused();
+      await expect(part(page).locator('.te-row').first()).toBeAttached();
+      await expect(page.locator('#ga-h')).toBeInViewport({ratio: 1});
+      await expect(page.locator('#ga-h')).toBeFocused();
+    }
+  });
+}
+
+test('from Sleep and training to a slow Garmin block: an owner who has gone on to a field is left there', async ({page}) => {
+  const service = await setup(page, 'connected-refused');
+  await page.goto('/');
+  await go(page, 'Sleep & training');
+  await expect(page.locator('#sl-part').getByRole('button', {name: 'Enter a new key'})).toBeVisible();
+  let answer;
+  service.answer.GET = route => new Promise(ok => { answer = () => ok(json(route, 200, service.state)); });
+  await go(page, 'Enter a new key');
+  await expect(page.locator('#ga-h')).toBeFocused();
+  await page.getByLabel('Body weight').focus();
+  answer();
+  await expect(part(page).getByRole('button', {name: 'Enter a new key'})).toBeVisible();
+  await expect(page.getByLabel('Body weight')).toBeFocused();
+});
+
+test('Settings from More opens at its top, with the focus on its own heading', async ({page}) => {
+  await page.setViewportSize({width: 375, height: 700});
+  await open(page, 'connected');
+  await expect(page.locator('#s1-h')).toBeFocused();
+  expect(await page.locator('.s1-main').evaluate(el => el.scrollTop)).toBe(0);
 });
 
 // ---------- the answer itself ----------

@@ -1,5 +1,5 @@
 import * as pending from './pending.js';
-import {toWall, fromWall, deviceZone, totals, scaled, toItem, mealName, checkHtml, badPortion, changePortion, removeFood, addFood, level, figSize, macro, macroLine, applyVars, keyOf, keptWhere, WIDE, esc, n, r4, btn, blk, line} from './log.js';
+import {toWall, fromWall, deviceZone, totals, scaled, toItem, mealName, checkHtml, badPortion, changePortion, removeFood, addFood, level, figSize, macro, counted, macroLine, applyVars, keyOf, keptWhere, WIDE, esc, n, r4, btn, blk, line} from './log.js';
 
 const DAYS = 7;
 const DAY_TYPE = {hard: 'Hard day', easy: 'Easy day', rest: 'Rest day'};
@@ -54,7 +54,7 @@ function dayLevel(date) {
 }
 
 // ---------- screens ----------
-const head = (title, sub) => `<header class="top"><h1 class="title" id="s1-h" tabindex="-1">${title}</h1>${sub ? `<div class="nu-sub te-small te-soft">${sub}</div>` : ''}</header>`;
+const head = (title, sub, line = '') => `<header class="top"><h1 class="title" id="s1-h" tabindex="-1">${title}</h1>${sub ? `<div class="nu-sub te-small te-soft">${sub}</div>` : ''}${line}</header>`;
 
 // One row of seven buttons: bars side by side on a phone, lying down as rows on a laptop (kit.css). The day's
 // figure is drawn from data-sum: the button's name already says it.
@@ -120,12 +120,18 @@ function waitingHtml() {
   return '<section class="blk"><div class="te-stack" aria-busy="true"><span class="te-sr">Loading meals</span><div class="s1-skel s1-skel--band"></div><div class="s1-skel s1-skel--ring"></div></div></section>';
 }
 
+function trainingHtml(date) {
+  if (!topOf(date)) return '';
+  const c = counted(targetOf(date));
+  return `<p class="te-small te-soft">Training in this target: ${n(c.kcal)} kcal, ${c.by}. ${c.sub}.</p>`;
+}
+
 function dayScreen() {
   if (!S.loaded) return head('Nutrition', '') + waitingHtml() + unsentHtml();
   const date = S.dates[S.sel], t = targetOf(date);
   const type = fastDay(date) ? 'Fast' : isFast(date) ? 'Fast day, meals logged' : t && DAY_TYPE[String(t.dayType).toLowerCase()];
   const sub = `<span>${date === today() ? 'Today, ' : ''}${dayName(date)}</span>${type ? `<span class="te-tag">${type}</span>` : ''}`;
-  return head('Nutrition', sub) + `<div class="nu-grid">${weekHtml()}<div class="nu-level">${energyHtml(date)}</div>${mealsHtml(date)}${macrosHtml(date)}</div>`;
+  return head('Nutrition', sub, trainingHtml(date)) + `<div class="nu-grid">${weekHtml()}<div class="nu-level">${energyHtml(date)}</div>${mealsHtml(date)}${macrosHtml(date)}</div>`;
 }
 
 // ---------- change a meal: the same check as a proposal, with the meal's portions ----------

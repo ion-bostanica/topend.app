@@ -43,7 +43,7 @@ test('the service worker serves the shell files and navigations to / from its ca
   page.on('response', r => { fromWorker[new URL(r.url()).pathname] = r.fromServiceWorker(); });
   await page.reload();
   await expect(page.locator('.s1-app')).toBeVisible();
-  for (const path of ['/', '/css/kit.css', '/js/app.js', '/js/shell.js', '/js/today.js', '/js/care.js', '/js/settings.js', '/js/garmin.js']) expect(fromWorker[path], path).toBe(true);
+  for (const path of ['/', '/css/kit.css', '/js/app.js', '/js/shell.js', '/js/today.js', '/js/sleep.js', '/js/care.js', '/js/settings.js', '/js/garmin.js']) expect(fromWorker[path], path).toBe(true);
   expect(fromWorker['/api/me']).not.toBe(true);
 });
 

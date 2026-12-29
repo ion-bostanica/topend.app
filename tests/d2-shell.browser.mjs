@@ -1,175 +1,155 @@
 import {createRequire} from 'node:module';
-import {spawn} from 'node:child_process';
+import {spawn, execFileSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const web = path.join(repo, 'web');
 const {chromium} = createRequire(path.join(web, 'package.json'))('@playwright/test');
-const KIT = pathToFileURL(path.join(repo, 'docs/design/2026-12-13-first-release-step1/D2-app-shell/index.html')).href + '#home';
-const PORT = Number(process.env.WEB_PORT || 4182);
+const PORT = Number(process.env.WEB_PORT || 4182), KIT_PORT = PORT + 1;
 const APP = `http://127.0.0.1:${PORT}`;
+// The menu as step 4 draws it. The notes and the account sheet are drawn in step 1 only.
+const FRAME_KIT = `http://127.0.0.1:${KIT_PORT}/step4/index.html`;
+const NOTES_KIT = pathToFileURL(path.join(repo, 'docs/design/2026-12-13-first-release-step1/D2-app-shell/index.html')).href + '#home';
+const PAGES = 4;
 const WIDTHS = [375, 390, 1440];
 const SCHEMES = ['dark', 'light'];
-const STATES = ['home', 'offline', 'unreachable', 'install', 'installios', 'account'];
 const OWNER = 'owner@example.com';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
-const PROPS = ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'min-height', 'border-radius'];
+const PROPS = ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'min-height', 'border-radius', 'padding-left', 'padding-right'];
 
-const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], {cwd: web, stdio: 'ignore'});
-const stopServer = () => { if (!server.killed) server.kill(); };
-process.on('exit', stopServer);
+const MENU = '.s1-off, .s1-off *, .s1-bar, .s1-bar .s1-who, .s1-side, .s1-side .s1-nav, .s1-side button, .s1-side .s1-who :not(.te-sr), .s1-tabs, .s1-tabs button';
+const NOTE = '.s1-main > .s1-note, .s1-main > .s1-note *';
+// Since 2026-12-23 (docs/design/2026-12-23-laptop-layouts) the second button in a note stands on the ground colour.
+const changed = (name, prop) => name === 'button.te-btn.te-btn--small' && prop === 'background-color';
+const SHEET = '.te-sheet h2, .te-sheet .s1-mail, .te-sheet button';
+// tab: the part of the app that is open; drawn: the state of the step 4 kit, or of the step 1 kit for a note or the sheet.
+const STATES = {
+  nutrition: {drawn: 'nutrition-plan', tab: 'Nutrition', parts: MENU, sized: true},
+  sleep: {drawn: 'day', tab: 'Sleep & training', parts: MENU, sized: true},
+  more: {drawn: 'more', tab: 'More', parts: MENU, sized: true},
+  offline: {drawn: 'offline', tab: 'Sleep & training', parts: MENU, sized: true},
+  unreachable: {note: 'unreachable', parts: NOTE},
+  install: {note: 'install', parts: NOTE},
+  installios: {note: 'installios', parts: NOTE},
+  account: {note: 'home', parts: SHEET},
+};
 
-async function waitForServer() {
+const kit = fs.mkdtempSync(path.join(os.tmpdir(), 'topend-kit-'));
+execFileSync('sh', [path.join(repo, 'docs/design/kit/build.sh'), kit], {stdio: 'ignore'});
+const servers = [[PORT, web], [KIT_PORT, kit]].map(([port, cwd]) => spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {cwd, stdio: 'ignore'}));
+const stop = () => { for (const s of servers) if (!s.killed) s.kill(); fs.rmSync(kit, {recursive: true, force: true}); };
+process.on('exit', stop);
+
+async function waitFor(url) {
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch(APP + '/index.html')).ok) return; } catch { /* not up yet */ }
+    try { if ((await fetch(url)).ok) return; } catch { /* not up yet */ }
     await new Promise(r => setTimeout(r, 100));
   }
-  throw new Error('web server did not start');
+  throw new Error(`no server at ${url}`);
 }
 
-function signature() {
-  const app = document.querySelector('.s1-app');
-  if (!app) return null;
-  const props = window.__props;
-  const seen = el => el.getClientRects().length > 0;
-  const ownText = el => {
-    if (!el.classList.contains('s1-side')) return el.textContent;
-    const copy = el.cloneNode(true);
-    copy.querySelectorAll('.s1-nav, .tab-log').forEach(n => n.remove());
-    return copy.textContent;
-  };
-  const one = el => {
-    const cs = getComputedStyle(el);
+function signature([parts, props]) {
+  return [...document.querySelectorAll(parts)].filter(el => el.getClientRects().length).map(el => {
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
     return {
-      tag: el.tagName.toLowerCase(),
-      cls: [...el.classList].filter(c => /^(te-|s1-|blk|display|heading)/.test(c) && !['te-rise'].includes(c)).sort().join(' '),
-      text: ownText(el).replace(/\s+/g, ' ').replace(/now \d\d:\d\d/, 'now').trim(),
-      ...(el.classList.contains('te-band') ? {lv: el.style.getPropertyValue('--lv').trim()} : {}),
+      name: `${el.tagName.toLowerCase()}.${[...el.classList].filter(c => c !== 'te-rise').sort().join('.')}`,
+      text: [...el.childNodes].filter(x => x.nodeType === 3).map(x => x.data).join('').replace(/\s+/g, ' ').trim(),
+      state: `${el.getAttribute('aria-current') || ''}|${el.getAttribute('aria-label') || ''}`,
+      box: {x: r.x, y: r.y, width: r.width, height: r.height},
       style: Object.fromEntries(props.map(p => [p, cs.getPropertyValue(p)])),
     };
-  };
-  const pick = '.s1-off, .s1-bar, .s1-side, .s1-nav button[aria-current], .s1-who, .s1-note, .s1-note h2, .s1-note p, .s1-main button, .s1-hello h1, .s1-hello p, .s1-ringbox > p, #st-h, .te-band, .te-band b, .te-band small';
-  const main = app.querySelector(".s1-main");
-  const rows = [...app.querySelectorAll(pick)].filter(seen).map(one);
-  const sheet = document.querySelector('.te-sheet');
-  if (sheet) for (const el of sheet.querySelectorAll('h2, .s1-mail, button')) rows.push(one(el));
-
-  return {
-    rows,
-    ring: !!app.querySelector('.s1-ringbox .s1-ring'),
-    ground: getComputedStyle(main).color,
-    columns: getComputedStyle(app).gridTemplateColumns.split(' ').length,
-    mainColumns: getComputedStyle(main).gridTemplateColumns.split(' ').length,
-  };
+  });
 }
 
-async function kitState(browser, width, scheme, state) {
-  const page = await browser.newPage({viewport: {width, height: 900}, colorScheme: scheme, reducedMotion: 'reduce'});
-  await page.goto(KIT);
-  await page.waitForSelector('.s1-app');
-  const pick = state === 'account' ? 'home' : state;
-  if (width > 760) {
-    if (width >= 1440) await page.locator('#s1w-wide').check({force: true});
-    await page.selectOption('#s1-pick-r', pick);
-  } else {
-    await page.selectOption('#s1-pick-m', pick);
+async function openKit(page, {drawn, note}, width, scheme, state) {
+  if (drawn) {
+    await page.goto(`${FRAME_KIT}#${drawn}.${scheme}`);
+    await page.waitForSelector('html[data-ready="1"]');
+    return;
   }
+  await page.goto(NOTES_KIT);
   await page.waitForSelector('.s1-app');
-  await page.evaluate(() => document.querySelector('.s1-off .te-link')?.remove());
-  if (state === 'account') { await page.locator('.s1-who').filter({visible: true}).first().click(); await page.waitForSelector('.te-sheet'); }
-  await page.evaluate(p => { window.__props = p; }, PROPS);
-  const sig = await page.evaluate(signature);
-  await page.close();
-  return sig;
+  if (width >= 1440) await page.locator('#s1w-wide').check({force: true});
+  await page.selectOption(width > 760 ? '#s1-pick-r' : '#s1-pick-m', note);
+  await page.waitForSelector('.s1-app');
+  if (state === 'account') await page.locator('.s1-who').filter({visible: true}).first().click();
 }
 
-async function appState(browser, width, scheme, state) {
-  const context = await browser.newContext({viewport: {width, height: 900}, colorScheme: scheme, reducedMotion: 'reduce', serviceWorkers: 'block', userAgent: state === 'installios' ? IPHONE : undefined});
-  const page = await context.newPage();
+async function openApp(page, {tab}, state) {
+  const json = (route, body, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
   await page.addInitScript(email => { localStorage.setItem('topend.signedIn', '1'); localStorage.setItem('topend.email', email); }, OWNER);
-  await page.route('**/api/me', route => (state === 'unreachable' ? route.abort('connectionrefused') : route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({email: OWNER})})));
-  const json = (route, body) => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+  await page.route('**/api/**', route => json(route, {}, 404));
+  await page.route('**/api/me', route => state === 'unreachable' ? route.abort('connectionrefused') : json(route, {email: OWNER}));
   await page.route('**/api/nutrition/profile', route => json(route, {zone: 'Europe/Berlin'}));
-  await page.route('**/api/nutrition/days?*', route => json(route, []));
-  await page.route('**/api/nutrition/targets?*', route => json(route, []));
-  await page.route('**/api/nutrition/ai-error', route => json(route, {photo: {count: 0, meanKcal: 0, meanAbsKcal: 0}, typed: {count: 0, meanKcal: 0, meanAbsKcal: 0}}));
   await page.goto(APP + '/');
   await page.waitForSelector('.s1-app:not(.s1-app--ob)');
-  await page.locator('[data-act="part"][data-id="home"]').filter({visible: true}).first().click();
-  await page.waitForSelector('.s1-main #s1-h.display');
-  if (state === 'offline') { await context.setOffline(true); await page.waitForSelector('.s1-off'); }
-  if (state === 'install') {
-    await page.evaluate(() => { const e = new Event('beforeinstallprompt', {cancelable: true}); e.prompt = async () => {}; e.userChoice = Promise.resolve({outcome: 'dismissed'}); dispatchEvent(e); });
-    await page.waitForSelector('.s1-note--glow');
+  if (state === 'offline') { await page.context().setOffline(true); await page.waitForSelector('.s1-off'); }
+  if (tab) {
+    const button = page.locator('nav[aria-label="Main"]').filter({visible: true}).getByRole('button', {name: tab, exact: true});
+    await button.click();
+    await page.locator('nav [aria-current="page"]', {hasText: tab}).filter({visible: true}).waitFor();
   }
-  if (state === 'account') { await page.locator('.s1-who').filter({visible: true}).first().click(); await page.waitForSelector('.te-sheet'); }
-  await page.evaluate(() => document.fonts.ready);
-  await page.evaluate(p => { window.__props = p; }, PROPS);
-  const sig = await page.evaluate(signature);
-  await context.close();
-  return sig;
+  if (state === 'install') await page.evaluate(() => { const e = new Event('beforeinstallprompt', {cancelable: true}); e.prompt = async () => {}; e.userChoice = Promise.resolve({outcome: 'dismissed'}); dispatchEvent(e); });
+  if (state === 'account') await page.locator('.s1-who').filter({visible: true}).first().click();
 }
 
-const SENTENCE = ['TopEnd is set up. Meals and targets come next.', 'Meals and targets are live. Medication, supplements and care come next.'];
-const STEP_CHANGES = [
-  {step: 'Meals and targets', end: 'Step 2', label: ['Next', 'Live'], lv: ['0.12', '1']},
-  {step: 'Medication, supplements and care', end: 'Step 3', label: ['Ahead', 'Next'], lv: ['0', '0.12']},
-];
-
-function withLiveSteps(kit, where) {
-  if (!kit) return kit;
-  const rows = kit.rows.map(r => ({...r}));
-  const change = (row, field, [from, to], what) => {
-    if (!row || row[field] !== from) throw new Error(`${where}: the kit no longer has ${what} "${from}"`);
-    row[field] = to;
-  };
-  change(rows.find(r => r.tag === 'p' && r.text === SENTENCE[0]), 'text', SENTENCE, 'the sentence');
-  for (const {step, end, label, lv} of STEP_CHANGES) {
-    const at = rows.findIndex(r => r.lv !== undefined && r.text.startsWith(step));
-    change(rows[at], 'text', label.map(l => step + l + end), 'the band');
-    change(rows[at], 'lv', lv, 'the level');
-    change(rows[at + 2], 'text', label, 'the label');
+async function shot(browser, state, width, scheme, side) {
+  const how = STATES[state];
+  const context = await browser.newContext({viewport: {width, height: 900}, colorScheme: scheme, reducedMotion: 'reduce', serviceWorkers: 'block', userAgent: state === 'installios' ? IPHONE : undefined});
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(15000);
+    if (side === 'kit') await openKit(page, how, width, scheme, state); else await openApp(page, how, state);
+    await page.locator(how.parts).filter({visible: true}).first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => Promise.race([Promise.allSettled(document.getAnimations().map(a => a.finished)), new Promise(ok => setTimeout(ok, 1000))]));
+    return await page.evaluate(signature, [how.parts, PROPS]);
+  } finally {
+    await context.close();
   }
-  return {...kit, rows};
 }
 
 const PX = /^-?\d+(\.\d+)?px$/;
-function sameValue(k, a) {
-  if (k === a) return true;
-  if (!PX.test(k ?? '') || !PX.test(a ?? '')) return false;
-  return Math.abs(parseFloat(k) - parseFloat(a)) <= 0.5;
-}
+const equal = (k, a) => k === a || (PX.test(k) && PX.test(a) && Math.abs(parseFloat(k) - parseFloat(a)) <= 0.5);
 
-function diff(kit, app, where) {
-  const out = [];
-  if (!kit || !app) return [`${where}: screen missing (kit ${!!kit}, app ${!!app})`];
-  for (const k of ['ring', 'ground']) if (kit[k] !== app[k]) out.push(`${where}: ${k} kit=${kit[k]} app=${app[k]}`);
-  for (const k of ['columns', 'mainColumns']) if (Math.min(kit[k], 2) !== Math.min(app[k], 2)) out.push(`${where}: ${k} kit=${kit[k]} app=${app[k]}`);
-  if (kit.rows.length !== app.rows.length) out.push(`${where}: ${kit.rows.length} kit elements vs ${app.rows.length} app elements`);
-  kit.rows.forEach((k, i) => {
-    const a = app.rows[i];
-    if (!a) return;
-    for (const f of ['tag', 'cls', 'text', 'lv']) if (k[f] !== a[f]) out.push(`${where} #${i}: ${f} kit="${k[f]}" app="${a[f]}"`);
-    for (const p of Object.keys(k.style)) if (!sameValue(k.style[p], a.style[p])) out.push(`${where} #${i} ${k.tag}.${k.cls}: ${p} kit=${k.style[p]} app=${a.style[p]}`);
+function diff(drawn, built, sized, where) {
+  const at = drawn.findIndex((k, i) => k.name !== built[i]?.name);
+  if (!drawn.length || at >= 0 || drawn.length !== built.length) return [`${where}: ${drawn.length} elements drawn, ${built.length} built, apart from #${at}: drawn ${drawn[at]?.name} "${drawn[at]?.text}", built ${built[at]?.name} "${built[at]?.text}"`];
+  return drawn.flatMap((k, i) => {
+    const a = built[i], out = [];
+    for (const f of ['text', 'state']) if (k[f] !== a[f]) out.push(`${f} drawn="${k[f]}" built="${a[f]}"`);
+    for (const p of PROPS) if (!changed(k.name, p) && !equal(k.style[p], a.style[p])) out.push(`${p} drawn=${k.style[p]} built=${a.style[p]}`);
+    if (sized) for (const p of Object.keys(k.box)) if (Math.abs(k.box[p] - a.box[p]) > 1) out.push(`${p} drawn=${k.box[p]} built=${a.box[p]}`);
+    return out.map(text => `${where} #${i} ${k.name}: ${text}`);
   });
-  return out;
 }
 
 let failures = [];
-const browser = await chromium.launch();
+let browser = null;
 try {
-  await waitForServer();
-  for (const width of WIDTHS) for (const scheme of SCHEMES) for (const state of STATES) {
-    const where = `${state} @${width} ${scheme}`;
-    const [kit, app] = [withLiveSteps(await kitState(browser, width, scheme, state), where), await appState(browser, width, scheme, state)];
-    const d = diff(kit, app, where);
-    console.log(`${d.length ? 'FAIL' : 'ok  '} ${where}`);
-    failures = failures.concat(d);
-  }
+  await Promise.all([waitFor(APP + '/index.html'), waitFor(FRAME_KIT)]);
+  browser = await chromium.launch({args: (process.env.CHROMIUM_ARGS || '').split(' ').filter(Boolean)});
+  const wanted = process.argv.slice(2), jobs = Object.keys(STATES).filter(s => !wanted.length || wanted.includes(s)).flatMap(state => WIDTHS.flatMap(width => SCHEMES.map(scheme => [state, width, scheme])));
+  await Promise.all(Array.from({length: PAGES}, async () => {
+    for (let job = jobs.shift(); job; job = jobs.shift()) {
+      const [state, width, scheme] = job, where = `${state} @${width} ${scheme}`;
+      let wrong;
+      try {
+        wrong = diff(await shot(browser, state, width, scheme, 'kit'), await shot(browser, state, width, scheme, 'app'), STATES[state].sized, where);
+      } catch (e) {
+        wrong = [`${where}: ${e.message.split('\n')[0]}`];
+      }
+      console.log(`${wrong.length ? 'FAIL' : 'ok  '} ${where}`);
+      failures = failures.concat(wrong);
+    }
+  }));
 } finally {
-  await browser.close();
-  stopServer();
+  await browser?.close();
+  stop();
 }
 if (failures.length) {
   console.error(failures.join('\n'));

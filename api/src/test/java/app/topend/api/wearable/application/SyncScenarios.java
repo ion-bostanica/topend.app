@@ -220,6 +220,10 @@ abstract class SyncScenarios {
 
 	/** Holds the first request for resting heart rates that fits, runs the step, then lets it go. */
 	private void whileWaiting(Predicate<Request> held, Runnable step) {
+		whileWaiting(() -> this.sync.syncNow().block(), held, step);
+	}
+
+	private void whileWaiting(Runnable start, Predicate<Request> held, Runnable step) {
 		CountDownLatch waiting = new CountDownLatch(1);
 		CountDownLatch go = new CountDownLatch(1);
 		this.garmin.answer(WatchKind.restingHeartRate, request -> {
@@ -229,7 +233,7 @@ abstract class SyncScenarios {
 			}
 			return this.garmin.usual(request);
 		});
-		this.sync.syncNow().block();
+		start.run();
 		try {
 			await(waiting);
 			step.run();
@@ -704,6 +708,170 @@ abstract class SyncScenarios {
 		assertThat(sent()).isEmpty();
 		this.sync.removeKey().block();
 		assertThat(this.states.key().blockOptional()).isEmpty();
+	}
+
+	private void again(LocalDate date) {
+		this.sync.fetchAgain(date).block();
+	}
+
+	private static String only(LocalDate date) {
+		return range(date, date);
+	}
+
+	private static Predicate<Request> from(LocalDate date) {
+		return request -> request.from().equals(date);
+	}
+
+	@Test
+	void ae4ADayFetchedAgainIsReplacedAndStaysComplete() {
+		connected(TODAY.minusDays(6));
+		LocalDate day = TODAY.minusDays(4);
+		Map<LocalDate, SavedDay> before = saved();
+		Instant worked = standing().sync().lastSyncAt();
+		assertThat(activityIds()).hasSize(7).contains(String.valueOf(day.toEpochDay()));
+		this.garmin.answer(WatchKind.activities, request -> Response.ok("[]"));
+		this.garmin.answer(WatchKind.sleep, request -> Response.ok("[]"));
+		this.now = this.now.plusSeconds(60);
+
+		again(day);
+		settle();
+
+		assertThat(pieces()).containsExactly(only(day));
+		Map<LocalDate, SavedDay> after = saved();
+		assertThat(after.get(day).savedAt()).isEqualTo(this.now);
+		assertThat(after.get(day).complete()).isTrue();
+		assertThat(after.get(day).day().night()).as("a night Garmin no longer has stays")
+			.isNotNull()
+			.isEqualTo(before.get(day).day().night());
+		assertThat(activityIds()).hasSize(6).doesNotContain(String.valueOf(day.toEpochDay()));
+		before.remove(day);
+		assertThat(after).containsAllEntriesOf(before);
+		assertThat(standing().fetching()).isEmpty();
+		assertThat(standing().sync().lastSyncAt()).as("today was not fetched").isEqualTo(worked);
+	}
+
+	@Test
+	void aKindThatFailsForADayFetchedAgainLeavesItOpen() {
+		connected(TODAY.minusDays(6));
+		LocalDate day = TODAY.minusDays(4);
+		this.garmin.answer(WatchKind.hrv, request -> Response.status(500));
+		this.now = this.now.plusSeconds(60);
+
+		again(day);
+		settle();
+
+		assertThat(trouble()).isEqualTo(Trouble.part);
+		assertThat(standing().sync().missing()).isEqualTo(Set.of(WatchKind.hrv));
+		assertThat(standing().fetching()).isEmpty();
+		assertThat(saved().get(day).complete()).isFalse();
+		assertThat(saved().get(day).savedAt()).isEqualTo(this.now);
+		assertThat(saved().get(day).day().hrv()).isNotNull();
+	}
+
+	@Test
+	void aDayFetchedAgainComesBeforeTheNextEarlierPieceOfAFirstFetch() {
+		LocalDate firstDay = TODAY.minusDays(70);
+		LocalDate day = TODAY.minusDays(10);
+		this.control.connect(KEY, TODAY, firstDay).block();
+
+		whileWaiting(from(TODAY.minusDays(32)), () -> {
+			again(day);
+			assertThat(standing().fetching()).containsExactly(day);
+		});
+
+		assertThat(pieces()).containsExactly(range(YESTERDAY, TODAY), range(TODAY.minusDays(32), TODAY.minusDays(2)),
+				only(day), range(TODAY.minusDays(63), TODAY.minusDays(33)), range(firstDay, TODAY.minusDays(64)));
+		assertThat(standing().fetching()).isEmpty();
+	}
+
+	@Test
+	void twoTapsFetchADayOnceAndTwoDaysAreBothFetched() {
+		connected(TODAY.minusDays(9));
+		LocalDate one = TODAY.minusDays(7);
+		LocalDate other = TODAY.minusDays(3);
+
+		whileWaiting(() -> again(one), from(one), () -> {
+			again(one);
+			again(other);
+			again(one);
+			assertThat(standing().running()).isTrue();
+			assertThat(standing().fetching()).containsExactly(one, other);
+		});
+
+		assertThat(pieces()).containsExactly(only(one), only(other));
+		assertThat(standing().fetching()).isEmpty();
+	}
+
+	@Test
+	void aRunThatFailsForgetsTheDaysAskedFor() {
+		connected(TODAY.minusDays(9));
+		LocalDate day = TODAY.minusDays(7);
+
+		this.garmin.answer(WatchKind.hrv, request -> Response.status(500));
+
+		whileWaiting(() -> again(day), from(day), () -> again(TODAY.minusDays(3)));
+
+		assertThat(trouble()).isEqualTo(Trouble.part);
+		assertThat(pieces()).containsExactly(only(day));
+		assertThat(standing().fetching()).isEmpty();
+	}
+
+	@Test
+	void anEraseWhileADayIsFetchedAgainSavesNothingOfIt() {
+		connected(TODAY.minusDays(6));
+		LocalDate day = TODAY.minusDays(4);
+		Map<LocalDate, SavedDay> before = saved();
+		this.now = this.now.plusSeconds(60);
+
+		whileWaiting(() -> again(day), from(day), () -> {
+			this.control.stopForErase(false).block();
+			assertThat(standing().fetching()).isEmpty();
+		});
+
+		assertThat(saved()).isEqualTo(before);
+		assertThat(standing().fetching()).isEmpty();
+		refusedWith(() -> again(day), NotNow.class, "stopped");
+	}
+
+	@Test
+	void noDayAskedForOutlivesAnEraseAndANewStart() {
+		connected(TODAY.minusDays(9));
+		LocalDate day = TODAY.minusDays(7);
+
+		whileWaiting(from(YESTERDAY), () -> {
+			again(day);
+			assertThat(standing().fetching()).containsExactly(day);
+			this.control.stopForErase(false).block();
+			this.sync.goBackTo(TODAY.minusDays(2)).block();
+			assertThat(standing().fetching()).isEmpty();
+		});
+
+		assertThat(pieces()).containsExactly(range(YESTERDAY, TODAY), range(YESTERDAY, TODAY));
+		assertThat(standing().fetching()).isEmpty();
+	}
+
+	@Test
+	void aSyncAskedForWhileADayIsFetchedAgainStillFetchesToday() {
+		connected(TODAY.minusDays(6));
+		LocalDate day = TODAY.minusDays(4);
+		this.now = this.now.plusSeconds(60);
+
+		whileWaiting(() -> again(day), from(day), () -> this.sync.syncNow().block());
+
+		assertThat(pieces()).containsExactly(only(day), range(YESTERDAY, TODAY));
+		assertThat(standing().sync().lastSyncAt()).isEqualTo(this.now);
+	}
+
+	@Test
+	void aSyncAskedForRightAfterADayStillFetchesToday() {
+		connected(TODAY.minusDays(6));
+		LocalDate day = TODAY.minusDays(4);
+
+		again(day);
+		this.sync.syncNow().block();
+		settle();
+
+		assertThat(pieces()).containsExactlyInAnyOrder(only(day), range(YESTERDAY, TODAY));
 	}
 
 	@Test

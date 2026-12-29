@@ -11,7 +11,7 @@ const REMIND = 14;
 const KIND = {sleep: 'sleep', hrv: 'heart rate variability', bodyBattery: 'Body Battery', restingHeartRate: 'resting heart rate', activities: 'activities'};
 const NO_SERVER = 'TopEnd can’t reach its server';
 
-// What Settings gives: the shell's context, its element and state, its dialog, its messages and its dates.
+// What Settings gives: the shell's context, its element and state, its dialog and its messages.
 let host = null;
 // The state as the service last told, null until it has.
 let G = null;
@@ -22,6 +22,8 @@ let failed = false;
 let none = false;
 // Told before an erase or an undo, so it stays only until the next answer.
 let stale = false;
+// Whether the state was told since the owner came to Settings.
+let answered = false;
 // What the owner started and waits for: {kind, last, sent}.
 let wait = null;
 let timer = 0;
@@ -34,45 +36,65 @@ export function use(settings) { host = settings; }
 // The key is not in here: it stands only in its field (R111).
 function blank() { return {ends: '', first: null, errs: {}, busy: false, note: null}; }
 
-const today = () => todayIn(G.zone);
-const yearBack = () => host.shift(today(), -365);
 const small = text => `<p class="te-small te-soft">${text}</p>`;
 const link = (label, act) => `<button class="te-link" type="button" data-act="${act}">${label}</button>`;
-const wall = iso => toWall(Date.parse(iso), G.zone).split('T');
-const fullDay = date => host.onDate(date);
-const longDate = date => host.onDate(date, {weekday: 'short', day: 'numeric', month: 'short', ...(date.slice(0, 4) === today().slice(0, 4) ? {} : {year: 'numeric'})});
 
-function when(iso) {
-  const [date, time] = wall(iso);
-  return `${date === today() ? 'today' : date === host.shift(today(), -1) ? 'yesterday' : longDate(date)} at ${time}`;
+// ---------- the words about the sync, for this block and for Sleep and training ----------
+export const shift = (date, k) => new Date(Date.parse(date + 'T00:00:00Z') + k * 86400000).toISOString().slice(0, 10);
+export const onDate = (date, o = {day: 'numeric', month: 'short', year: 'numeric'}) => new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', {...o, timeZone: 'UTC'}).replace(',', '');
+export const and = list => list.join(', ').replace(/, ([^,]*)$/, ' and $1');
+export const today = state => todayIn(state.zone);
+const yearBack = () => shift(today(G), -365);
+const wall = (iso, state) => toWall(Date.parse(iso), state.zone).split('T');
+const longDate = (date, state) => onDate(date, {weekday: 'short', day: 'numeric', month: 'short', ...(date.slice(0, 4) === today(state).slice(0, 4) ? {} : {year: 'numeric'})});
+
+export function when(iso, state) {
+  const [date, time] = wall(iso, state);
+  return `${date === today(state) ? 'today' : date === shift(today(state), -1) ? 'yesterday' : longDate(date, state)} at ${time}`;
 }
 
-function goesOn(iso) {
-  const [date, time] = wall(iso);
-  return `${date === today() ? '' : `${longDate(date)} `}at ${time}`;
+export function goesOn(state) {
+  if (!state.againAt) return 'in an hour';
+  const [date, time] = wall(state.againAt, state);
+  return `${date === today(state) ? '' : `${longDate(date, state)} `}at ${time}`;
 }
 
-function missing() {
-  const text = host.and(G.missing.map(kind => KIND[kind] || kind)) || 'something';
+export function missing(state) {
+  const text = and(state.missing.map(kind => KIND[kind] || kind)) || 'something';
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function standing() {
-  if (G.stoppedBy) return G.stoppedBy === 'restore' ? 'Stopped, since a backup was restored' : 'Stopped, since you erased sleep and training';
-  switch (G.trouble) {
+function standing(state) {
+  if (state.stoppedBy) return state.stoppedBy === 'restore' ? 'Stopped, since a backup was restored' : 'Stopped, since you erased sleep and training';
+  switch (state.trouble) {
     case 'refused': return 'Not syncing: Garmin does not accept the key';
     case 'unreachable': return 'Garmin could not be reached; TopEnd tries again in an hour';
-    case 'limited': return `Garmin asks to wait; TopEnd goes on ${G.againAt ? goesOn(G.againAt) : 'in an hour'}`;
-    case 'part': return `${missing()} could not be read; TopEnd tries again in an hour`;
-    default: return G.reachedDay ? `Fetching earlier days, back to ${fullDay(G.reachedDay)} so far` : 'Every morning from 07:00, and when you press Sync now';
+    case 'limited': return `Garmin asks to wait; TopEnd goes on ${goesOn(state)}`;
+    case 'part': return `${missing(state)} could not be read; TopEnd tries again in an hour`;
+    default: return state.reachedDay ? `Fetching earlier days, back to ${onDate(state.reachedDay)} so far` : 'Every morning from 07:00, and when you press Sync now';
   }
 }
 
-const canSync = () => G.connected && !G.stoppedBy && !['limited', 'refused'].includes(G.trouble);
+export const REFUSED_KEY = ['Garmin does not accept the key', 'It has ended or was removed in Garmin.'];
+// The note about the key's last day, apart from any trouble; null while it is far off, and for a key Garmin refuses.
+export function keyEnd(state, make = 'in Garmin', enter = 'here') {
+  const left = state.connected && state.trouble !== 'refused' ? (Date.parse(state.lastDay) - Date.parse(today(state))) / 86400000 : Infinity;
+  if (left > REMIND) return null;
+  return left < 0 ? ['Your Garmin key has ended', `Its last day was ${longDate(state.lastDay, state)}. Make a new one ${make} and enter it ${enter}.`]
+    : ['Your Garmin key ends soon', `Its last day is ${longDate(state.lastDay, state)}. Make a new one ${make} and enter it ${enter} straight away: Garmin may end the old key when you make the new one.`];
+}
+
+export const canSync = state => state.connected && !state.stoppedBy && !['limited', 'refused'].includes(state.trouble);
 // A sync asked for during the first fetch is served before the next earlier days, so that fetch leaves the button free.
-const syncing = () => !!wait || (G.running && !G.reachedDay);
+export const syncing = state => state.running && !state.reachedDay;
+export const erased = state => state.stoppedBy === 'erase' && !!state.firstDay && !state.hasRecords;
+// Whether a sync asked for when the last one that worked was at `last` has worked.
+export const worked = (state, last) => !!state.lastSyncAt && state.lastSyncAt !== last;
+export const why = state => !state || !state.connected ? 'The key was removed.' : state.stoppedBy || state.trouble ? `${standing(state)}.` : 'The sync did not finish. TopEnd tries again by itself.';
+export const SYNCED = ['Synced', 'Today and yesterday are as Garmin has them now.'];
 
 // ---------- the block ----------
+const busy = () => !!wait || syncing(G);
 const err = (id, text) => text ? `<p class="ca-err" id="${id}-e" role="alert">${text}</p>` : '';
 const field = (id, label, input, hint, e) => `<div class="te-field"><label for="${id}">${label}</label>${input}<span class="te-small te-soft" id="${id}-h">${hint}</span>${err(id, e)}</div>`;
 const told = (id, e) => ` aria-describedby="${id}-h${e ? ` ${id}-e` : ''}"${e ? ' aria-invalid="true"' : ''}`;
@@ -81,14 +103,14 @@ function formHtml(fresh) {
   const E = F.errs, off = F.busy ? ' readonly' : '';
   return `<form class="sl-form" data-form="key" novalidate>${F.note ? `<div class="s1-note" role="alert"><h3>${F.note[0]}</h3>${small(F.note[1])}</div>` : ''}`
     + field('g-key', 'Garmin key', `<input class="te-input" id="g-key" type="password" autocomplete="off" spellcheck="false"${told('g-key', E.key)}${off}>`, 'TopEnd keeps it in its encrypted database and never shows it again.', E.key)
-    + field('g-end', 'Last day of the key', `<input class="te-input" id="g-end" type="date" min="${today()}" max="${host.shift(today(), LONGEST_KEY)}" value="${esc(F.ends)}"${told('g-end', E.ends)}${off}>`, 'As Garmin shows it. TopEnd reminds you in Settings and on Sleep & training.', E.ends)
-    + (fresh ? field('g-first', 'First day to fetch', `<input class="te-input" id="g-first" type="date" max="${today()}" value="${esc(F.first)}"${told('g-first', E.first)}${off}>`, 'One year back to start with. An earlier day can be set later.', E.first) : '')
+    + field('g-end', 'Last day of the key', `<input class="te-input" id="g-end" type="date" min="${today(G)}" max="${shift(today(G), LONGEST_KEY)}" value="${esc(F.ends)}"${told('g-end', E.ends)}${off}>`, 'As Garmin shows it. TopEnd reminds you in Settings and on Sleep & training.', E.ends)
+    + (fresh ? field('g-first', 'First day to fetch', `<input class="te-input" id="g-first" type="date" max="${today(G)}" value="${esc(F.first)}"${told('g-first', E.first)}${off}>`, 'One year back to start with. An earlier day can be set later.', E.first) : '')
     + `<div class="te-row"><button class="te-btn te-btn--primary" type="submit" id="g-go"${F.busy ? ' aria-disabled="true"' : ''}>${F.busy ? 'Checking the key with Garmin' : fresh ? 'Connect Garmin' : 'Save the new key'}</button>${fresh ? '' : btn('Cancel', 'er-close')}</div></form>`;
 }
 
 const keyForm = fresh => `<ol class="sl-steps"><li><span>Open <a class="te-link" id="g-page" href="${KEY_PAGE}" target="_blank" rel="noreferrer">the key page in Garmin Connect</a> and make a key. One year is the longest.</span></li><li><span>Garmin shows the key once. Copy it into the field here${fresh ? '' : ' straight away: Garmin may end the old key when you make a new one'}.</span></li></ol>${formHtml(fresh)}`;
 
-const wrap = html => `<section class="blk" aria-labelledby="ga-h"><h2 class="heading" id="ga-h">Garmin</h2>${html}</section>`;
+const wrap = html => `<section class="blk" aria-labelledby="ga-h"><h2 class="heading" id="ga-h" tabindex="-1">Garmin</h2>${html}</section>`;
 const note = (title, text) => `<section class="s1-note" aria-labelledby="gn-h"><h2 id="gn-h">${title}</h2>${small(text)}<div class="te-row">${btn('Enter a new key', 'ga-key', ' te-btn--primary te-btn--small')}</div></section>`;
 
 function cutOff(rest) {
@@ -104,22 +126,19 @@ function unknownHtml() {
 }
 
 function connectHtml() {
-  const erased = G.stoppedBy === 'erase' && G.firstDay && !G.hasRecords;
-  const rest = erased ? ' The key is deleted, and nothing is fetched until you connect again.' : G.lastSyncAt ? ` What is saved stays. The last sync was ${when(G.lastSyncAt)}.` : '';
+  const rest = erased(G) ? ' The key is deleted, and nothing is fetched until you connect again.' : G.lastSyncAt ? ` What is saved stays. The last sync was ${when(G.lastSyncAt, G)}.` : '';
   return wrap(small(`TopEnd reads your sleep, recovery and activities with a key you make in Garmin. It never sees your Garmin password.${rest}`) + cutOff('What you enter stays here.') + keyForm(true));
 }
 
 function connectedHtml() {
-  const refused = G.trouble === 'refused', left = (Date.parse(G.lastDay) - Date.parse(today())) / 86400000, near = !refused && left <= REMIND;
-  const soon = left < 0 ? ['Your Garmin key has ended', `Its last day was ${longDate(G.lastDay)}. Make a new one in Garmin and enter it here.`]
-    : ['Your Garmin key ends soon', `Its last day is ${longDate(G.lastDay)}. Make a new one in Garmin and enter it here straight away: Garmin may end the old key when you make the new one.`];
-  const sync = G.stoppedBy ? btn('Start again', 'ga-first', ' te-btn--primary') : canSync() ? btn(syncing() ? 'Syncing with Garmin' : 'Sync now', 'ga-sync', ' te-btn--primary', syncing() ? ' aria-disabled="true"' : '') : '';
-  return (refused ? note('Garmin does not accept the key', 'It has ended or was removed in Garmin. Make a new one and enter it here. What is saved stays.') : near ? note(...soon) : '')
-    + wrap(`<dl class="te-lines">${line('Sync', standing())}${line('Last sync that worked', G.lastSyncAt ? when(G.lastSyncAt) : 'None yet')}${line('First day', fullDay(G.firstDay))}${line('Last day of the key', fullDay(G.lastDay))}</dl>${cutOff('This is how the sync last stood.')}`
+  const refused = G.trouble === 'refused', near = keyEnd(G);
+  const sync = G.stoppedBy ? btn('Start again', 'ga-first', ' te-btn--primary') : canSync(G) ? btn(busy() ? 'Syncing with Garmin' : 'Sync now', 'ga-sync', ' te-btn--primary', busy() ? ' aria-disabled="true"' : '') : '';
+  return (refused ? note(REFUSED_KEY[0], `${REFUSED_KEY[1]} Make a new one and enter it here. What is saved stays.`) : near ? note(...near) : '')
+    + wrap(`<dl class="te-lines">${line('Sync', standing(G))}${line('Last sync that worked', G.lastSyncAt ? when(G.lastSyncAt, G) : 'None yet')}${line('First day', onDate(G.firstDay))}${line('Last day of the key', onDate(G.lastDay))}</dl>${cutOff('This is how the sync last stood.')}`
       + `<div class="te-row">${sync}${near || refused ? '' : btn('Enter a new key', 'ga-key')}${G.stoppedBy || refused ? '' : link('Set an earlier first day', 'ga-first')}${link('Remove the key', 'ga-remove')}</div>`);
 }
 
-const seen = () => JSON.stringify([G, G && today(), failed, none, !!wait, host.state]);
+const seen = () => JSON.stringify([G, G && today(G), failed, none, !!wait, host.state]);
 
 export function html() {
   drawn = seen();
@@ -193,8 +212,10 @@ function take(state) {
   turn++;
   G = state;
   failed = none = stale = false;
+  answered = true;
   const say = ended();
   draw();
+  host.drawn();
   if (say) say();
   plan();
 }
@@ -218,16 +239,15 @@ const quietly = work => async (...given) => {
 
 // ---------- the messages ----------
 const tell = (title, text, from = '') => host.tell('garmin', title, text, true, from);
-const why = () => !G || !G.connected ? 'The key was removed.' : G.stoppedBy || G.trouble ? `${standing()}.` : 'The sync did not finish. TopEnd tries again by itself.';
 
 // Answers the message for what the owner waited for, once it has ended.
 function ended() {
   if (!wait || !wait.sent) return null;
-  const connect = wait.kind === 'connect', worked = !!G.lastSyncAt && G.lastSyncAt !== wait.last, arrived = worked || (connect && !!G.reachedDay && G.trouble !== 'part');
+  const connect = wait.kind === 'connect', arrived = worked(G, wait.last) || (connect && !!G.reachedDay && G.trouble !== 'part');
   if (G.running && !arrived) return null;
   wait = null;
-  if (connect && G.connected) return () => tell('Garmin is connected', !arrived ? why() : `Today and yesterday are here.${G.firstDay < host.shift(today(), -1) ? ' Earlier days follow by themselves.' : ''}`);
-  return arrived ? () => tell('Synced', 'Today and yesterday are as Garmin has them now.', '[data-act="ga-sync"]') : () => tell('Not synced', why(), '[data-act="ga-sync"]');
+  if (connect && G.connected) return () => tell('Garmin is connected', !arrived ? why(G) : `Today and yesterday are here.${G.firstDay < shift(today(G), -1) ? ' Earlier days follow by themselves.' : ''}`);
+  return arrived ? () => tell(...SYNCED, '[data-act="ga-sync"]') : () => tell('Not synced', why(G), '[data-act="ga-sync"]');
 }
 
 // What an undo of this part says about the sync; empty when it has nothing to add.
@@ -257,10 +277,10 @@ function askKey() {
 }
 
 function askFirst() {
-  const stopped = !!G.stoppedBy, now = today();
-  const text = !stopped ? `Now it is ${fullDay(G.firstDay)}. TopEnd fetches the days in between. Days it has saved stay as they are.`
+  const stopped = !!G.stoppedBy, now = today(G);
+  const text = !stopped ? `Now it is ${onDate(G.firstDay)}. TopEnd fetches the days in between. Days it has saved stay as they are.`
     : `TopEnd fetches from this day on.${G.stoppedBy === 'erase' && !G.hasRecords ? ' If you also undo the erase, days fetched since keep their newer record.' : ''}`;
-  sheet(stopped ? 'Start the sync again' : 'Set an earlier first day', `<form class="te-stack" data-form="first"><div class="te-field"><label for="fd">First day to fetch</label><input class="te-input" id="fd" type="date" required min="${EARLIEST}" max="${stopped ? now : host.shift(G.firstDay, -1)}" value="${stopped ? G.firstDay || yearBack() : ''}"></div>${small(text)}<div class="te-row"><button class="te-btn te-btn--primary" type="submit">Start fetching</button></div></form>`);
+  sheet(stopped ? 'Start the sync again' : 'Set an earlier first day', `<form class="te-stack" data-form="first"><div class="te-field"><label for="fd">First day to fetch</label><input class="te-input" id="fd" type="date" required min="${EARLIEST}" max="${stopped ? now : shift(G.firstDay, -1)}" value="${stopped ? G.firstDay || yearBack() : ''}"></div>${small(text)}<div class="te-row"><button class="te-btn te-btn--primary" type="submit">Start fetching</button></div></form>`);
 }
 
 function askRemove() {
@@ -270,13 +290,13 @@ function askRemove() {
 
 // ---------- what the owner does ----------
 function wrong(key, fresh) {
-  const now = today(), errs = {};
+  const now = today(G), errs = {};
   if (!key) errs.key = 'Paste the key from Garmin.';
   if (!F.ends) errs.ends = 'Enter the last day Garmin shows for the key.';
   else if (F.ends < now) errs.ends = 'That day is over. Make a new key in Garmin.';
-  else if (F.ends > host.shift(now, LONGEST_KEY)) errs.ends = 'One year is the longest. Enter the day Garmin shows.';
+  else if (F.ends > shift(now, LONGEST_KEY)) errs.ends = 'One year is the longest. Enter the day Garmin shows.';
   if (fresh && !F.first) errs.first = 'Pick the first day to fetch.';
-  else if (fresh && (F.first > now || F.first < EARLIEST)) errs.first = `Pick a day from ${fullDay(EARLIEST)} to today.`;
+  else if (fresh && (F.first > now || F.first < EARLIEST)) errs.first = `Pick a day from ${onDate(EARLIEST)} to today.`;
   return errs;
 }
 
@@ -351,7 +371,7 @@ async function setFirst(form) {
     if (form.isConnected) host.shut();
     take(body);
     if (body.trouble === 'refused') tell('Not syncing', 'Garmin does not accept the key. Enter a new one.');
-    else tell('Fetching started', `TopEnd goes back to ${fullDay(firstDay)} by itself.`);
+    else tell('Fetching started', `TopEnd goes back to ${onDate(firstDay)} by itself.`);
     return;
   }
   const text = status === 422 ? 'Pick an earlier day.' : status === 409 ? 'Garmin is not connected any more.' : `${NO_SERVER}. Try again.`;
@@ -393,7 +413,7 @@ async function syncNow() {
   if (now && now.running && (own.sent || status === 0)) { own.sent = true; return; }
   wait = null;
   draw();
-  tell('Not synced', now && status === 409 ? why() : `${NO_SERVER}. Try again.`, '[data-act="ga-sync"]');
+  tell('Not synced', now && status === 409 ? why(G) : `${NO_SERVER}. Try again.`, '[data-act="ga-sync"]');
 }
 
 const free = act => el => { if (el.getAttribute('aria-disabled') !== 'true') act(); };
@@ -418,8 +438,10 @@ export function onInput(e) {
 }
 
 // ---------- Settings' side ----------
+export const known = () => answered;
+
 export function mount({opened = false, reload = false} = {}) {
-  if (opened) { F = blank(); wait = null; asked = false; }
+  if (opened) { F = blank(); wait = null; asked = answered = false; }
   if (host.state === 'home' && (reload || !asked)) quietly(read)();
 }
 
@@ -430,7 +452,7 @@ export function reset() {
   era++;
   G = wait = null;
   F = blank();
-  asked = failed = none = stale = false;
+  asked = answered = failed = none = stale = false;
 }
 
 // After an erase or an undo: the sync may stand differently now.

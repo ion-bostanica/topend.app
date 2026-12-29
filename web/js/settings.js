@@ -2,6 +2,7 @@ import {GOALS, seg, radios, numField, dateField, todayIn, deviceZone} from './on
 import {keyOf} from './log.js';
 import * as pending from './pending.js';
 import * as garmin from './garmin.js';
+import {shift, onDate, and} from './garmin.js';
 
 export const WEEKDAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 export const DAY_TYPES = [['hard', 'Hard'], ['easy', 'Easy'], ['rest', 'Rest']];
@@ -15,6 +16,8 @@ let shellState = 'home';
 let S = fresh();
 let copy = unasked();
 let erases = unread();
+// The owner came for the Garmin block, and it is not on screen yet as it stands now.
+let toGarmin = false;
 
 function fresh() {
   return {loaded: false, failed: false, noProfile: false, profile: null, current: null, defaults: [], history: [], targets: [], busy: false, queue: [], last: '', saves: 0, body: {}, draft: {}, folds: {}, fw: {day: 'SUNDAY', time: '20:00', hours: '36'}};
@@ -34,8 +37,6 @@ const n = x => Math.round(+x || 0).toLocaleString('en-US');
 const kg = x => (+x || 0).toFixed(1);
 const cap = s => s.charAt(0) + s.slice(1).toLowerCase();
 const zone = () => (S.profile && S.profile.zone) || deviceZone();
-const shift = (date, k) => new Date(Date.parse(date + 'T00:00:00Z') + k * 86400000).toISOString().slice(0, 10);
-const onDate = (date, o = {day: 'numeric', month: 'short', year: 'numeric'}) => new Date(date + 'T12:00:00Z').toLocaleDateString('en-GB', {...o, timeZone: 'UTC'}).replace(',', '');
 function savedAt(iso) {
   const at = Date.parse(iso);
   if (!Number.isFinite(at)) return '';
@@ -157,7 +158,6 @@ function waitingHtml() {
   return '<section class="blk"><div class="te-stack" aria-busy="true"><span class="te-sr">Loading settings</span><div class="s1-skel s1-skel--band"></div><div class="s1-skel s1-skel--band"></div></div></section>';
 }
 
-const and = list => list.join(', ').replace(/, ([^,]*)$/, ' and $1');
 const link = (label, act, id, aria) => `<button class="te-link" type="button" data-act="${act}" data-id="${esc(id)}" aria-label="${esc(aria)}">${label}</button>`;
 const clock = iso => new Intl.DateTimeFormat('en-GB', {timeZone: zone(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(Date.parse(iso));
 const due = iso => `${longDay(iso)} at ${clock(iso)}`;
@@ -226,6 +226,16 @@ function render({focus = false, keep = '', key = garmin.keyIn(root)} = {}) {
   const target = !focus && ((was && root.querySelector(was)) || (keep && root.querySelector(keep)));
   if (target) target.focus({preventScroll: true});
   else if (focus) root.querySelector('#s1-h').focus({preventScroll: true});
+}
+
+// The heading goes on from the screen's own, unless the owner is somewhere else by then. The note above it stays in view.
+function leadToGarmin() {
+  const heading = toGarmin && root.querySelector('#ga-h'), on = document.activeElement;
+  if (!heading) return;
+  if (garmin.known()) toGarmin = false;
+  if (on !== document.body && on !== heading && on !== root.querySelector('#s1-h')) { toGarmin = false; return; }
+  heading.focus({preventScroll: true});
+  heading.scrollIntoView({block: 'center'});
 }
 
 // ---------- the calls ----------
@@ -451,7 +461,7 @@ function confirmErase(part) {
   box.addEventListener('click', e => { if (e.target.closest('[data-act="er-go"]')) eraseData(part); });
 }
 
-garmin.use({get ctx() { return ctx; }, get root() { return root; }, get state() { return shellState; }, open: openDialog, shut: closeDialog, tell, onDate, shift, and});
+garmin.use({get ctx() { return ctx; }, get root() { return root; }, get state() { return shellState; }, open: openDialog, shut: closeDialog, tell, drawn: leadToGarmin});
 
 function dropJob(id) {
   ctx.toast(id);
@@ -704,7 +714,7 @@ function onLeave(e) {
 }
 
 // ---------- the shell's side ----------
-export async function mount(el, shellCtx, {focus = false, state = 'home', opened = false, reload = false} = {}) {
+export async function mount(el, shellCtx, {focus = false, state = 'home', opened = false, reload = false, arg = null} = {}) {
   ctx = shellCtx;
   shellState = state;
   const key = opened ? '' : garmin.keyIn(root);
@@ -719,14 +729,16 @@ export async function mount(el, shellCtx, {focus = false, state = 'home', opened
     el.addEventListener('submit', garmin.onSubmit);
     el.addEventListener('input', garmin.onInput);
   }
-  if (opened) { S.body = {}; S.draft = {}; copy = unasked(); erases.asked = false; }
+  if (opened) { S.body = {}; S.draft = {}; copy = unasked(); erases.asked = false; toGarmin = arg === 'garmin'; }
   garmin.mount({opened, reload});
   render({focus, key});
+  // After the shell has put the focus on the screen's heading.
+  if (toGarmin) Promise.resolve().then(leadToGarmin);
   if (state === 'home' && !copy.asked) askCopy();
   if (state === 'home' && (reload || !erases.asked)) readErases().catch(() => {});
   if (state === 'home' && (focus || reload || !S.loaded || S.failed)) {
     const drawn = await load();
-    if (drawn !== false) render();
+    if (drawn !== false) { render(); leadToGarmin(); }
   }
 }
 
@@ -736,6 +748,7 @@ export function reset() {
   S = fresh();
   copy = unasked();
   erases = unread();
+  toGarmin = false;
 }
 
 // After an erase or an undo: nothing read before it may show again.

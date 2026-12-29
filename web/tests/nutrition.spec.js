@@ -23,10 +23,10 @@ function meal(id, date, utc, kcal, o = {}) {
 const avg = (photo, typed) => ({photo: {count: photo[0], meanKcal: photo[1], meanAbsKcal: Math.abs(photo[1])}, typed: {count: typed[0], meanKcal: typed[1], meanAbsKcal: Math.abs(typed[1])}});
 
 // A fake service: meals by id, targets per date (fast dates have no energy shortfall), PUT and DELETE change the store.
-async function setup(page, {meals = [], fast = [], ai = avg([0, 0], [0, 0]), targets = true} = {}) {
+async function setup(page, {meals = [], fast = [], ai = avg([0, 0], [0, 0]), targets = true, training = {}} = {}) {
   await page.clock.setFixedTime(NOW);
   const store = new Map(meals.map(m => [m.id, m]));
-  const calls = {put: [], del: [], proposals: 0, days: 0, holdDays: null, daysStatus: 200, answer: null};
+  const calls = {put: [], del: [], proposals: 0, days: 0, holdDays: null, daysStatus: 200, answer: null, targets, training};
   const dateOf = m => new Date(Date.parse(m.eatenAt) + 3600000).toISOString().slice(0, 10);
   await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => json(route, 200, {heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: ZONE}));
@@ -43,8 +43,8 @@ async function setup(page, {meals = [], fast = [], ai = avg([0, 0], [0, 0]), tar
     await calls.holdDays;
     return json(route, daysStatus, body);
   });
-  await page.route('**/api/nutrition/targets?*', route => targets
-    ? json(route, 200, WEEK.map(date => ({date, dayType: 'easy', goalPhase: 'staySteady', fast: fast.includes(date), kcal: 2400, proteinG: 60, fatG: 27, carbsG: 150, restingKcal: 1750, activityKcal: 300, activitySource: 'planned', weightKg: 80, weightDate: '2026-12-20', settingsId: null})))
+  await page.route('**/api/nutrition/targets?*', route => calls.targets
+    ? json(route, 200, WEEK.filter(date => calls.training[date] !== null).map(date => ({date, dayType: 'easy', goalPhase: 'staySteady', fast: fast.includes(date), kcal: 2400, proteinG: 60, fatG: 27, carbsG: 150, restingKcal: 1750, activityKcal: 300, activitySource: 'planned', plannedActivityKcal: 300, recordedActivityKcal: 0, dayComplete: date < TODAY, weightKg: 80, weightDate: '2026-12-20', settingsId: null, ...calls.training[date]})))
     : json(route, 404, {}));
   await page.route('**/api/nutrition/ai-error', route => json(route, 200, ai));
   await page.route('**/api/nutrition/meals/*', route => {
@@ -127,6 +127,46 @@ for (const width of [375, 1440]) {
       await expect(level.locator('.te-past')).toContainText('+300');
       await expect(level.locator('.te-past')).toContainText('kcal over the top end');
       await axe(page);
+    });
+
+    test('the line under the date names the training energy in the shown day’s target and its source (R126)', async ({page}) => {
+      const recorded = (kcal, o) => ({activityKcal: kcal, activitySource: 'recorded', recordedActivityKcal: kcal, ...o});
+      const calls = await setup(page, {training: {
+        [TODAY]: {activityKcal: 600, plannedActivityKcal: 600, recordedActivityKcal: 64},
+        '2026-12-20': recorded(1284, {plannedActivityKcal: 600}), '2026-12-19': recorded(180), '2026-12-18': recorded(438, {dayComplete: false}), '2026-12-17': null,
+      }});
+      await open(page);
+      const line = page.locator('#nu-part .top > .nu-sub + p');
+      await expect(line).toHaveText('Training in this target: 600 kcal, planned. 64 kcal recorded so far.');
+      await axe(page);
+      for (const [label, text] of [
+        ['Mon 21 Dec', '300 kcal, planned. Nothing was recorded.'], ['Sun 20 Dec', '1,284 kcal, recorded. Planned: 600 kcal.'],
+        ['Sat 19 Dec', '180 kcal, recorded. Planned: 300 kcal.'], ['Fri 18 Dec', '438 kcal, recorded. More than the 300 kcal planned.'],
+      ]) {
+        await day(page, label).click();
+        await expect(line).toHaveText(`Training in this target: ${text}`);
+      }
+      await axe(page);
+      await day(page, 'Thu 17 Dec').click();
+      await expect(page.getByText('No target for this day yet.')).toBeVisible();
+      await expect(page.getByText('Training in this target')).toHaveCount(0);
+
+      calls.training = {[TODAY]: recorded(720, {kcal: 2520, plannedActivityKcal: 600})};
+      await goTo(page, 'Today');
+      await goTo(page, 'Nutrition');
+      await day(page, 'Tue 22 Dec').click();
+      await expect(line).toHaveText('Training in this target: 720 kcal, recorded. More than the 600 kcal planned.');
+      await expect(page.locator('#n-day')).toHaveAccessibleName('Energy: 0 of 2,520 kilocalories counted');
+      calls.training = {};
+      await goTo(page, 'Today');
+      await goTo(page, 'Nutrition');
+      await expect(line).toHaveText('Training in this target: 300 kcal, planned. No activity from your watch yet.');
+
+      calls.targets = false;
+      await goTo(page, 'Today');
+      await goTo(page, 'Nutrition');
+      await expect(page.getByText('No target for this day yet.')).toBeVisible();
+      await expect(page.getByText('Training in this target')).toHaveCount(0);
     });
 
     test('a fast day with no meals shows "Fast", not a shortfall; a fast day with meals says so (R28, AE4)', async ({page}) => {
@@ -505,6 +545,7 @@ test('no sideways overflow at any width; week, level and meals stand side by sid
       expect(macros.y).toBeGreaterThanOrEqual(meals.bottom);
       expect((await page.locator('.te-week').boundingBox()).height).toBe(128);
     }
-    expect(await page.locator('.te-day').evaluateAll(all => all.map(el => getComputedStyle(el, '::before').content)), `at ${width}`).toEqual(WEEK.map((date, i) => i === 5 ? '"Fast"' : width < 1200 ? 'none' : i === 6 ? '"1,800"' : '"0"'));
+    // Found and read in one step: the screen draws its days anew when the width passes 1200 px.
+    expect(await page.evaluate(() => [...document.querySelectorAll('.te-day')].map(el => getComputedStyle(el, '::before').content)), `at ${width}`).toEqual(WEEK.map((date, i) => i === 5 ? '"Fast"' : width < 1200 ? 'none' : i === 6 ? '"1,800"' : '"0"'));
   }
 });

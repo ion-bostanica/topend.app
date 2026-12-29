@@ -119,19 +119,19 @@ public class TargetsService implements TargetsUseCase {
 	public Mono<List<DayTarget>> targets(LocalDate from, LocalDate to) {
 		return this.profiles.latest()
 			.switchIfEmpty(Mono.error(NoProfile::new))
-			.flatMap(profile -> Flux.fromStream(from.datesUntil(to.plusDays(1)))
-				.concatMap(date -> target(date, profile))
-				.collectList());
+			.flatMap(profile -> this.activities.recordedBetween(from, to)
+				.flatMap(recorded -> Flux.fromStream(from.datesUntil(to.plusDays(1)))
+					.concatMap(
+							date -> target(date, profile, recorded.getOrDefault(date, DayTarget.Recorded.NOTHING)))
+					.collectList()));
 	}
 
-	private Mono<DayTarget> target(LocalDate date, Profile profile) {
+	private Mono<DayTarget> target(LocalDate date, Profile profile, DayTarget.Recorded recorded) {
 		return this.settings.inEffectOn(date)
 			.defaultIfEmpty(TargetSettings.DEFAULTS)
 			.flatMap(inEffect -> this.weights.weightOn(date)
 				.defaultIfEmpty(new DayTarget.BodyWeight(profile.weightKg(), profile.weightDate()))
-				.zipWith(this.activities.energyOn(date, inEffect.dayTypeOn(date), inEffect))
-				.map(weightAndActivity -> TargetEngine.target(date, profile, inEffect, weightAndActivity.getT1(),
-						weightAndActivity.getT2())));
+				.map(weight -> TargetEngine.target(date, profile, inEffect, weight, recorded)));
 	}
 
 	private static Settings view(TargetSettings current) {

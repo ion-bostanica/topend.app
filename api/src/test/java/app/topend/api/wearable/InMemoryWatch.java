@@ -3,6 +3,7 @@ package app.topend.api.wearable;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -78,6 +79,14 @@ public class InMemoryWatch {
 	};
 
 	public final ActivityStore activityStore = new ActivityStore() {
+
+		@Override
+		public Flux<SavedActivity> between(LocalDate from, LocalDate to) {
+			return Flux.defer(() -> Flux.fromStream(InMemoryWatch.this.activities.values()
+				.stream()
+				.filter(each -> !each.activity().day().isBefore(from) && !each.activity().day().isAfter(to))
+				.sorted(Comparator.comparing((SavedActivity each) -> each.activity().start()))));
+		}
 
 		@Override
 		public Mono<Void> save(Collection<SavedActivity> saved) {
