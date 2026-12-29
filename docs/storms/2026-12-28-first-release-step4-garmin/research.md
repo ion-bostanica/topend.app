@@ -22,12 +22,15 @@ The column names of a Body Battery report (`bodyBatteryValueDescriptorDTOList`) 
 |---|---|---|
 | Sleep: start, end, deep, light, REM, awake, naps, score, SpO2, respiration, stress | `/sleep-service/sleep/dailySleepSummariesByDate` | 31 days |
 | HRV of the night, weekly average, baseline, status | `/hrv-service/hrv/daily/{from}/{to}` | not stated |
-| Body Battery on waking (`bodyBatteryAtWakeTime`) | `/usersummary-service/usersummary/daily` | 1 day |
+| Body Battery on waking (`bodyBatteryAtWakeTime`) | `/usersummary-service/usersummary/daily?calendarDate={date}` | 1 day |
+| Body Battery at bedtime (`bodyBattery.endOfDayValue`, "Latest Body Battery value prior to sleep", with the day before the night ends) | `/usersummary-service/v2/dailysummaries` | 1 year |
 | Body Battery readings of the day (`bodyBatteryValuesArray`; the one nearest the start of the night is "at bedtime") | `/wellness-service/wellness/bodyBattery/reports/daily` | 31 days |
 | Proof that the watch sent data for a day (`includesWellnessData`) | `/usersummary-service/v2/dailysummaries` | 1 year |
 | Resting heart rate, active calories, stress of the day | `/usersummary-service/v2/dailysummaries` | 1 year |
 | Activities: type, start, duration, distance, calories, resting calories, heart rate, training load, training effect, zones | `/activitylist-service/activities/search/activities` | pages, 99 by default |
 | VO2 max | `/metrics-service/metrics/maxmet/daily/{from}/{to}` | not stated |
+
+The Body Battery report holds no readings for older days: on 2026-12-29 no night before August 2026 had a value from it. Whether the other two fields go back further was not seen in an answer. Their names and `calendarDate` were read on 2026-12-29 in the copy of Garmin's OpenAPI file that the npm package `@likenttt/connect-personal-api-ts` 0.1.0 carries (`spec/openapi.json`), because Garmin's page could not be reached from the build.
 
 ### What it does not offer
 

@@ -127,7 +127,7 @@ class WatchDaysControllerTest {
 				part(entry, "hrv", Hrv.class), part(entry, "bodyBattery", BodyBattery.class),
 				part(entry, "restingHeartRate", Integer.class));
 		this.watch.stores.dayStore
-			.save(List.of(new SavedDay(day, true, entry.get("complete").asBoolean(), savedAt)))
+			.save(List.of(new SavedDay(day, true, entry.get("complete").asBoolean(), savedAt, false)))
 			.block();
 		entry.get("activities").forEach(each -> {
 			Instant start = part(each, "start", Instant.class);
@@ -165,8 +165,8 @@ class WatchDaysControllerTest {
 		Instant savedAt = Instant.parse("2026-12-27T06:05:00Z");
 		this.watch.stores.dayStore
 			.save(List.of(
-					new SavedDay(new WatchDay(from.plusDays(1), null, null, null, null, 54), true, true, savedAt),
-					new SavedDay(WatchDay.empty(from.plusDays(2)), false, true, savedAt)))
+					new SavedDay(new WatchDay(from.plusDays(1), null, null, null, null, 54), true, true, savedAt, false),
+					new SavedDay(WatchDay.empty(from.plusDays(2)), false, true, savedAt, false)))
 			.block();
 
 		JsonNode answer = this.json.readTree(days(from, from.plusDays(6)));

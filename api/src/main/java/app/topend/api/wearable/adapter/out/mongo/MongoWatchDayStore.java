@@ -13,6 +13,7 @@ import app.topend.api.wearable.domain.Hrv;
 import app.topend.api.wearable.domain.Night;
 import app.topend.api.wearable.domain.SavedDay;
 import app.topend.api.wearable.domain.WatchDay;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.mongodb.client.result.DeleteResult;
 import org.bson.Document;
 import org.springframework.data.annotation.Id;
@@ -37,20 +38,26 @@ public class MongoWatchDayStore implements WatchDayStore, Records {
 		this.mongo = mongo;
 	}
 
-	/** Dates are text, so that no time zone can move them. */
+	/**
+	 * Dates are text, so that no time zone can move them.
+	 *
+	 * @param batteryAsked for the sync only; left out unless true, as in every document from before it
+	 */
 	record DayDocument(@Id String date, String source, Night night, Integer napMin, Hrv hrv, BodyBattery bodyBattery,
-			Integer restingHeartRate, boolean watchData, boolean complete, Instant savedAt) {
+			Integer restingHeartRate, boolean watchData, boolean complete, Instant savedAt,
+			@JsonIgnore Boolean batteryAsked) {
 
 		static DayDocument of(SavedDay saved) {
 			WatchDay day = saved.day();
 			return new DayDocument(day.date().toString(), MongoActivityStore.SOURCE, day.night(), day.napMin(),
 					day.hrv(), day.bodyBattery(), day.restingHeartRate(), saved.watchData(), saved.complete(),
-					saved.savedAt());
+					saved.savedAt(), saved.batteryAsked() ? true : null);
 		}
 
 		SavedDay saved() {
 			return new SavedDay(new WatchDay(LocalDate.parse(this.date), this.night, this.napMin, this.hrv,
-					this.bodyBattery, this.restingHeartRate), this.watchData, this.complete, this.savedAt);
+					this.bodyBattery, this.restingHeartRate), this.watchData, this.complete, this.savedAt,
+					Boolean.TRUE.equals(this.batteryAsked));
 		}
 
 	}
@@ -68,6 +75,22 @@ public class MongoWatchDayStore implements WatchDayStore, Records {
 	@Override
 	public Flux<LocalDate> incomplete() {
 		return dates(Query.query(Criteria.where("complete").is(false)).with(Sort.by("_id").descending()));
+	}
+
+	@Override
+	public Flux<SavedDay> withoutBattery(LocalDate last) {
+		return this.mongo
+			.find(Query
+				.query(Criteria.where("_id")
+					.lte(last.toString())
+					.and("night")
+					.ne(null)
+					.and("batteryAsked")
+					.ne(true)
+					.orOperator(Criteria.where("bodyBattery.atBedtime").is(null),
+							Criteria.where("bodyBattery.onWaking").is(null)))
+				.with(Sort.by("_id").descending()), DayDocument.class, DAYS)
+			.map(DayDocument::saved);
 	}
 
 	@Override

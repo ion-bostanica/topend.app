@@ -17,6 +17,7 @@ import app.topend.api.wearable.application.SyncGate.Pass;
 import app.topend.api.wearable.application.WatchRecords.Piece;
 import app.topend.api.wearable.application.port.out.OwnerZone;
 import app.topend.api.wearable.application.port.out.WatchSource;
+import app.topend.api.wearable.application.port.out.WatchSource.Gap;
 import app.topend.api.wearable.domain.SyncState;
 import app.topend.api.wearable.domain.SyncState.End;
 import app.topend.api.wearable.domain.SyncState.Trouble;
@@ -32,8 +33,8 @@ import reactor.core.scheduler.Schedulers;
 /**
  * The one run of the sync (R120). It fetches piece by piece: today and yesterday, then the days asked
  * for by their date (R125), then the earlier days that are not complete, then the days that were never
- * saved, newest first. Before each piece it looks again at what was asked for meanwhile. Logs hold no
- * key and no value of a day.
+ * saved, then the Body Battery that saved nights lack, newest first. Before each piece it looks again
+ * at what was asked for meanwhile. Logs hold no key and no value of a day.
  */
 @Component
 public class SyncRun {
@@ -72,6 +73,10 @@ public class SyncRun {
 	private static final class Round {
 
 		private final Set<LocalDate> fetched = new HashSet<>();
+
+		private final Set<LocalDate> batteryAsked = new HashSet<>();
+
+		private boolean batteryDone;
 
 		private Pass pass;
 
@@ -267,7 +272,7 @@ public class SyncRun {
 			if (round.worked) {
 				return newest(round, this.records.neverSaved(state.firstDay(), today).collectList())
 					.flatMap(range -> fetch(round, range, today))
-					.defaultIfEmpty(Next.nothingLeft);
+					.switchIfEmpty(Mono.defer(() -> addBattery(round, today)));
 			}
 			return newest(round, this.records.incomplete().collectList())
 				.flatMap(range -> fetch(round, range, today))
@@ -327,6 +332,57 @@ public class SyncRun {
 			}
 			return Mono.just(Next.goOn);
 		});
+	}
+
+	/** A failure here is no trouble of the sync: everything else came whole. */
+	private Mono<Next> addBattery(Round round, LocalDate today) {
+		if (round.batteryDone) {
+			return Mono.just(Next.nothingLeft);
+		}
+		return this.records.batteryGaps(today)
+			.filter(gap -> !round.batteryAsked.contains(gap.date()))
+			.collectList()
+			.flatMap(left -> {
+				if (left.isEmpty()) {
+					return Mono.just(Next.nothingLeft);
+				}
+				if (this.pauseDue) {
+					this.pauseDue = false;
+					return Mono.delay(this.pause).thenReturn(Next.goOn);
+				}
+				if (waits()) {
+					return failed(round, Trouble.limited, Set.of(), this.waitUntil);
+				}
+				LocalDate newest = left.getFirst().date();
+				List<Gap> gaps = left.stream()
+					.takeWhile(gap -> gap.date().isAfter(newest.minusDays(DAYS_PER_PIECE)))
+					.toList();
+				return this.source.levels(round.pass.key(), gaps).flatMap(levels -> saveBattery(round, gaps, levels));
+			});
+	}
+
+	private Mono<Next> saveBattery(Round round, List<Gap> gaps, WatchSource.Levels levels) {
+		return this.records.addBattery(round.pass, gaps.getLast().date(), gaps.getFirst().date(), levels)
+			.flatMap(saved -> {
+				if (!saved) {
+					return Mono.just(Next.ended);
+				}
+				gaps.forEach(gap -> round.batteryAsked.add(gap.date()));
+				this.pauseDue = true;
+				return switch (levels.ended()) {
+					case null -> Mono.just(Next.goOn);
+					case WatchSource.Limited limited -> {
+						this.waitUntil = limited.until();
+						yield failed(round, Trouble.limited, Set.of(), limited.until());
+					}
+					case WatchSource.Refused refused -> failed(round, Trouble.refused, Set.of(), null);
+					case WatchSource.Unreachable unreachable -> {
+						round.batteryDone = true;
+						yield Mono.just(Next.nothingLeft);
+					}
+					case WatchSource.Read read -> throw new IllegalStateException("levels end with no reading");
+				};
+			});
 	}
 
 	private Instant inAnHour() {

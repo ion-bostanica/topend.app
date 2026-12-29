@@ -31,6 +31,7 @@ import org.springframework.data.mongodb.core.convert.MappingMongoConverter;
 import org.springframework.data.mongodb.core.convert.MongoCustomConversions;
 import org.springframework.data.mongodb.core.convert.NoOpDbRefResolver;
 import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -63,13 +64,26 @@ class WatchDocumentTest {
 	@Test
 	void aDayReadsBackAsItWasSavedWithItsDateAsTheKey() {
 		SavedDay whole = new SavedDay(new WatchDay(DAY, new Night(NOW.minusSeconds(60), NOW, 1, 0, 0, 0, 0, 80), 10,
-				new Hrv(48, 40, 60, "A_NEW_WORD"), new BodyBattery(null, 85), 52), true, true, NOW);
+				new Hrv(48, 40, 60, "A_NEW_WORD"), new BodyBattery(null, 85), 52), true, true, NOW, true);
 
-		for (SavedDay day : List.of(whole, new SavedDay(WatchDay.empty(DAY), false, false, NOW))) {
+		for (SavedDay day : List.of(whole, new SavedDay(WatchDay.empty(DAY), false, false, NOW, false))) {
 			Document document = written(DayDocument.of(day));
 			assertThat(document).containsEntry("_id", "2026-12-27").containsEntry("source", "garmin");
 			assertThat(this.converter.read(DayDocument.class, document).saved()).isEqualTo(day);
 		}
+	}
+
+	@Test
+	void theMarkOfAnAskedNightIsLeftOutOfOlderDocumentsAndOfTheExport() {
+		SavedDay day = new SavedDay(WatchDay.empty(DAY), true, true, NOW, false);
+		Document older = written(DayDocument.of(day));
+		assertThat(older).doesNotContainKey("batteryAsked");
+		assertThat(this.converter.read(DayDocument.class, older).saved()).isEqualTo(day);
+
+		DayDocument asked = DayDocument.of(day.withBattery(null, true));
+		assertThat(written(asked)).containsEntry("batteryAsked", true);
+		assertThat(JsonMapper.builder().build().valueToTree(asked).propertyNames()).contains("savedAt", "complete")
+			.doesNotContain("batteryAsked");
 	}
 
 	@Test
