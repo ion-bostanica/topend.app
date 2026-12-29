@@ -363,3 +363,6 @@ session: 46963ab3-4cd2-4420-8797-35368d78c097
 ## 📌 2026-12-29T16:33Z — CLAIM — Ion Bostanica (Europe/Chisinau)
 session: f24a9a37-8afd-4efc-ab1e-42b8e620674e
 - claimed: wave/first-release-step5-goals — branch wave/first-release-step5-goals — step S5 of the first release: goals, habits and dependency tracking
+
+## 📌 2026-12-29T16:33Z — CLAIM — Ion Bostanica (Europe/Chisinau)
+- released: wave/first-release-step4-garmin — branch wave/first-release-step4-garmin — done
