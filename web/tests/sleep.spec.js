@@ -70,8 +70,8 @@ const comeBack = page => page.evaluate(() => { document.dispatchEvent(new Event(
 
 async function goTo(page) {
   await page.goto('/');
-  await tab(page, 'Sleep & training').click();
-  await expect(title(page)).toHaveText('Sleep and training');
+  await tab(page, 'Body').click();
+  await expect(title(page)).toHaveText('Body');
 }
 async function open(page) {
   await goTo(page);
@@ -292,7 +292,7 @@ const STATES = {
     await expect(title(page)).toHaveText('Today');
     await page.context().setOffline(true);
     await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'offline');
-    await tab(page, 'Sleep & training').click();
+    await tab(page, 'Body').click();
     await expect(part(page)).toContainText('Your nights and activities show when you’re back online.');
     expect([service.reads, service.garmin]).toEqual([[], 0]);
   }},
@@ -520,7 +520,7 @@ test('a session that ended leads to the sign-in, and nothing read before it is s
     screen.mount(el, {say() {}, toast() {}, api: () => new Promise(() => {})}, {state: 'home', focus: true});
     return el.textContent;
   });
-  expect(held).toBe('Sleep and trainingLoading');
+  expect(held).toBe('BodyLoading');
 });
 
 test('after an erase or an undo the days are read again', async ({page}) => {
@@ -656,7 +656,7 @@ test('leaving the tab ends the asking; coming back shows how it stands now', asy
   await page.waitForTimeout(2500);
   expect(service.garmin).toBe(left);
   service.end({trouble: 'limited', againAt: '2026-12-28T13:05:00Z'});
-  await tab(page, 'Sleep & training').click();
+  await tab(page, 'Body').click();
   await expect(region(page, NOTES.limited)).toBeVisible();
   await expect(toast(page)).toHaveCount(0);
 });

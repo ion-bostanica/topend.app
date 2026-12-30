@@ -9,7 +9,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 /**
  * The watch's module reads the profile's time zone, hands nutrition the recorded energy of a day and hands its
- * records to export and erase.
+ * records to export and erase. Goals alone read it (ADR 0024).
  */
 class WearableModuleTest {
 
@@ -68,9 +68,9 @@ class WearableModuleTest {
 	}
 
 	@Test
-	void nobodyKnowsTheWatch() {
+	void onlyGoalsKnowTheWatch() {
 		noClasses().that()
-			.resideOutsideOfPackage("app.topend.api.wearable..")
+			.resideOutsideOfPackages("app.topend.api.wearable..", "app.topend.api.goals..")
 			.should()
 			.dependOnClassesThat()
 			.resideInAPackage("app.topend.api.wearable..")

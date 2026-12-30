@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import app.topend.api.device.DeviceRecord;
+
 /**
  * A logged use of an as-needed plan or routine, one record per change of it (R93).
  *

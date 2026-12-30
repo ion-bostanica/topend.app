@@ -1,9 +1,10 @@
 import * as pending from './pending.js';
-import {toWall, deviceZone, btn, plural, keyOf, applyVars, keptWhere, esc as escaped} from './log.js';
+import * as weigh from './weigh.js';
+import * as goals from './goals.js';
+import {toWall, deviceZone, btn, plural, keyOf, applyVars, keptWhere, dialogs, day as dayOn, longDay as longDayOn, esc as escaped} from './log.js';
 
 const PARTS = [['morning', 'Morning', 'in the morning'], ['midday', 'Midday', 'at midday'], ['evening', 'Evening', 'in the evening'], ['bedtime', 'Bedtime', 'at bedtime']];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const UNITS = {tablet: 'tablets', capsule: 'capsules', drop: 'drops', puff: 'puffs'};
 const WEEK = 7;
 const ASKS = 4;
@@ -14,17 +15,15 @@ let root = null;
 let shellState = 'home';
 let zone = '';
 let S = fresh();
-let dialog = null;
 let dayTimer = 0;
+const sheet = dialogs(() => root);
 // Records the service took: an answer still on its way may be from before one of them and is read again.
 let writes = 0;
-// The items and uses whose records are being sent, one after another.
-const flights = new Map();
 
 // sel: the day the owner chose, '' for today. shown: what was just set, by item or use, until it is settled; tapped: the last of them.
 // foldedFor: the day the folded parts were chosen for; they are chosen when the day is opened, never under the finger.
 function fresh() {
-  return {week: null, older: {}, failed: '', looked: false, sel: '', lines: [], shown: new Map(), tapped: new Map(), last: {}, open: {}, late: {}, folds: {}, folded: {}, foldedFor: '', asked: 0, listed: 0, whole: false};
+  return {week: null, older: {}, failed: '', looked: false, habits: null, habitsFailed: false, habitsAsked: 0, sel: '', lines: [], shown: new Map(), tapped: new Map(), last: {}, open: {}, late: {}, folds: {}, folded: {}, foldedFor: '', asked: 0, listed: 0, whole: false};
 }
 
 // ---------- words and days ----------
@@ -37,12 +36,11 @@ const weekday = date => (utc(date).getUTCDay() + 6) % 7;
 const wall = (at = Date.now()) => toWall(at, zone || deviceZone());
 const deviceDay = () => wall().slice(0, 10);
 const today = () => S.week && !stale() ? S.week.today : deviceDay();
-const day = date => `${utc(date).getUTCDate()} ${MONTHS[utc(date).getUTCMonth()]}${date.slice(0, 4) === today().slice(0, 4) ? '' : ' ' + date.slice(0, 4)}`;
-const longDay = date => `${DAYS[weekday(date)]} ${day(date)}`;
+const day = date => dayOn(date, today());
+const longDay = date => longDayOn(date, today());
 const dose = (amount, unit) => amount ? `${amount} ${amount === 1 ? unit : UNITS[unit] || unit}` : '';
 const often = n => n.schedule === 'daily' ? 'every day' : n.schedule === 'every' ? `every ${n.every} days` : `every ${n.weekdays.length === 1 ? FULL.find(x => x.toUpperCase() === n.weekdays[0]) : DAYS.filter((_, i) => n.weekdays.includes(FULL[i].toUpperCase())).join(', ').replace(/, ([^,]*)$/, ' and $1')}`;
 const back = () => shellState === 'offline' ? 'you’re back online' : 'TopEnd can reach its server';
-const newId = () => crypto.randomUUID ? crypto.randomUUID() : Date.now() + Math.random().toString(16).slice(2);
 
 // ---------- the days as read, with what this device holds on top ----------
 // The device's day has moved on since the list was read, so the list is no longer today's.
@@ -50,9 +48,12 @@ const stale = () => !!S.week && S.week.seen !== deviceDay();
 const shownDay = () => S.sel || (S.week ? S.week.today : deviceDay());
 const dayOf = date => S.week?.days.find(d => d.date === date) || S.older[date] || null;
 const isToday = date => !!S.week && !stale() && date === S.week.today;
+const habitsOld = () => !!S.habits && S.habits.seen !== deviceDay();
 
-const careLines = () => S.lines.filter(l => pending.CARE.includes(l.kind) && l.detail?.date);
-const waiting = () => careLines().filter(l => !l.refused && !S.shown.has(l.about)).map(l => ({...l, kept: true}));
+// The entries of a goal or habit name their day differently (goals.js).
+const dated = l => !!(l.detail?.date || l.detail?.day);
+const entryLines = () => S.lines.filter(l => pending.ENTRIES.includes(l.kind) && dated(l));
+const waiting = () => entryLines().filter(l => !l.refused && !S.shown.has(l.about)).map(l => ({...l, kept: true}));
 const held = () => [...waiting(), ...S.shown.values()];
 
 const aboutMark = (it, date) => `${it.plan} ${date} ${it.part}`;
@@ -131,10 +132,11 @@ function partsHtml(items) {
 }
 
 // ---------- not sent yet ----------
-function mealLine(m) {
-  const at = wall(Date.parse(m.takenAt)), on = at.slice(0, 10);
-  return {id: m.id, what: m.kind === 'photo' ? 'Meal photo' : `Meal: “${m.text}”`, sub: on === deviceDay() ? `Made at ${at.slice(11)}` : `Made ${longDay(on)} at ${at.slice(11)}`, no: ''};
+function madeOn(iso) {
+  const at = wall(Date.parse(iso)), on = at.slice(0, 10);
+  return on === deviceDay() ? `Made at ${at.slice(11)}` : `Made ${longDay(on)} at ${at.slice(11)}`;
 }
+const mealLine = m => ({id: m.id, what: m.kind === 'photo' ? 'Meal photo' : `Meal: “${m.text}”`, sub: madeOn(m.takenAt), no: ''});
 
 const NO = {
   notDue: d => `Not accepted. ${d.name} is not due on that day any more.`,
@@ -142,15 +144,17 @@ const NO = {
   gone: d => `Not accepted. ${d.name} was removed or erased.`,
   ahead: () => 'Not accepted. That time is still ahead.',
 };
-const whatOf = l => l.kind === 'mark' ? `${l.detail.name}, ${sayMark(l.state)}` : `${l.detail.name}, ${l.state ? l.state.time : `${l.before?.time || l.detail.time} removed`}`;
+const OF_GOALS = ['weigh', 'tick', 'number', 'session'];
+const whatOf = l => OF_GOALS.includes(l.kind) ? goals.whatOf(l, deviceDay()) : l.kind === 'mark' ? `${l.detail.name}, ${sayMark(l.state)}` : `${l.detail.name}, ${l.state ? l.state.time : `${l.before?.time || l.detail.time} removed`}`;
 
-function careLine(l) {
+function entryLine(l) {
+  if (OF_GOALS.includes(l.kind)) return {id: l.id, what: whatOf(l), sub: madeOn(l.takenAt), no: goals.refusalOf(l)};
   const {date} = l.detail, at = wall(Date.parse(l.takenAt)), on = at.slice(0, 10), day = date === deviceDay() ? 'today' : longDay(date);
   const sub = l.kind === 'use' ? `As needed, ${day}` : `For ${day}, made ${on === date || on === deviceDay() ? '' : `on ${longDay(on)} `}at ${at.slice(11)}`;
   return {id: l.id, what: whatOf(l), sub, no: l.refused && (NO[l.refused] || (() => 'Not accepted. TopEnd can’t save it as it is.'))(l.detail)};
 }
 
-const unsentLines = () => S.lines.flatMap(l => pending.MEALS.includes(l.kind) ? [mealLine(l)] : l.detail?.date && !S.shown.has(l.about) ? [careLine(l)] : []);
+const unsentLines = () => S.lines.flatMap(l => pending.MEALS.includes(l.kind) ? [mealLine(l)] : dated(l) && !S.shown.has(l.about) ? [entryLine(l)] : []);
 
 function unsentHtml() {
   const lines = unsentLines(), open = lines.filter(l => !l.no).length, off = shellState === 'offline';
@@ -158,6 +162,39 @@ function unsentHtml() {
   const rows = lines.map(l => `<div class="s1-row"><div><strong>${esc(l.what)}</strong><br><span class="te-small te-soft">${esc(l.sub)}</span>${l.no ? `<p class="ca-err">${esc(l.no)}</p>` : ''}</div><div class="te-row">${l.no ? '' : act('Send', 'td-send', ' te-btn--small te-btn--primary', l.id, `${off ? ' disabled' : ''} aria-label="Send ${esc(l.what)}"`)}${act('Discard', 'td-drop', ' te-btn--small', l.id, ` aria-label="Discard ${esc(l.what)}"`)}</div></div>`).join('');
   return `<section class="s1-note" aria-labelledby="us-h"><h2 id="us-h">Not sent yet</h2><p class="te-small te-soft">${keptWhere(S.lines)}</p>${rows}${open > 1 && !off ? `<div class="te-row">${act(`Send all ${open}`, 'td-send-all', ' te-btn--small')}</div>` : ''}</section>`;
 }
+
+// ---------- habits ----------
+const ticked = (h, i) => {
+  const about = goals.aboutTick(h.id, shift(h.week.from, i)), own = S.shown.get(about) || waiting().find(l => l.about === about);
+  return own ? !!own.state : h.week.days[i] === 'held';
+};
+// The week as the service answered it; one ticked by hand is counted again with what this device holds on top.
+function weekNow(h) {
+  if (h.measure !== 'tick') return h.week;
+  const {from, want, state} = h.week, all = h.week.days.map((_, i) => ticked(h, i)), count = all.filter(Boolean).length, left = all.filter((on, i) => !on && shift(from, i) >= S.habits.today).length;
+  return {...h.week, count, left, state: count >= want ? 'kept' : ['missed', 'none'].includes(state) && count + left < want ? state : 'run'};
+}
+const dayIn = h => Math.round((utc(S.habits.today) - utc(h.week.from)) / 86400000);
+// Fits the circle: 14,200 reads 14.2K.
+const short = v => (+v).toLocaleString('en-US', {notation: 'compact', maximumSignificantDigits: 3});
+
+function habitRow(h) {
+  const w = weekNow(h), text = esc(goals.textOf(h)), on = h.measure === 'tick' && ticked(h, dayIn(h));
+  const box = h.measure === 'tick' ? `<button class="td-check" type="button" data-act="td-tick" data-id="${esc(h.id)}" aria-pressed="${on}" aria-label="${habitsOld() ? `Done: ${text}, ${longDay(S.habits.today)}` : `Done today: ${text}`}">${on ? ICON.done : ''}</button>` : `<span class="go-auto" role="img" aria-label="TopEnd checks it">${short(w.count)}</span>`;
+  return `<li class="td-item">${box}<div><h3>${text}</h3><p>${h.reason ? 'No new data' : esc(goals.weekSub(h, w))}</p></div>${shellState === 'home' ? link('Open', 'td-habit', h.id, `Open ${goals.textOf(h)}`) : ''}</li>`;
+}
+
+function habitsHtml() {
+  if (S.sel && !isToday(S.sel)) return '';
+  if (!S.habits) return S.habitsFailed ? `<section class="s1-note"><h2>Habits could not load.</h2><div class="te-row">${act('Load again', 'td-habits', ' te-btn--primary te-btn--small')}</div></section>` : '';
+  const {habits, today: date} = S.habits, away = shellState !== 'home', rows = habits.filter(h => !away || h.measure === 'tick').map(habitRow).join('');
+  if (!habits.length) return '';
+  return `<section class="te-stack" aria-labelledby="hb-h"><div class="td-head"><h2 class="heading" id="hb-h">Habits</h2><span class="te-small te-soft">${habitsOld() ? longDay(date) : 'This week'}</span></div>${rows ? `<ul class="td-items">${rows}</ul>` : ''}${away ? `<div class="te-pad"><p class="te-small te-soft">The habits TopEnd checks itself show when ${back()}.</p></div>` : ''}</section>`;
+}
+
+// ---------- log ----------
+const LOG = `<section class="go-sec" aria-labelledby="lo-h"><h2 class="heading" id="lo-h">Log</h2><div class="te-row">${btn('Log weight', 'weigh', ' te-btn--small')}</div></section>`;
+const logHtml = () => S.sel && !isToday(S.sel) ? '' : LOG;
 
 // ---------- as needed ----------
 function needRow(e, date) {
@@ -219,10 +256,11 @@ const topHtml = (tag = '') => {
 function waitingHtml() {
   if (shellState !== 'home') {
     if (S.sel) return topHtml() + `<section class="blk"><p class="te-small te-soft">This day shows when ${back()}.</p></section>` + unsentHtml();
-    return topHtml() + (S.looked ? alone(`<section class="s1-note"><h2>No list on this device</h2><p class="te-small te-soft">TopEnd keeps the last list until the end of the next day. Today’s list shows when ${back()}.</p></section>${unsentHtml()}`) : '');
+    return topHtml() + (S.looked ? alone(`<section class="s1-note"><h2>No list on this device</h2><p class="te-small te-soft">TopEnd keeps the last list until the end of the next day. Today’s list shows when ${back()}.</p></section>${unsentHtml()}${habitsHtml()}${LOG}`) : '');
   }
   if (S.failed === 'noZone') return topHtml() + `<section class="s1-note" aria-labelledby="f-h"><h2 id="f-h">No body data or targets.</h2><p class="te-small">Set up TopEnd again to see your day.</p><div class="te-row">${act('Set up', 'td-setup', ' te-btn--primary te-btn--small')}</div></section>` + unsentHtml();
-  if (S.failed) return topHtml() + `<section class="s1-note" aria-labelledby="f-h"><h2 id="f-h">${S.sel ? 'This' : 'Your'} day could not load.</h2><div class="te-row">${act('Load again', 'td-reload', ' te-btn--primary te-btn--small')}</div></section>` + unsentHtml();
+  // Load again reads the habits too, so a failure of theirs is not said beside it.
+  if (S.failed) return topHtml() + `<section class="s1-note" aria-labelledby="f-h"><h2 id="f-h">${S.sel ? 'This' : 'Your'} day could not load.</h2><div class="te-row">${act('Load again', 'td-reload', ' te-btn--primary te-btn--small')}</div></section>` + unsentHtml() + (S.habits ? habitsHtml() : '') + logHtml();
   return topHtml() + SKEL;
 }
 
@@ -241,7 +279,7 @@ function yesterdayHtml() {
 function screenHtml() {
   const date = shownDay();
   if (!S.week || !dayOf(date)) return waitingHtml();
-  if (!S.week.firstDay) return topHtml() + `<div class="te-empty"><b class="te-fig" aria-hidden="true">0</b><h2>Nothing planned yet</h2><p>Add what you take and do. It stands here on the days it is due.</p><div class="te-row">${addPlan()}${act('Add a care routine', 'td-new', '', 'routine')}</div></div>` + (unsentLines().length ? alone(unsentHtml()) : '');
+  if (!S.week.firstDay) return topHtml() + `<div class="te-empty"><b class="te-fig" aria-hidden="true">0</b><h2>Nothing planned yet</h2><p>Add what you take and do. It stands here on the days it is due.</p><div class="te-row">${addPlan()}${act('Add a care routine', 'td-new', '', 'routine')}</div></div>` + alone(unsentHtml() + habitsHtml() + logHtml());
   const items = itemsOn(date), left = items.filter(it => !isMarked(it)).length;
   if (S.foldedFor !== date) {
     S.foldedFor = date;
@@ -249,7 +287,7 @@ function screenHtml() {
   }
   const tag = items.length ? `<span class="te-tag">${left ? `${left} to mark` : 'All marked'}</span>` : '';
   const last = stale() && date === S.week.today ? `<section class="s1-note"><h2>The last list TopEnd read</h2><p class="te-small te-soft">Today’s list shows when ${back()}. A mark here counts for ${longDay(date)}.</p></section>` : '';
-  return topHtml(tag) + `<div class="td-grid"><div class="td-list">${last}${unsentHtml()}${items.length ? partsHtml(items) : nothingDue(date)}${isToday(date) ? yesterdayHtml() : ''}</div>${items.length ? ringHtml(date, items) : ''}${needHtml(date)}${daysHtml(date)}</div>`;
+  return topHtml(tag) + `<div class="td-grid"><div class="td-list">${last}${unsentHtml()}${items.length ? partsHtml(items) : nothingDue(date)}${isToday(date) ? yesterdayHtml() : ''}${habitsHtml()}${logHtml()}</div>${items.length ? ringHtml(date, items) : ''}${needHtml(date)}${daysHtml(date)}</div>`;
 }
 
 // ---------- drawing ----------
@@ -328,20 +366,51 @@ async function load({whole = true} = {}) {
   if (got.day) s.older[got.day.date] = got.day;
 }
 
+// What an opening without a connection needs of the habits ticked by hand: the days wanted, and this week's ticks by date (R159).
+const storeHabits = () => pending.keepList({date: S.habits.today, zone: S.habits.zone, list: S.habits.habits.filter(h => h.measure === 'tick').map(h => ({id: h.id, text: h.text, days: h.week.want, ticks: h.week.days.flatMap((d, i) => d === 'held' ? [shift(h.week.from, i)] : [])}))}, pending.HABITS);
+
+function fromKept({date, zone: tz, list}) {
+  const from = shift(date, -weekday(date));
+  return {today: date, zone: tz, seen: date, habits: list.map(({id, text, days, ticks}) => ({id, text, measure: 'tick', way: 'days', days, reason: null, tick: null,
+    week: {from, state: 'run', want: days, days: Array.from({length: WEEK}, (_, i) => shift(from, i)).map(d => ticks.includes(d) ? 'held' : d < date ? 'not' : 'open')}}))};
+}
+
+// Read beside the days and drawn by itself, so neither waits for the other or fails with it.
+async function readHabits() {
+  const s = S, asked = ++s.habitsAsked, at = writes, old = () => S !== s || s.habitsAsked !== asked;
+  try {
+    const res = await ctx.api('/api/habits/today'), answer = res.ok ? await res.json() : null;
+    if (old()) return;
+    if (writes !== at) { await readHabits(); return; }
+    if (res.status === 409) Object.assign(s, {habits: null, habitsFailed: false});
+    else if (!Array.isArray(answer?.habits)) throw new Error('habits');
+    else {
+      zone = answer.zone;
+      Object.assign(s, {habits: {...answer, seen: deviceDay()}, habitsFailed: false});
+      storeHabits();
+    }
+  } catch (e) {
+    if (e instanceof ctx.SignedOut || old()) return;
+    s.habitsFailed = true;
+  }
+  if (s.week || s.failed) render();
+}
+
 async function refresh(options) {
   const s = S;
+  if (!options) readHabits();
   await load(options);
   if (S === s) render();
 }
 
 // Reads the lines that wait. What was just set is shown from here until its line is written and no send of it runs.
 async function settle() {
-  const s = S, listed = ++s.listed, over = [...s.shown].filter(([about, x]) => x.saved && !flights.has(about));
+  const s = S, listed = ++s.listed, over = [...s.shown].filter(([about, x]) => x.saved && !pending.isSending(about));
   const lines = await pending.list();
   if (S !== s || s.listed !== listed) return;
   s.lines = lines;
-  zone ||= careLines()[0]?.detail.zone || '';
-  for (const [about, x] of over) if (s.shown.get(about) === x && !flights.has(about)) s.shown.delete(about);
+  zone ||= entryLines().map(l => l.detail.zone).find(Boolean) || '';
+  for (const [about, x] of over) if (s.shown.get(about) === x && !pending.isSending(about)) s.shown.delete(about);
 }
 
 async function fill({opened = false} = {}) {
@@ -349,18 +418,21 @@ async function fill({opened = false} = {}) {
   await settle();
   if (S !== s) return;
   if (opened && s.week) { s.foldedFor = ''; render(); }
-  if (shellState === 'home') await load();
-  else if (!s.week) {
-    const kept = await pending.readList();
+  if (shellState === 'home') {
+    readHabits();
+    await load();
+  } else if (!s.week || !s.habits) {
+    const [kept, habits] = await Promise.all([pending.readList(), pending.readList(pending.HABITS)]);
     if (S !== s) return;
     if (kept?.list?.days && !s.week) { s.week = kept.list; zone = kept.zone; }
+    if (Array.isArray(habits?.list) && !s.habits) { zone ||= habits.zone; s.habits = fromKept(habits); }
     s.looked = true;
   }
   if (S === s) render();
 }
 
 // ---------- marks and uses ----------
-function bodyOf(l) {
+function requestOf(l) {
   const {planId, versionId, date, part, time, amount, unit} = l.detail, own = {id: l.id, after: l.after, planId, versionId, date, ageMs: Math.max(0, Date.now() - Date.parse(l.takenAt))};
   if (l.kind === 'mark') return ['/api/care/marks', {...own, part, state: l.state?.state || 'open', steps: l.state?.steps || {}}];
   return ['/api/care/uses', {...own, useId: l.about, ...(l.state || {time, amount, unit}), removed: !l.state}];
@@ -382,51 +454,19 @@ function took(l) {
   if (S.week.days.includes(d)) store();
 }
 
-// true: the service answered. It then holds the record, or refused it. Anything else leaves the line waiting.
-async function deliver(id) {
-  const l = await pending.sending(id);
-  if (!l) return true;
-  const [path, body] = bodyOf(l);
-  let res = null;
-  try {
-    res = await ctx.api(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-  } catch (e) {
-    if (e instanceof ctx.SignedOut) throw e;
-  }
-  if (res?.ok) { await pending.taken(l.id); took(l); return true; }
-  if (res?.status !== 422) return false;
-  const {code} = await res.json().catch(() => ({}));
-  await pending.refused(l.id, code || 'refused');
-  return true;
-}
+pending.sendsWith(['mark', 'use'], {request: requestOf, took});
 
-// Sends the records of one item or use one after another, until none is left or one gets no answer.
-async function send(about) {
-  const going = flights.get(about);
-  if (going) { going.again = true; return going.done; }
-  const flight = {again: true};
-  flights.set(about, flight);
-  flight.done = (async () => {
-    let tried = '';
-    try {
-      while (flight.again) {
-        flight.again = false;
-        const l = (await pending.list(pending.CARE)).find(x => x.about === about && !x.refused);
-        if (!l || l.id === tried) continue;
-        tried = l.id;
-        await deliver(l.id);
-        flight.again = true;
-      }
-    } catch (e) {
-      if (!(e instanceof ctx.SignedOut)) throw e;
-    } finally {
-      flights.delete(about);
-    }
-  })();
-  return flight.done;
-}
+// A tick counts at once, also one made on the habit's own screen.
+goals.whenTaken(l => {
+  writes++;
+  const {of, day: date} = l.detail, h = l.kind === 'tick' && S.habits?.habits.find(x => x.id === of), i = h ? Math.round((utc(date) - utc(h.week.from)) / 86400000) : -1;
+  if (!h || !(i in h.week.days)) return;
+  h.week.days[i] = l.state ? 'held' : date < S.habits.today ? 'not' : 'open';
+  if (date === S.habits.today) h.tick = l.state ? l.id : null;
+  storeHabits();
+});
 
-const lineOf = about => careLines().find(l => l.about === about);
+const lineOf = about => entryLines().find(l => l.about === about);
 
 // Shows the state at once, keeps it on this device and sends it. again: the day has to be read once more after it.
 async function put(entry, before, after, words, again) {
@@ -438,15 +478,23 @@ async function put(entry, before, after, words, again) {
   if (online) ctx.say(`${words}.`);
   await pending.keep({...entry, before, after});
   entry.saved = true;
-  if (online) await send(about);
+  if (online) await pending.send(about, ctx);
   if (S !== s || s.tapped.get(about) !== entry) return;
   await settle();
   if (S !== s || s.tapped.get(about) !== entry) return;
   render();
   const left = lineOf(about);
-  if (left?.refused) ctx.say(careLine(left).no);
+  if (left?.refused) ctx.say(entryLine(left).no);
   else if (!online || left) ctx.say(`${words}${left ? ', kept on this device' : ''}.`);
   if (online && (left?.refused || (again && !left))) await refresh();
+  else if (online && !left && (entry.kind === 'tick' || S.habits?.habits.some(h => h.plan && h.plan === entry.detail.planId))) await readHabits();
+}
+
+function tick(id) {
+  const h = S.habits?.habits.find(x => x.id === id), date = S.habits?.today;
+  if (!h) return;
+  const about = goals.aboutTick(id, date), i = dayIn(h), entry = {kind: 'tick', about, state: ticked(h, i) ? null : {done: true}, takenAt: new Date().toISOString(), detail: {of: id, name: h.text, day: date}};
+  put(entry, h.week.days[i] === 'held' ? {done: true} : null, goals.lastOf(about) || h.tick, whatOf(entry), false);
 }
 
 // id: the plan, the day and the part of an item, and for one step of a routine its id.
@@ -473,64 +521,41 @@ function setUse(e, date, useId, state, words) {
 }
 
 // ---------- the sheet of a use ----------
-function closeDialog({restore = true} = {}) {
-  const el = dialog;
-  if (!el) return;
-  dialog = null;
-  el.close();
-  el.remove();
-  if (restore && root?.isConnected) (seen(el.back) || root.querySelector('#s1-h'))?.focus({preventScroll: true});
-}
-
-function openDialog(title, body) {
-  const el = document.createElement('dialog');
-  el.className = 'sheet-wrap se-dialog';
-  el.back = keyOf(document.activeElement, root);
-  el.setAttribute('aria-labelledby', 'sheet-t');
-  el.innerHTML = `<div class="sheet te-sheet"><div class="te-row te-row--between te-row--nowrap"><h2 class="heading" id="sheet-t">${title}</h2>${act('Close', 'td-close', ' te-btn--small', null, ' id="sheet-x"')}</div>${body}</div>`;
-  el.addEventListener('close', () => { if (dialog === el) closeDialog(); });
-  el.addEventListener('click', e => { if (e.target === el || e.target.closest('#sheet-x')) closeDialog(); });
-  document.body.append(el);
-  dialog = el;
-  el.showModal();
-  el.querySelector('#sheet-x').focus();
-}
-
 function useError(words, input) {
-  const note = dialog.querySelector('#u-e');
+  const note = sheet.el.querySelector('#u-e');
   note.textContent = words;
   note.hidden = false;
-  for (const el of dialog.querySelectorAll('.te-input')) { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }
+  for (const el of sheet.el.querySelectorAll('.te-input')) { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }
   input.setAttribute('aria-invalid', 'true');
   input.setAttribute('aria-describedby', 'u-e');
   input.focus();
 }
 
 function saveUse(e, date, use) {
-  const time = dialog.querySelector('#u-t'), amount = dialog.querySelector('#u-a'), t = time.value.slice(0, 5);
+  const time = sheet.el.querySelector('#u-t'), amount = sheet.el.querySelector('#u-a'), t = time.value.slice(0, 5);
   if (amount && !(+amount.value > 0)) { useError('Enter an amount above 0.', amount); return; }
   if (date === deviceDay() && t > wall().slice(11)) { useError('That time is still ahead.', time); return; }
-  setUse(e, date, use?.useId || newId(), {time: t, amount: amount ? +amount.value : null, unit: amount ? use?.unit || e.unit : null}, `${e.name} logged at ${t}`);
-  closeDialog();
+  setUse(e, date, use?.useId || pending.newId(), {time: t, amount: amount ? +amount.value : null, unit: amount ? use?.unit || e.unit : null}, `${e.name} logged at ${t}`);
+  sheet.close();
 }
 
 function useSheet(e, use) {
   const date = shownDay(), name = esc(e.name), unit = use ? use.unit : e.unit;
   const amount = e.kind === 'routine' ? '' : `<div class="te-field"><label for="u-a">Amount, ${esc(UNITS[unit] || unit)}</label><input class="te-input" id="u-a" type="number" inputmode="decimal" min="0" step="any" value="${use ? use.amount : e.amount}" required></div>`;
-  openDialog(use ? `Change ${name}` : `Log ${name}`, `<form class="te-stack">${amount}<div class="te-field"><label for="u-t">Time, ${isToday(date) ? 'today' : longDay(date)}</label><input class="te-input" id="u-t" type="time" required value="${esc(use ? use.time : wall().slice(11))}"></div><p class="ca-err" id="u-e" role="alert" hidden></p><div class="te-row"><button class="te-btn te-btn--primary" type="submit">${use ? 'Save the change' : 'Log it'}</button>${use ? act('Remove', 'td-use-del', '', null, ` aria-label="Remove ${name} at ${esc(use.time)}"`) : ''}</div></form>`);
-  dialog.addEventListener('submit', ev => { ev.preventDefault(); saveUse(e, date, use); });
-  dialog.querySelector('[data-act="td-use-del"]')?.addEventListener('click', () => { setUse(e, date, use.useId, null, `${e.name} at ${use.time} removed`); closeDialog(); });
+  const box = sheet.open(use ? `Change ${name}` : `Log ${name}`, `<form class="te-stack">${amount}<div class="te-field"><label for="u-t">Time, ${isToday(date) ? 'today' : longDay(date)}</label><input class="te-input" id="u-t" type="time" required value="${esc(use ? use.time : wall().slice(11))}"></div><p class="ca-err" id="u-e" role="alert" hidden></p><div class="te-row"><button class="te-btn te-btn--primary" type="submit">${use ? 'Save the change' : 'Log it'}</button>${use ? act('Remove', 'td-use-del', '', null, ` aria-label="Remove ${name} at ${esc(use.time)}"`) : ''}</div></form>`);
+  box.addEventListener('submit', ev => { ev.preventDefault(); saveUse(e, date, use); });
+  box.querySelector('[data-act="td-use-del"]')?.addEventListener('click', () => { setUse(e, date, use.useId, null, `${e.name} at ${use.time} removed`); sheet.close(); });
 }
 
 // ---------- the list of what is not sent ----------
 async function sendLine(l) {
   const s = S;
-  await send(l.about);
+  await pending.send(l.about, ctx);
   await settle();
   if (S !== s) return false;
   const left = lineOf(l.about);
   if (left && !left.refused) return false;
-  if (!left) ctx.say(`Sent: ${whatOf(l)}.`); else ctx.say(careLine(left).no);
+  if (!left) { if (l.kind === 'weigh') weigh.sent(ctx, l, deviceDay()); ctx.say(`Sent: ${whatOf(l)}.`); } else ctx.say(entryLine(left).no);
   return true;
 }
 
@@ -544,15 +569,15 @@ async function sendOne(id) {
   if (answered) await refresh(); else ctx.say(`Not sent. ${AWAY}`);
 }
 
-// Marks and uses first. A meal needs its proposal checked, so the first one opens in the log screen.
+// Entries first. A meal needs its proposal checked, so the first one opens in the log screen.
 async function sendAll() {
   const s = S;
-  for (const l of careLines().filter(x => !x.refused)) {
+  for (const l of entryLines().filter(x => !x.refused)) {
     const answered = await sendLine(l);
     if (S !== s) return;
     if (!answered) { render(); ctx.say(`Not sent. ${AWAY}`); return; }
   }
-  const meal = S.lines.find(l => pending.MEALS.includes(l.kind)), no = careLines().some(l => l.refused);
+  const meal = S.lines.find(l => pending.MEALS.includes(l.kind)), no = entryLines().some(l => l.refused);
   if (meal && root.isConnected) { ctx.resend(meal.id); return; }
   render({focus: root.contains(document.activeElement)});
   ctx.say(no ? 'Sent. Some were not accepted.' : 'Everything is sent.');
@@ -562,7 +587,7 @@ async function sendAll() {
 async function drop(id) {
   const s = S, l = S.lines.find(x => x.id === id);
   if (!l) return;
-  const {what} = pending.MEALS.includes(l.kind) ? mealLine(l) : careLine(l);
+  const {what} = pending.MEALS.includes(l.kind) ? mealLine(l) : entryLine(l);
   await pending.discard(id).catch(() => {});
   await settle();
   if (S !== s) return;
@@ -583,6 +608,10 @@ function openDay(date) {
   if (S.sel && shellState === 'home' && !S.week.days.some(d => d.date === S.sel)) refresh({whole: false});
 }
 
+const WEIGHING = {
+  get ctx() { return ctx; }, get root() { return root; }, get online() { return shellState === 'home'; }, get today() { return deviceDay(); }, get zone() { return zone; },
+  changed: async () => { await settle(); render(); },
+};
 const entryOf = plan => dayOf(shownDay())?.asNeeded.find(e => e.plan === plan);
 const ACTS = {
   'td-done': id => { const {it, step} = pick(id); mark(id, (step ? it?.now?.steps[step] : it?.word) === 'done' ? 'open' : 'done'); },
@@ -595,6 +624,10 @@ const ACTS = {
   'td-drop': drop,
   'td-use-new': plan => { const e = entryOf(plan); if (e) useSheet(e, null); },
   'td-use-edit': id => { const [plan, useId] = id.split(' '), e = entryOf(plan), use = e && usesOn(e, shownDay()).find(u => u.useId === useId); if (use) useSheet(e, use); },
+  'td-tick': tick,
+  'td-habit': id => ctx.go('habit', id),
+  'td-habits': () => { S.habitsFailed = false; render(); readHabits(); },
+  weigh: () => weigh.open(WEIGHING),
   'td-new': kind => ctx.go('form', {kind}),
   'td-reload': () => { S.failed = ''; render({focus: true}); fill(); },
   'td-setup': () => location.reload(),
@@ -620,10 +653,10 @@ function watchDay() {
 // The list of the day that ended stands under its own day until today's is read.
 function newDay() {
   if (!root || !root.isConnected) return;
-  if (!stale()) { watchDay(); return; }
+  if (!stale() && !habitsOld()) { watchDay(); return; }
   if (shellState === 'home') refresh(); else render();
 }
-addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && stale()) newDay(); });
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (stale() || habitsOld())) newDay(); });
 
 // ---------- the shell's side ----------
 export async function mount(el, shellCtx, {focus = false, state = 'home', opened = false, reload = false} = {}) {
@@ -638,13 +671,15 @@ export async function mount(el, shellCtx, {focus = false, state = 'home', opened
   if (opened || focus) {
     Object.assign(S, {sel: '', open: {}, late: {}, folds: {}, foldedFor: ''});
     if (state === 'home' && stale()) S.week = null;
+    if (state === 'home' && habitsOld()) S.habits = null;
   }
   render({focus});
   if (focus || opened || reload || state !== 'home' || !S.week || S.failed) await fill({opened: opened || focus});
 }
 
 export function reset() {
-  closeDialog({restore: false});
+  sheet.close({restore: false});
+  weigh.shut();
   clearTimeout(dayTimer);
   S = fresh();
   zone = '';
@@ -652,9 +687,13 @@ export function reset() {
 
 // After an erase, an undo, or when the list this device kept is over: nothing read before may stay on the screen.
 export function forget(part) {
-  if (part === 'meals') return;
-  const focus = !!dialog || !!root?.contains(document.activeElement);
-  closeDialog({restore: false});
+  if (part === 'meals') {
+    Object.assign(S, {habits: null, habitsAsked: S.habitsAsked + 1});
+    return;
+  }
+  if (part !== 'care') weigh.shut();
+  const focus = !!sheet.el || !!root?.contains(document.activeElement);
+  sheet.close({restore: false});
   S = fresh();
   if (!root || !root.isConnected) return;
   render({focus});

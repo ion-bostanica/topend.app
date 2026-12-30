@@ -86,6 +86,11 @@ public class MongoActivityStore implements ActivityStore, Records {
 	}
 
 	@Override
+	public Flux<String> recordedKinds() {
+		return this.mongo.findDistinct(Query.query(Criteria.where("kind").ne(null)), "kind", ACTIVITIES, String.class);
+	}
+
+	@Override
 	public Mono<Boolean> any() {
 		return this.mongo.exists(new Query(), ACTIVITIES);
 	}

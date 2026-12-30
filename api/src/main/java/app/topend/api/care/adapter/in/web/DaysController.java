@@ -4,6 +4,7 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,14 +39,20 @@ import reactor.core.publisher.Mono;
 @RestController
 public class DaysController {
 
+	static final int MAX_DAYS = 31;
+
 	private final DaysUseCase days;
 
 	public DaysController(DaysUseCase days) {
 		this.days = days;
 	}
 
+	/** At most {@link #MAX_DAYS} days; a missing profile is named before a range that is too long. */
 	@GetMapping("/care/days")
 	public Mono<DaysAnswer> days(@RequestParam LocalDate from, @RequestParam LocalDate to) {
+		if (ChronoUnit.DAYS.between(from, to) >= MAX_DAYS) {
+			return this.days.days(from, from).then(Mono.error(DaysUseCase.BadRange::new));
+		}
 		return this.days.days(from, to)
 			.map(all -> new DaysAnswer(all.today(), all.zone(), all.firstDay(), all.next(),
 					all.days().stream().map(DayAnswer::of).toList()));

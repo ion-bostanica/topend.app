@@ -33,7 +33,8 @@ import reactor.core.publisher.Mono;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DataMongoTest
-@Import({ MongoContainerConfig.class, MongoSettingsStore.class, MongoProfileStore.class, ProfileBodyWeight.class })
+@Import({ MongoContainerConfig.class, MongoSettingsStore.class, MongoProfileStore.class, MongoWeighInStore.class,
+		SavedBodyWeight.class })
 class MongoSettingsStoreTest {
 
 	static final LocalDate MONDAY = LocalDate.of(2026, 12, 21);
@@ -49,7 +50,7 @@ class MongoSettingsStoreTest {
 	MongoProfileStore profiles;
 
 	@Autowired
-	ProfileBodyWeight weights;
+	SavedBodyWeight weights;
 
 	@Autowired
 	ReactiveMongoTemplate mongo;
@@ -123,7 +124,8 @@ class MongoSettingsStoreTest {
 			.block();
 
 		assertThat(saved.current().effectiveFrom()).isEqualTo(MONDAY.plusDays(1));
-		assertThat(this.settings.inEffectOn(MONDAY).blockOptional()).isEmpty();
+		assertThat(TargetSettings.inEffectOn(MONDAY, this.settings.history().collectList().block()))
+			.isEqualTo(TargetSettings.DEFAULTS);
 	}
 
 	@Test

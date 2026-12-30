@@ -11,12 +11,15 @@ import java.util.function.BiFunction;
 import app.topend.api.care.application.port.in.PlansUseCase;
 import app.topend.api.care.application.port.out.OwnerZone;
 import app.topend.api.care.application.port.out.PlanStore;
+import app.topend.api.care.domain.KnownPlan;
 import app.topend.api.care.domain.Plan;
 import app.topend.api.care.domain.PlanDraft;
 import app.topend.api.care.domain.PlanVersion;
 import app.topend.api.care.domain.PlanVersion.Action;
 import app.topend.api.care.domain.PlanVersion.Stamp;
-import app.topend.api.care.domain.Refused;
+import app.topend.api.device.DeviceIds;
+import app.topend.api.device.Refused;
+import app.topend.api.device.SavedTimes;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
@@ -47,6 +50,11 @@ public class PlansService implements PlansUseCase {
 		return zone().flatMap(zone -> this.store.all()
 			.collectList()
 			.map(saved -> new Plans(today(zone), zone.getId(), Plan.all(saved))));
+	}
+
+	@Override
+	public Mono<List<KnownPlan>> known() {
+		return zone().flatMap(zone -> this.store.all().collectList().map(saved -> KnownPlan.all(saved, today(zone))));
 	}
 
 	@Override

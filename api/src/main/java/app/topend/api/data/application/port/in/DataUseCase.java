@@ -14,7 +14,7 @@ public interface DataUseCase {
 
 	enum Part {
 
-		meals, targets, care, sleep, all;
+		meals, targets, care, sleep, goals, all;
 
 		public boolean covers(Part other) {
 			return this == all || this == other;

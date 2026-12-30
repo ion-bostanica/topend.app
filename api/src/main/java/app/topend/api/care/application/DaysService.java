@@ -8,7 +8,9 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import app.topend.api.care.application.port.in.DaysUseCase;
 import app.topend.api.care.application.port.in.PlansUseCase;
@@ -20,9 +22,11 @@ import app.topend.api.care.domain.CareDay;
 import app.topend.api.care.domain.Mark;
 import app.topend.api.care.domain.MarkDraft;
 import app.topend.api.care.domain.Plan;
-import app.topend.api.care.domain.Refused;
 import app.topend.api.care.domain.Use;
 import app.topend.api.care.domain.UseDraft;
+import app.topend.api.device.DeviceIds;
+import app.topend.api.device.Refused;
+import app.topend.api.device.SavedTimes;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
@@ -58,7 +62,7 @@ public class DaysService implements DaysUseCase {
 	public Mono<Days> days(LocalDate from, LocalDate to) {
 		return zone().flatMap(zone -> {
 			LocalDate today = LocalDate.ofInstant(now(), zone);
-			if (to.isBefore(from) || to.isAfter(today) || ChronoUnit.DAYS.between(from, to) >= MAX_DAYS) {
+			if (to.isBefore(from) || to.isAfter(today)) {
 				throw new BadRange();
 			}
 			return Mono
@@ -67,11 +71,12 @@ public class DaysService implements DaysUseCase {
 				.map(saved -> {
 					List<Plan> live = Plan.all(saved.getT1());
 					List<Use> standing = Use.standing(saved.getT3());
+					Map<LocalDate, List<Mark>> marks = saved.getT2().stream().collect(Collectors.groupingBy(Mark::date));
 					return new Days(today, zone.getId(),
 							live.stream().map(Plan::start).min(Comparator.naturalOrder()).orElse(null),
 							next(live, today),
 							from.datesUntil(to.plusDays(1))
-								.map(date -> CareDay.of(date, live, saved.getT2(), standing))
+								.map(date -> CareDay.of(date, live, marks.getOrDefault(date, List.of()), standing))
 								.toList());
 				});
 		});

@@ -1,0 +1,1040 @@
+{
+  "goals": {
+    "today": "2026-12-30",
+    "zone": "Europe/Berlin",
+    "goals": [
+      {
+        "id": "bench",
+        "name": "Bench press",
+        "measure": "typed",
+        "kind": null,
+        "how": null,
+        "plan": null,
+        "planName": null,
+        "unit": "kg",
+        "type": "reach",
+        "from": "2026-11-09",
+        "start": 80.0,
+        "target": 95.0,
+        "end": "2027-02-28",
+        "ended": null,
+        "result": {
+          "status": "on",
+          "reason": null,
+          "now": 85.0,
+          "line": 83.919,
+          "margin": 1.5,
+          "days": [],
+          "used": ["2026-12-08"],
+          "need": 1,
+          "moved": null,
+          "asked": null
+        }
+      },
+      {
+        "id": "weight",
+        "name": null,
+        "measure": "weight",
+        "kind": null,
+        "how": null,
+        "plan": null,
+        "planName": null,
+        "unit": null,
+        "type": "reach",
+        "from": "2026-11-23",
+        "start": 82.9,
+        "target": 78.0,
+        "end": "2027-01-31",
+        "ended": null,
+        "result": {
+          "status": "on",
+          "reason": null,
+          "now": 80.42,
+          "line": 80.699,
+          "margin": 0.5,
+          "days": [
+            "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23",
+            "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"
+          ],
+          "used": ["2026-12-18", "2026-12-21", "2026-12-24", "2026-12-27", "2026-12-30"],
+          "need": 3,
+          "moved": 2.48,
+          "asked": 1.988
+        }
+      },
+      {
+        "id": "sleep",
+        "name": null,
+        "measure": "sleep",
+        "kind": null,
+        "how": null,
+        "plan": null,
+        "planName": null,
+        "unit": null,
+        "type": "keep",
+        "from": "2026-11-23",
+        "start": 445.0,
+        "target": 450.0,
+        "end": "2027-03-31",
+        "ended": null,
+        "result": {
+          "status": "on",
+          "reason": null,
+          "now": 447.286,
+          "line": 450.0,
+          "margin": 20.0,
+          "days": [
+            "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23",
+            "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"
+          ],
+          "used": [
+            "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23",
+            "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"
+          ],
+          "need": 7,
+          "moved": null,
+          "asked": null
+        }
+      }
+    ],
+    "habits": [
+      {
+        "id": "protein",
+        "text": null,
+        "measure": "protein",
+        "kind": null,
+        "how": null,
+        "plan": null,
+        "planName": null,
+        "way": "days",
+        "op": "least",
+        "amount": 120.0,
+        "days": 5,
+        "made": "2026-11-09",
+        "ended": null,
+        "result": {
+          "streak": 7,
+          "reason": null,
+          "weeks": [
+            {
+              "from": "2026-11-30",
+              "state": "kept",
+              "count": 5.0,
+              "want": 5.0,
+              "left": 0,
+              "unknown": 1,
+              "days": ["unknown", "held", "held", "held", "held", "not", "held"]
+            },
+            {
+              "from": "2026-12-07",
+              "state": "kept",
+              "count": 5.0,
+              "want": 5.0,
+              "left": 0,
+              "unknown": 1,
+              "days": ["unknown", "held", "held", "held", "held", "not", "held"]
+            },
+            {
+              "from": "2026-12-14",
+              "state": "kept",
+              "count": 5.0,
+              "want": 5.0,
+              "left": 0,
+              "unknown": 1,
+              "days": ["unknown", "held", "held", "held", "held", "not", "held"]
+            },
+            {
+              "from": "2026-12-21",
+              "state": "kept",
+              "count": 5.0,
+              "want": 5.0,
+              "left": 0,
+              "unknown": 1,
+              "days": ["unknown", "held", "held", "held", "held", "not", "held"]
+            },
+            {
+              "from": "2026-12-28",
+              "state": "run",
+              "count": 1.0,
+              "want": 5.0,
+              "left": 5,
+              "unknown": 1,
+              "days": ["unknown", "held", "open", "open", "open", "open", "open"]
+            }
+          ]
+        }
+      },
+      {
+        "id": "yoga",
+        "text": null,
+        "measure": "training",
+        "kind": "yoga",
+        "how": "sessions",
+        "plan": null,
+        "planName": null,
+        "way": "week",
+        "op": "least",
+        "amount": 3.0,
+        "days": null,
+        "made": "2026-11-09",
+        "ended": null,
+        "result": {
+          "streak": 0,
+          "reason": null,
+          "weeks": [
+            {
+              "from": "2026-11-30",
+              "state": "missed",
+              "count": 2.0,
+              "want": 3.0,
+              "left": 0,
+              "unknown": 0,
+              "days": ["not", "held", "not", "not", "not", "held", "not"]
+            },
+            {
+              "from": "2026-12-07",
+              "state": "missed",
+              "count": 2.0,
+              "want": 3.0,
+              "left": 0,
+              "unknown": 0,
+              "days": ["not", "held", "not", "not", "not", "held", "not"]
+            },
+            {
+              "from": "2026-12-14",
+              "state": "missed",
+              "count": 2.0,
+              "want": 3.0,
+              "left": 0,
+              "unknown": 0,
+              "days": ["not", "held", "not", "not", "not", "held", "not"]
+            },
+            {
+              "from": "2026-12-21",
+              "state": "missed",
+              "count": 2.0,
+              "want": 3.0,
+              "left": 0,
+              "unknown": 0,
+              "days": ["not", "held", "not", "not", "not", "held", "not"]
+            },
+            {
+              "from": "2026-12-28",
+              "state": "run",
+              "count": 2.0,
+              "want": 3.0,
+              "left": 5,
+              "unknown": 0,
+              "days": ["not", "held", "open", "open", "open", "open", "open"]
+            }
+          ]
+        }
+      },
+      {
+        "id": "creatine",
+        "text": null,
+        "measure": "plan",
+        "kind": null,
+        "how": null,
+        "plan": "cr",
+        "planName": "Creatine",
+        "way": "days",
+        "op": null,
+        "amount": null,
+        "days": 6,
+        "made": "2026-11-23",
+        "ended": null,
+        "result": {
+          "streak": 5,
+          "reason": null,
+          "weeks": [
+            {
+              "from": "2026-11-30",
+              "state": "kept",
+              "count": 6.0,
+              "want": 6.0,
+              "left": 0,
+              "unknown": 0,
+              "days": ["held", "held", "held", "held", "held", "held", "not"]
+            },
+            {
+              "from": "2026-12-07",
+              "state": "kept",
+              "count": 6.0,
+              "want": 6.0,
+              "left": 0,
+              "unknown": 0,
+              "days": ["held", "held", "held", "held", "held", "held", "not"]
+            },
+            {
+              "from": "2026-12-14",
+              "state": "kept",
+              "count": 6.0,
+              "want": 6.0,
+              "left": 0,
+              "unknown": 0,
+              "days": ["held", "held", "held", "held", "held", "held", "not"]
+            },
+            {
+              "from": "2026-12-21",
+              "state": "kept",
+              "count": 6.0,
+              "want": 6.0,
+              "left": 0,
+              "unknown": 0,
+              "days": ["held", "held", "held", "held", "held", "held", "not"]
+            },
+            {
+              "from": "2026-12-28",
+              "state": "run",
+              "count": 1.0,
+              "want": 6.0,
+              "left": 5,
+              "unknown": 1,
+              "days": ["held", "unknown", "open", "open", "open", "open", "open"]
+            }
+          ]
+        }
+      },
+      {
+        "id": "phone",
+        "text": "Phone out of the bedroom",
+        "measure": "tick",
+        "kind": null,
+        "how": null,
+        "plan": null,
+        "planName": null,
+        "way": "days",
+        "op": null,
+        "amount": null,
+        "days": 6,
+        "made": "2026-11-23",
+        "ended": null,
+        "result": {
+          "streak": 5,
+          "reason": null,
+          "weeks": [
+            {
+              "from": "2026-11-30",
+              "state": "kept",
+              "count": 6.0,
+              "want": 6.0,
+              "left": 0,
+              "unknown": 0,
+              "days": ["held", "held", "held", "held", "not", "held", "held"]
+            },
+            {
+              "from": "2026-12-07",
+              "state": "kept",
+              "count": 6.0,
+              "want": 6.0,
+              "left": 0,
+              "unknown": 0,
+              "days": ["held", "held", "held", "held", "not", "held", "held"]
+            },
+            {
+              "from": "2026-12-14",
+              "state": "kept",
+              "count": 6.0,
+              "want": 6.0,
+              "left": 0,
+              "unknown": 0,
+              "days": ["held", "held", "held", "held", "not", "held", "held"]
+            },
+            {
+              "from": "2026-12-21",
+              "state": "kept",
+              "count": 6.0,
+              "want": 6.0,
+              "left": 0,
+              "unknown": 0,
+              "days": ["held", "held", "held", "held", "not", "held", "held"]
+            },
+            {
+              "from": "2026-12-28",
+              "state": "run",
+              "count": 3.0,
+              "want": 6.0,
+              "left": 4,
+              "unknown": 0,
+              "days": ["held", "held", "held", "open", "open", "open", "open"]
+            }
+          ]
+        }
+      }
+    ],
+    "ended": {
+      "goals": [
+        {
+          "id": "walk",
+          "name": "Run 8 km a week",
+          "measure": "training",
+          "kind": "running",
+          "how": "km",
+          "plan": null,
+          "planName": null,
+          "unit": null,
+          "type": "reach",
+          "from": "2026-11-09",
+          "start": 2.0,
+          "target": 8.0,
+          "end": "2027-01-31",
+          "ended": {"date": "2026-12-12", "reason": "finished"},
+          "result": null
+        }
+      ],
+      "habits": [
+        {
+          "id": "screen",
+          "text": "No screen after 22:00",
+          "measure": "tick",
+          "kind": null,
+          "how": null,
+          "plan": null,
+          "planName": null,
+          "way": "days",
+          "op": null,
+          "amount": null,
+          "days": 5,
+          "made": "2026-11-23",
+          "ended": {"date": "2026-12-12", "reason": "stopped"},
+          "result": null
+        }
+      ]
+    }
+  },
+  "goalWeight": {
+    "today": "2026-12-30",
+    "zone": "Europe/Berlin",
+    "goal": {
+      "id": "weight",
+      "name": null,
+      "measure": "weight",
+      "kind": null,
+      "how": null,
+      "plan": null,
+      "planName": null,
+      "unit": null,
+      "type": "reach",
+      "from": "2026-11-23",
+      "start": 82.9,
+      "target": 78.0,
+      "end": "2027-01-31",
+      "ended": null,
+      "result": {
+        "status": "on",
+        "reason": null,
+        "now": 80.42,
+        "line": 80.699,
+        "margin": 0.5,
+        "days": [
+          "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23",
+          "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"
+        ],
+        "used": ["2026-12-18", "2026-12-21", "2026-12-24", "2026-12-27", "2026-12-30"],
+        "need": 3,
+        "moved": 2.48,
+        "asked": 1.988
+      }
+    },
+    "series": [
+      {"date": "2026-11-09", "value": 84.0},
+      {"date": "2026-11-12", "value": 83.8},
+      {"date": "2026-11-15", "value": 83.9},
+      {"date": "2026-11-18", "value": 83.4},
+      {"date": "2026-11-21", "value": 83.2},
+      {"date": "2026-11-24", "value": 83.3},
+      {"date": "2026-11-27", "value": 82.7},
+      {"date": "2026-11-30", "value": 82.4},
+      {"date": "2026-12-03", "value": 82.5},
+      {"date": "2026-12-06", "value": 81.9},
+      {"date": "2026-12-09", "value": 81.6},
+      {"date": "2026-12-12", "value": 81.3},
+      {"date": "2026-12-15", "value": 81.4},
+      {"date": "2026-12-18", "value": 80.8},
+      {"date": "2026-12-21", "value": 80.6},
+      {"date": "2026-12-24", "value": 80.7},
+      {"date": "2026-12-27", "value": 80.1},
+      {"date": "2026-12-30", "value": 79.9}
+    ],
+    "earlier": [
+      {
+        "from": "2026-11-09",
+        "start": 84.0,
+        "target": 79.0,
+        "end": "2027-01-31",
+        "margin": null,
+        "changedOn": "2026-11-23"
+      }
+    ],
+    "numbers": []
+  },
+  "goalSleep": {
+    "today": "2026-12-30",
+    "zone": "Europe/Berlin",
+    "goal": {
+      "id": "sleep",
+      "name": null,
+      "measure": "sleep",
+      "kind": null,
+      "how": null,
+      "plan": null,
+      "planName": null,
+      "unit": null,
+      "type": "keep",
+      "from": "2026-11-23",
+      "start": 445.0,
+      "target": 450.0,
+      "end": "2027-03-31",
+      "ended": null,
+      "result": {
+        "status": "on",
+        "reason": null,
+        "now": 447.286,
+        "line": 450.0,
+        "margin": 20.0,
+        "days": [
+          "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23",
+          "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"
+        ],
+        "used": [
+          "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23",
+          "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"
+        ],
+        "need": 7,
+        "moved": null,
+        "asked": null
+      }
+    },
+    "series": [
+      {"date": "2026-11-23", "value": 425.0},
+      {"date": "2026-11-24", "value": 455.0},
+      {"date": "2026-11-25", "value": 470.0},
+      {"date": "2026-11-26", "value": 448.0},
+      {"date": "2026-11-27", "value": 431.0},
+      {"date": "2026-11-28", "value": 462.0},
+      {"date": "2026-11-29", "value": 440.0},
+      {"date": "2026-11-30", "value": 425.0},
+      {"date": "2026-12-01", "value": 455.0},
+      {"date": "2026-12-02", "value": 470.0},
+      {"date": "2026-12-03", "value": 448.0},
+      {"date": "2026-12-04", "value": 431.0},
+      {"date": "2026-12-05", "value": 462.0},
+      {"date": "2026-12-06", "value": 440.0},
+      {"date": "2026-12-07", "value": 425.0},
+      {"date": "2026-12-08", "value": 455.0},
+      {"date": "2026-12-09", "value": 470.0},
+      {"date": "2026-12-10", "value": 448.0},
+      {"date": "2026-12-11", "value": 431.0},
+      {"date": "2026-12-12", "value": 462.0},
+      {"date": "2026-12-13", "value": 440.0},
+      {"date": "2026-12-14", "value": 425.0},
+      {"date": "2026-12-15", "value": 455.0},
+      {"date": "2026-12-16", "value": 470.0},
+      {"date": "2026-12-17", "value": 448.0},
+      {"date": "2026-12-18", "value": 431.0},
+      {"date": "2026-12-19", "value": 462.0},
+      {"date": "2026-12-20", "value": 440.0},
+      {"date": "2026-12-21", "value": 425.0},
+      {"date": "2026-12-22", "value": 455.0},
+      {"date": "2026-12-23", "value": 470.0},
+      {"date": "2026-12-24", "value": 448.0},
+      {"date": "2026-12-25", "value": 431.0},
+      {"date": "2026-12-26", "value": 462.0},
+      {"date": "2026-12-27", "value": 440.0},
+      {"date": "2026-12-28", "value": 425.0},
+      {"date": "2026-12-29", "value": 455.0},
+      {"date": "2026-12-30", "value": 470.0}
+    ],
+    "earlier": [],
+    "numbers": []
+  },
+  "goalBench": {
+    "today": "2026-12-30",
+    "zone": "Europe/Berlin",
+    "goal": {
+      "id": "bench",
+      "name": "Bench press",
+      "measure": "typed",
+      "kind": null,
+      "how": null,
+      "plan": null,
+      "planName": null,
+      "unit": "kg",
+      "type": "reach",
+      "from": "2026-11-09",
+      "start": 80.0,
+      "target": 95.0,
+      "end": "2027-02-28",
+      "ended": null,
+      "result": {
+        "status": "on",
+        "reason": null,
+        "now": 85.0,
+        "line": 83.919,
+        "margin": 1.5,
+        "days": [],
+        "used": ["2026-12-08"],
+        "need": 1,
+        "moved": null,
+        "asked": null
+      }
+    },
+    "series": [{"date": "2026-11-09", "value": 80.0}, {"date": "2026-12-08", "value": 85.0}],
+    "earlier": [],
+    "numbers": [{"id": "n-2", "date": "2026-12-08", "value": 85.0}, {"id": "n-1", "date": "2026-11-09", "value": 80.0}]
+  },
+  "habitProtein": {
+    "today": "2026-12-30",
+    "zone": "Europe/Berlin",
+    "habit": {
+      "id": "protein",
+      "text": null,
+      "measure": "protein",
+      "kind": null,
+      "how": null,
+      "plan": null,
+      "planName": null,
+      "way": "days",
+      "op": "least",
+      "amount": 120.0,
+      "days": 5,
+      "made": "2026-11-09",
+      "ended": null,
+      "result": {
+        "streak": 7,
+        "reason": null,
+        "weeks": [
+          {
+            "from": "2026-11-30",
+            "state": "kept",
+            "count": 5.0,
+            "want": 5.0,
+            "left": 0,
+            "unknown": 1,
+            "days": ["unknown", "held", "held", "held", "held", "not", "held"]
+          },
+          {
+            "from": "2026-12-07",
+            "state": "kept",
+            "count": 5.0,
+            "want": 5.0,
+            "left": 0,
+            "unknown": 1,
+            "days": ["unknown", "held", "held", "held", "held", "not", "held"]
+          },
+          {
+            "from": "2026-12-14",
+            "state": "kept",
+            "count": 5.0,
+            "want": 5.0,
+            "left": 0,
+            "unknown": 1,
+            "days": ["unknown", "held", "held", "held", "held", "not", "held"]
+          },
+          {
+            "from": "2026-12-21",
+            "state": "kept",
+            "count": 5.0,
+            "want": 5.0,
+            "left": 0,
+            "unknown": 1,
+            "days": ["unknown", "held", "held", "held", "held", "not", "held"]
+          },
+          {
+            "from": "2026-12-28",
+            "state": "run",
+            "count": 1.0,
+            "want": 5.0,
+            "left": 5,
+            "unknown": 1,
+            "days": ["unknown", "held", "open", "open", "open", "open", "open"]
+          }
+        ]
+      }
+    },
+    "sessions": [],
+    "next": {"from": "2027-01-04", "way": "days", "op": "least", "amount": 130.0, "days": 5}
+  },
+  "habitYoga": {
+    "today": "2026-12-30",
+    "zone": "Europe/Berlin",
+    "habit": {
+      "id": "yoga",
+      "text": null,
+      "measure": "training",
+      "kind": "yoga",
+      "how": "sessions",
+      "plan": null,
+      "planName": null,
+      "way": "week",
+      "op": "least",
+      "amount": 3.0,
+      "days": null,
+      "made": "2026-11-09",
+      "ended": null,
+      "result": {
+        "streak": 0,
+        "reason": null,
+        "weeks": [
+          {
+            "from": "2026-11-30",
+            "state": "missed",
+            "count": 2.0,
+            "want": 3.0,
+            "left": 0,
+            "unknown": 0,
+            "days": ["not", "held", "not", "not", "not", "held", "not"]
+          },
+          {
+            "from": "2026-12-07",
+            "state": "missed",
+            "count": 2.0,
+            "want": 3.0,
+            "left": 0,
+            "unknown": 0,
+            "days": ["not", "held", "not", "not", "not", "held", "not"]
+          },
+          {
+            "from": "2026-12-14",
+            "state": "missed",
+            "count": 2.0,
+            "want": 3.0,
+            "left": 0,
+            "unknown": 0,
+            "days": ["not", "held", "not", "not", "not", "held", "not"]
+          },
+          {
+            "from": "2026-12-21",
+            "state": "missed",
+            "count": 2.0,
+            "want": 3.0,
+            "left": 0,
+            "unknown": 0,
+            "days": ["not", "held", "not", "not", "not", "held", "not"]
+          },
+          {
+            "from": "2026-12-28",
+            "state": "run",
+            "count": 2.0,
+            "want": 3.0,
+            "left": 5,
+            "unknown": 0,
+            "days": ["not", "held", "open", "open", "open", "open", "open"]
+          }
+        ]
+      }
+    },
+    "sessions": [
+      {"id": "a-2026-12-29", "date": "2026-12-29", "minutes": 45, "source": "watch", "both": false},
+      {"id": "s-1", "date": "2026-12-29", "minutes": 45, "source": "hand", "both": false},
+      {"id": "a-2026-12-26", "date": "2026-12-26", "minutes": 45, "source": "watch", "both": false},
+      {"id": "a-2026-12-22", "date": "2026-12-22", "minutes": 45, "source": "watch", "both": false}
+    ],
+    "next": null
+  },
+  "habitPhone": {
+    "today": "2026-12-30",
+    "zone": "Europe/Berlin",
+    "habit": {
+      "id": "phone",
+      "text": "Phone out of the bedroom",
+      "measure": "tick",
+      "kind": null,
+      "how": null,
+      "plan": null,
+      "planName": null,
+      "way": "days",
+      "op": null,
+      "amount": null,
+      "days": 6,
+      "made": "2026-11-23",
+      "ended": null,
+      "result": {
+        "streak": 5,
+        "reason": null,
+        "weeks": [
+          {
+            "from": "2026-11-30",
+            "state": "kept",
+            "count": 6.0,
+            "want": 6.0,
+            "left": 0,
+            "unknown": 0,
+            "days": ["held", "held", "held", "held", "not", "held", "held"]
+          },
+          {
+            "from": "2026-12-07",
+            "state": "kept",
+            "count": 6.0,
+            "want": 6.0,
+            "left": 0,
+            "unknown": 0,
+            "days": ["held", "held", "held", "held", "not", "held", "held"]
+          },
+          {
+            "from": "2026-12-14",
+            "state": "kept",
+            "count": 6.0,
+            "want": 6.0,
+            "left": 0,
+            "unknown": 0,
+            "days": ["held", "held", "held", "held", "not", "held", "held"]
+          },
+          {
+            "from": "2026-12-21",
+            "state": "kept",
+            "count": 6.0,
+            "want": 6.0,
+            "left": 0,
+            "unknown": 0,
+            "days": ["held", "held", "held", "held", "not", "held", "held"]
+          },
+          {
+            "from": "2026-12-28",
+            "state": "run",
+            "count": 3.0,
+            "want": 6.0,
+            "left": 4,
+            "unknown": 0,
+            "days": ["held", "held", "held", "open", "open", "open", "open"]
+          }
+        ]
+      }
+    },
+    "sessions": [],
+    "next": null
+  },
+  "today": {
+    "today": "2026-12-30",
+    "zone": "Europe/Berlin",
+    "habits": [
+      {
+        "id": "protein",
+        "text": null,
+        "measure": "protein",
+        "kind": null,
+        "how": null,
+        "plan": null,
+        "planName": null,
+        "way": "days",
+        "op": "least",
+        "amount": 120.0,
+        "days": 5,
+        "reason": null,
+        "week": {
+          "from": "2026-12-28",
+          "state": "run",
+          "count": 1.0,
+          "want": 5.0,
+          "left": 5,
+          "unknown": 1,
+          "days": ["unknown", "held", "open", "open", "open", "open", "open"]
+        },
+        "tick": null
+      },
+      {
+        "id": "yoga",
+        "text": null,
+        "measure": "training",
+        "kind": "yoga",
+        "how": "sessions",
+        "plan": null,
+        "planName": null,
+        "way": "week",
+        "op": "least",
+        "amount": 3.0,
+        "days": null,
+        "reason": null,
+        "week": {
+          "from": "2026-12-28",
+          "state": "run",
+          "count": 2.0,
+          "want": 3.0,
+          "left": 5,
+          "unknown": 0,
+          "days": ["not", "held", "open", "open", "open", "open", "open"]
+        },
+        "tick": null
+      },
+      {
+        "id": "creatine",
+        "text": null,
+        "measure": "plan",
+        "kind": null,
+        "how": null,
+        "plan": "cr",
+        "planName": "Creatine",
+        "way": "days",
+        "op": null,
+        "amount": null,
+        "days": 6,
+        "reason": null,
+        "week": {
+          "from": "2026-12-28",
+          "state": "run",
+          "count": 1.0,
+          "want": 6.0,
+          "left": 5,
+          "unknown": 1,
+          "days": ["held", "unknown", "open", "open", "open", "open", "open"]
+        },
+        "tick": null
+      },
+      {
+        "id": "phone",
+        "text": "Phone out of the bedroom",
+        "measure": "tick",
+        "kind": null,
+        "how": null,
+        "plan": null,
+        "planName": null,
+        "way": "days",
+        "op": null,
+        "amount": null,
+        "days": 6,
+        "reason": null,
+        "week": {
+          "from": "2026-12-28",
+          "state": "run",
+          "count": 3.0,
+          "want": 6.0,
+          "left": 4,
+          "unknown": 0,
+          "days": ["held", "held", "held", "open", "open", "open", "open"]
+        },
+        "tick": "t-2026-12-30"
+      }
+    ]
+  },
+  "nowWeight": {
+    "now": 80.42,
+    "reason": null,
+    "days": [
+      "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23",
+      "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"
+    ],
+    "used": ["2026-12-18", "2026-12-21", "2026-12-24", "2026-12-27", "2026-12-30"]
+  },
+  "nowTraining": {
+    "now": 134.815,
+    "reason": null,
+    "days": [
+      "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09",
+      "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16",
+      "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23",
+      "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"
+    ],
+    "used": [
+      "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09",
+      "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16",
+      "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23",
+      "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29"
+    ]
+  },
+  "nowTyped": {"now": null, "reason": null, "days": [], "used": []},
+  "choices": {
+    "kinds": ["running", "yoga"],
+    "plans": [{"id": "cr", "name": "Creatine", "kind": "supplement", "lastDay": null, "ended": false}]
+  },
+  "goalStopped": {
+    "id": "sleep",
+    "name": null,
+    "measure": "sleep",
+    "kind": null,
+    "how": null,
+    "plan": null,
+    "planName": null,
+    "unit": null,
+    "type": "keep",
+    "from": "2026-11-23",
+    "start": 445.0,
+    "target": 450.0,
+    "end": "2027-03-31",
+    "ended": null,
+    "result": {
+      "status": "noSource",
+      "reason": "keyRefused",
+      "now": 447.286,
+      "line": 450.0,
+      "margin": 20.0,
+      "days": [
+        "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23",
+        "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"
+      ],
+      "used": [
+        "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23",
+        "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"
+      ],
+      "need": 7,
+      "moved": null,
+      "asked": null
+    }
+  },
+  "habitStopped": {
+    "id": "yoga",
+    "text": null,
+    "measure": "training",
+    "kind": "yoga",
+    "how": "sessions",
+    "plan": null,
+    "planName": null,
+    "way": "week",
+    "op": "least",
+    "amount": 3.0,
+    "days": null,
+    "made": "2026-11-09",
+    "ended": null,
+    "result": {
+      "streak": 0,
+      "reason": "keyRefused",
+      "weeks": [
+        {
+          "from": "2026-11-30",
+          "state": "missed",
+          "count": 2.0,
+          "want": 3.0,
+          "left": 0,
+          "unknown": 0,
+          "days": ["not", "held", "not", "not", "not", "held", "not"]
+        },
+        {
+          "from": "2026-12-07",
+          "state": "missed",
+          "count": 2.0,
+          "want": 3.0,
+          "left": 0,
+          "unknown": 0,
+          "days": ["not", "held", "not", "not", "not", "held", "not"]
+        },
+        {
+          "from": "2026-12-14",
+          "state": "missed",
+          "count": 2.0,
+          "want": 3.0,
+          "left": 0,
+          "unknown": 0,
+          "days": ["not", "held", "not", "not", "not", "held", "not"]
+        },
+        {
+          "from": "2026-12-21",
+          "state": "missed",
+          "count": 2.0,
+          "want": 3.0,
+          "left": 0,
+          "unknown": 0,
+          "days": ["not", "held", "not", "not", "not", "held", "not"]
+        },
+        {
+          "from": "2026-12-28",
+          "state": "run",
+          "count": 2.0,
+          "want": 3.0,
+          "left": 5,
+          "unknown": 0,
+          "days": ["not", "held", "open", "open", "open", "open", "open"]
+        }
+      ]
+    }
+  }
+}

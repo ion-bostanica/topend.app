@@ -1,6 +1,5 @@
 package app.topend.api.nutrition.adapter.out.mongo;
 
-import java.time.LocalDate;
 import java.util.List;
 
 import app.topend.api.data.application.port.in.DataUseCase;
@@ -39,12 +38,6 @@ public class MongoSettingsStore implements SettingsStore, Records {
 	public Mono<TargetSettings> latest() {
 		return this.mongo.findOne(new Query().with(Sort.by(Sort.Direction.DESC, "savedAt")).limit(1),
 				TargetSettings.class, VERSIONS);
-	}
-
-	@Override
-	public Mono<TargetSettings> inEffectOn(LocalDate date) {
-		return history().filter(version -> !version.effectiveFrom().isAfter(date))
-			.reduce((earlier, later) -> later);
 	}
 
 	@Override

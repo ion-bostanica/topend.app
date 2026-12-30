@@ -43,6 +43,11 @@ public class WatchDaysService implements WatchDaysUseCase {
 				.map(began -> entries(from, to, saved, began)));
 	}
 
+	@Override
+	public Mono<List<String>> kinds() {
+		return this.activities.recordedKinds().sort().collectList();
+	}
+
 	private static List<Entry> entries(LocalDate from, LocalDate to, Map<LocalDate, SavedDay> saved,
 			Map<LocalDate, List<Activity>> began) {
 		return from.datesUntil(to.plusDays(1))

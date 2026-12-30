@@ -2,6 +2,7 @@ import {wordmark} from './signin.js';
 import * as today from './today.js';
 import * as nutrition from './nutrition.js';
 import * as sleep from './sleep.js';
+import * as goals from './goals.js';
 import * as care from './care.js';
 import * as onboarding from './onboarding.js';
 import * as settings from './settings.js';
@@ -10,11 +11,13 @@ import {keyOf, applyVars, plural} from './log.js';
 
 export const STEPS = ['Foundation', 'Meals and targets', 'Medication, supplements and care', 'Sleep and training', 'Goals, habits and dependencies', 'Training and day plans', 'Dashboards'];
 const LIVE_STEPS = 4;
-export const PARTS = [['today', 'Today'], ['nutrition', 'Nutrition'], ['sleep', 'Sleep & training'], ['more', 'More']];
-const UNDER = {care: 'more', form: 'more', settings: 'more'};
+export const PARTS = [['today', 'Today'], ['nutrition', 'Nutrition'], ['sleep', 'Body'], ['goals', 'Goals'], ['more', 'More']];
+// The + of the tab bar stands after this many parts.
+const BEFORE_PLUS = 2;
+const UNDER = {goal: 'goals', habit: 'goals', 'goal-form': 'goals', 'habit-form': 'goals', care: 'more', form: 'more', settings: 'more'};
 export const OPENS_ON = 'today';
-// The element each view is drawn in, and the module that draws it. The plan form is care's second view.
-const SCREENS = {today: ['td-part', today], nutrition: ['nu-part', nutrition], sleep: ['sl-part', sleep], care: ['ca-part', care], form: ['ca-part', care], settings: ['se-part', settings]};
+// The element each view is drawn in, and the module that draws it. The plan form is care's second view; one goal, one habit and their forms are views of goals.
+const SCREENS = {today: ['td-part', today], nutrition: ['nu-part', nutrition], sleep: ['sl-part', sleep], goals: ['go-part', goals], goal: ['go-part', goals], habit: ['go-part', goals], 'goal-form': ['go-part', goals], 'habit-form': ['go-part', goals], care: ['ca-part', care], form: ['ca-part', care], settings: ['se-part', settings]};
 export const OFFLINE = 'No connection. Nothing is sent until you’re back online.';
 export const UNREACHABLE = 'TopEnd can’t reach its server.';
 const EMAIL = 'topend.email';
@@ -115,7 +118,7 @@ function frameHtml() {
   const plus = `<button class="tab-log" type="button" data-act="log-open" aria-label="Log a meal"${view === 'log' ? ' aria-current="page"' : ''}>+</button>`;
   const tab = ([id, label]) => `<button type="button" data-act="part" data-id="${id}"${at === id ? ' aria-current="page"' : ''}>${label}</button>`;
   const tabs = PARTS.map(tab);
-  tabs.splice(Math.ceil(tabs.length / 2), 0, plus);
+  tabs.splice(BEFORE_PLUS, 0, plus);
   return offHtml()
     + `<header class="s1-bar">${wordmark('gwBar')}<button class="s1-who" type="button" data-act="acct" aria-haspopup="dialog" aria-label="${name}">${init}</button></header>`
     + `<nav class="s1-side" aria-label="Main">${wordmark('gwSide')}<ul class="s1-nav">${nav}</ul>${plus}<button class="s1-who" type="button" data-act="acct" aria-haspopup="dialog"><i aria-hidden="true">${init}</i><span>${email ? `<span class="te-sr">Account, signed in as </span>${wbr(email)}` : 'Account'}</span></button></nav>`
@@ -123,7 +126,7 @@ function frameHtml() {
     + `<nav class="te-nav s1-tabs" aria-label="Main">${tabs.join('')}</nav>`;
 }
 
-const SAY = {today: 'Today', nutrition: 'Nutrition', sleep: 'Sleep and training', more: 'More', care: 'Plans and care', settings: 'Settings', onboarding: 'Set up TopEnd'};
+const SAY = {today: 'Today', nutrition: 'Nutrition', sleep: 'Body', goals: 'Goals', more: 'More', care: 'Plans and care', settings: 'Settings', onboarding: 'Set up TopEnd'};
 const ANNOUNCE = {offline: OFFLINE, unreachable: UNREACHABLE, loading: 'Loading'};
 
 function onboarded() {
@@ -186,7 +189,7 @@ function contextOf(app) {
 }
 
 function forget(part) {
-  for (const screen of [today, nutrition, sleep, care, settings]) screen.forget(part);
+  for (const screen of [today, nutrition, sleep, goals, care, settings]) screen.forget(part);
   counts = '';
   countsAsked++;
   if (view === 'more' && state === 'home') readCounts();
@@ -210,7 +213,7 @@ export function listDropped() {
 
 function dropAll() {
   closeAccount({restore: false});
-  for (const screen of [today, nutrition, sleep, care, onboarding, settings]) screen.reset();
+  for (const screen of [today, nutrition, sleep, goals, care, onboarding, settings]) screen.reset();
   if (log) (log.reset || log.forget)();
   document.getElementById('toasts')?.remove();
   measure();

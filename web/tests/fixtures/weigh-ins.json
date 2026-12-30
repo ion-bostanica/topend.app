@@ -1,0 +1,20 @@
+{
+  "weighIns": [
+    { "id": "w-5", "date": "2026-12-30", "kg": 79.9, "only": false },
+    { "id": "w-4", "date": "2026-12-29", "kg": 80.1, "only": false },
+    { "id": "w-3", "date": "2026-12-27", "kg": 80.4, "only": false },
+    { "id": "w-2", "date": "2026-12-20", "kg": 81, "only": false },
+    { "id": "typed-1", "date": "2026-12-13", "kg": 81.6, "only": false }
+  ],
+  "only": [
+    { "id": "typed-1", "date": "2026-12-13", "kg": 81.6, "only": true }
+  ],
+  "savedToday": { "id": "w-5", "changed": [] },
+  "savedPast": { "id": "w-2", "changed": [{ "from": "2026-12-20", "to": "2026-12-26" }] },
+  "savedFirst": { "id": "w-0", "changed": [{ "from": null, "to": "2026-12-12" }] },
+  "moved": {
+    "id": "w-6",
+    "changed": [{ "from": "2026-12-20", "to": "2026-12-26" }, { "from": "2026-12-28", "to": "2026-12-28" }]
+  },
+  "refused": { "code": "only" }
+}

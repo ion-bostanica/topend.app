@@ -7,6 +7,9 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
+import app.topend.api.device.DeviceRecord;
+import app.topend.api.device.Refused;
+
 /**
  * A logged use as the device sends it, unchecked; also a change of one or, with {@code removed}, its
  * removal.

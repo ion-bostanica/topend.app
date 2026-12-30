@@ -37,13 +37,62 @@ test('no connection (AE14): after one online visit, the installed app opens offl
   await expect(page.locator('.s1-off')).toHaveCount(0);
 });
 
+test('opened without a connection a weight is kept and listed on Today, and sent once from there when the connection is back (R150, R159)', async ({page, context}) => {
+  await visitOnce(page, context);
+  const sent = [];
+  await context.route('**/api/nutrition/profile', route => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({zone: 'Europe/Berlin'})}));
+  await context.route('**/api/nutrition/weigh-ins', route => {
+    if (route.request().method() === 'GET') return route.fulfill({status: 200, contentType: 'application/json', body: '[]'});
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({status: 201, contentType: 'application/json', body: JSON.stringify({id: sent.at(-1).id, changed: []})});
+  });
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'offline');
+  for (const kg of ['80', '79,6']) {
+    await page.getByRole('button', {name: 'Log weight', exact: true}).click();
+    await page.getByLabel('Weight in kg').fill(kg);
+    await page.getByRole('button', {name: 'Save', exact: true}).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  await page.reload();
+  const rows = page.getByRole('region', {name: 'Not sent yet'}).locator('.s1-row');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Weight, 79.6 kg, today');
+  await expect(rows).toContainText(/Made at \d\d:\d\d/);
+  await expect(rows.getByRole('button', {name: /^Send/})).toBeDisabled();
+  await context.setOffline(false);
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'home');
+  await page.getByRole('button', {name: 'Send Weight, 79.6 kg, today'}).click();
+  await expect(rows).toHaveCount(0);
+  expect(sent.map(s => s.kg)).toEqual([79.6]);
+});
+
+test('opened without a connection the habits ticked by hand come from the list kept on this device, and a tick is kept (R150, R159)', async ({page, context}) => {
+  const now = new Date(), today = now.toISOString().slice(0, 10), monday = new Date(Date.parse(today) - (now.getUTCDay() + 6) % 7 * 86400000).toISOString().slice(0, 10);
+  await context.route('**/api/nutrition/profile', route => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({zone: 'UTC'})}));
+  await context.route('**/api/habits/today', route => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({today, zone: 'UTC', habits: [
+    {id: 'phone', text: 'Phone out of the bedroom', measure: 'tick', kind: null, how: null, plan: null, planName: null, way: 'days', op: null, amount: null, days: 7, reason: null, week: {from: monday, state: 'run', count: 0, want: 7, left: 7, unknown: 0, days: Array(7).fill('open')}, tick: null},
+  ]})}));
+  await visitOnce(page, context);
+  await expect.poll(() => page.evaluate(() => import('/js/pending.js').then(p => p.readList('habits')).then(l => l?.date))).toBe(today);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'offline');
+  const done = page.getByRole('button', {name: 'Done today: Phone out of the bedroom'});
+  await expect(done).toHaveAttribute('aria-pressed', 'false');
+  await done.click();
+  await expect(done).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', {name: 'Not sent yet'})).toContainText('Phone out of the bedroom, today: done');
+});
+
 test('the service worker serves the shell files and navigations to / from its cache', async ({page, context}) => {
   await visitOnce(page, context);
   const fromWorker = {};
   page.on('response', r => { fromWorker[new URL(r.url()).pathname] = r.fromServiceWorker(); });
   await page.reload();
   await expect(page.locator('.s1-app')).toBeVisible();
-  for (const path of ['/', '/css/kit.css', '/js/app.js', '/js/shell.js', '/js/today.js', '/js/sleep.js', '/js/care.js', '/js/settings.js', '/js/garmin.js']) expect(fromWorker[path], path).toBe(true);
+  for (const path of ['/', '/css/kit.css', '/js/app.js', '/js/shell.js', '/js/today.js', '/js/weigh.js', '/js/sleep.js', '/js/care.js', '/js/settings.js', '/js/garmin.js']) expect(fromWorker[path], path).toBe(true);
   expect(fromWorker['/api/me']).not.toBe(true);
 });
 
@@ -81,4 +130,19 @@ test('the service worker cache is named for the build', async ({page, context}) 
   const keys = await page.evaluate(() => caches.keys());
   expect(keys).toHaveLength(1);
   expect(keys[0]).toMatch(/^topend-\S+$/);
+});
+
+test('opened without a connection Goals comes from the kept app, says when it shows, and lists and takes a weight (R150, R156)', async ({page, context}) => {
+  await visitOnce(page, context);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'offline');
+  await page.getByRole('button', {name: 'Goals', exact: true}).filter({visible: true}).click();
+  const part = page.locator('#go-part');
+  await expect(part).toContainText('Your goals and habits show when you’re back online. You can still log your weight.');
+  await part.getByRole('button', {name: 'Log weight'}).click();
+  await page.getByLabel('Weight in kg').fill('79,6');
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(part.getByRole('region', {name: 'Not sent yet'})).toContainText('Weight, 79.6 kg, today');
+  await expect(part.getByRole('button', {name: /^Send/})).toBeDisabled();
 });

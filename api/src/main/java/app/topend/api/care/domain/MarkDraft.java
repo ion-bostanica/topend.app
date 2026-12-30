@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Objects;
 
 import app.topend.api.care.domain.Mark.StepMark;
+import app.topend.api.device.DeviceRecord;
+import app.topend.api.device.Refused;
 
 /**
  * A mark as the device sends it, unchecked.

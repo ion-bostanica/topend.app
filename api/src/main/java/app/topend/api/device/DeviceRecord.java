@@ -1,4 +1,4 @@
-package app.topend.api.care.domain;
+package app.topend.api.device;
 
 import java.time.Instant;
 import java.util.Comparator;
@@ -9,8 +9,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * A mark or a use as one device saved it, never changed afterwards (ADR 0017). It names in
- * {@code after} the device's previous record of the same item or use.
+ * An entry as one device saved it, never changed afterwards (ADR 0017). It names in {@code after} the
+ * device's previous record of the same thing.
  */
 public interface DeviceRecord {
 
@@ -23,7 +23,7 @@ public interface DeviceRecord {
 	Instant savedAt();
 
 	/**
-	 * The one of an item's or a use's records that counts: never one that another names, whenever it
+	 * The one of a thing's records that counts: never one that another names, whenever it
 	 * arrived; of the rest the one made last, and of two made at the same time the one saved last.
 	 */
 	static <R extends DeviceRecord> Optional<R> counting(List<R> records) {

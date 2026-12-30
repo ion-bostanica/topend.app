@@ -9,12 +9,12 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const web = path.join(repo, 'web');
 const {chromium} = createRequire(path.join(web, 'package.json'))('@playwright/test');
 const PORT = Number(process.env.WEB_PORT || 4205);
-const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${PORT + 1}/step4/index.html`;
-const WIDTHS = [375, 1440];
+const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${PORT + 1}/step5/index.html`;
+const WIDTHS = [375, 1440, 2550];
 const SCHEMES = ['dark', 'light'];
 const PROPS = ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'min-height', 'border-radius', 'padding-left'];
 
-// The "Your data" block, the second question of an erase and its toast, against step 4 of the kit. The kit's block has no label to find it by.
+// The "Your data" block, the second question of an erase and its toast, against step 5 of the kit. The kit's block has no label to find it by.
 const DATA = '.blk[aria-labelledby="pd-h"]', KIT_DATA = '.blk:has(.te-btn--danger)';
 const STATES = {
   data: [DATA, `${DATA} .heading`, `${DATA} .te-small`, `${DATA} .te-btn:not(.te-btn--danger)`, `${DATA} .te-btn--danger`],
@@ -54,12 +54,14 @@ const grab = (page, state, swap = ['', '']) => page.evaluate(signature, [STATES[
 async function kitStates(browser, width, scheme) {
   const page = await browser.newPage({viewport: {width, height: 900}, colorScheme: scheme, reducedMotion: 'reduce'});
   const sig = {};
-  await page.goto(`${KIT}#erase-ask.${scheme}`);
-  await page.waitForSelector('#sheet-t');
+  await page.goto(`${KIT}#erase-goals.${scheme}`);
+  await page.waitForSelector('html[data-ready="1"]');
   await page.evaluate(() => document.fonts.ready);
   sig.data = await grab(page, 'data', [DATA, KIT_DATA]);
+  await page.locator('dialog [data-act="erase-next"]').click();
+  await page.waitForSelector('dialog [data-act="erase-yes"]');
   sig.sheet = await grab(page, 'sheet');
-  await page.locator('[data-act="erase-go"]').click();
+  await page.locator('dialog [data-act="erase-yes"]').click();
   await page.waitForSelector('.te-toast--done');
   sig.toast = await grab(page, 'toast');
   await page.close();
@@ -76,8 +78,9 @@ async function appStates(browser, width, scheme) {
   await page.route('**/api/nutrition/settings/history', route => json(route, 200, [CURRENT]));
   await page.route('**/api/nutrition/targets?*', route => json(route, 200, []));
   await page.route('**/api/nutrition/days?*', route => json(route, 200, []));
+  await page.route('**/api/habits/today', route => json(route, 200, {today: '2026-12-23', zone: 'Europe/Berlin', habits: []}));
   await page.route('**/api/nutrition/ai-error', route => json(route, 200, {photo: {count: 0}, typed: {count: 0}}));
-  await page.route('**/api/nutrition/data/**', route => json(route, 200, {erased: {watchDays: 2}}));
+  await page.route('**/api/nutrition/data/**', route => json(route, 200, {erased: {goalVersions: 2, habitVersions: 3}}));
   const sig = {};
   await page.goto(APP + '/');
   await page.locator('nav[aria-label="Main"]').filter({visible: true}).getByRole('button', {name: 'More'}).click();
@@ -86,7 +89,7 @@ async function appStates(browser, width, scheme) {
   await page.evaluate(() => document.fonts.ready);
   sig.data = await grab(page, 'data');
   await page.locator('[data-act="se-erase"]').click();
-  await page.locator('#er-part-sleep').check();
+  await page.locator('#er-part-goals').check();
   await page.locator('[data-act="er-next"]').click();
   await page.waitForSelector('[data-act="er-go"]');
   sig.sheet = await grab(page, 'sheet');

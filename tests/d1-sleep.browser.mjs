@@ -136,7 +136,7 @@ async function openApp(page, state) {
   await page.goto(APP + '/');
   await page.waitForSelector('.s1-app[data-state="home"] #s1-h');
   if (how.offline) { await page.context().setOffline(true); await page.waitForSelector('.s1-off'); }
-  await page.locator('nav[aria-label="Main"]').filter({visible: true}).getByRole('button', {name: 'Sleep & training'}).click();
+  await page.locator('nav[aria-label="Main"]').filter({visible: true}).getByRole('button', {name: 'Body', exact: true}).click();
   await page.waitForSelector(`#sl-part ${how.ready || '.sl-grid'}`);
   if (how.act) await how.act(page);
   if (how.shows) await page.locator('#sl-part .nu-sub', {hasText: how.shows}).waitFor();
@@ -166,7 +166,11 @@ async function shot(browser, state, width, scheme, side) {
 const PX = /^-?\d+(\.\d+)?px$/;
 const equal = (k, a) => k === a || (PX.test(k) && PX.test(a) && Math.abs(parseFloat(k) - parseFloat(a)) <= 0.5);
 
-function diff(drawn, built, where) {
+// Step 5 (docs/design/kit/step5, state body) changes the name of the tab and nothing else on it.
+const renamed = k => k.name === 'h1.title' && k.text === 'Sleep and training' ? {...k, text: 'Body'} : k;
+
+function diff(given, built, where) {
+  const drawn = given?.map(renamed);
   if (!drawn || !built) return [`${where}: missing (drawn ${!!drawn}, built ${!!built})`];
   const at = drawn.findIndex((k, i) => k.name !== built[i]?.name);
   if (at >= 0 || drawn.length !== built.length) return [`${where}: ${drawn.length} elements drawn, ${built.length} built, apart from #${at}: drawn ${drawn[at]?.name} "${drawn[at]?.text}", built ${built[at]?.name} "${built[at]?.text}"`];

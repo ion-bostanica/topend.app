@@ -103,7 +103,7 @@ function formHtml(fresh) {
   const E = F.errs, off = F.busy ? ' readonly' : '';
   return `<form class="sl-form" data-form="key" novalidate>${F.note ? `<div class="s1-note" role="alert"><h3>${F.note[0]}</h3>${small(F.note[1])}</div>` : ''}`
     + field('g-key', 'Garmin key', `<input class="te-input" id="g-key" type="password" autocomplete="off" spellcheck="false"${told('g-key', E.key)}${off}>`, 'TopEnd keeps it in its encrypted database and never shows it again.', E.key)
-    + field('g-end', 'Last day of the key', `<input class="te-input" id="g-end" type="date" min="${today(G)}" max="${shift(today(G), LONGEST_KEY)}" value="${esc(F.ends)}"${told('g-end', E.ends)}${off}>`, 'As Garmin shows it. TopEnd reminds you in Settings and on Sleep & training.', E.ends)
+    + field('g-end', 'Last day of the key', `<input class="te-input" id="g-end" type="date" min="${today(G)}" max="${shift(today(G), LONGEST_KEY)}" value="${esc(F.ends)}"${told('g-end', E.ends)}${off}>`, 'As Garmin shows it. TopEnd reminds you in Settings and under Body.', E.ends)
     + (fresh ? field('g-first', 'First day to fetch', `<input class="te-input" id="g-first" type="date" max="${today(G)}" value="${esc(F.first)}"${told('g-first', E.first)}${off}>`, 'One year back to start with. An earlier day can be set later.', E.first) : '')
     + `<div class="te-row"><button class="te-btn te-btn--primary" type="submit" id="g-go"${F.busy ? ' aria-disabled="true"' : ''}>${F.busy ? 'Checking the key with Garmin' : fresh ? 'Connect Garmin' : 'Save the new key'}</button>${fresh ? '' : btn('Cancel', 'er-close')}</div></form>`;
 }

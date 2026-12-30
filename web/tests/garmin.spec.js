@@ -99,7 +99,7 @@ const DRAWN = {
     await expect(block(page)).toContainText('TopEnd reads your sleep, recovery and activities with a key you make in Garmin. It never sees your Garmin password.');
     await expect(block(page)).not.toContainText('The last sync');
     await expect(block(page).getByRole('link', {name: 'the key page in Garmin Connect'})).toHaveAttribute('href', 'https://connect.garmin.com/app/settings/personalApiToken');
-    for (const [label, hint] of [['Garmin key', 'TopEnd keeps it in its encrypted database and never shows it again.'], ['Last day of the key', 'As Garmin shows it. TopEnd reminds you in Settings and on Sleep & training.'], ['First day to fetch', 'One year back to start with. An earlier day can be set later.']]) await expect(page.getByLabel(label)).toHaveAccessibleDescription(hint);
+    for (const [label, hint] of [['Garmin key', 'TopEnd keeps it in its encrypted database and never shows it again.'], ['Last day of the key', 'As Garmin shows it. TopEnd reminds you in Settings and under Body.'], ['First day to fetch', 'One year back to start with. An earlier day can be set later.']]) await expect(page.getByLabel(label)).toHaveAccessibleDescription(hint);
     await expect(page.getByLabel('Garmin key', {exact: true})).toHaveAttribute('type', 'password');
     await expect(page.getByLabel('First day to fetch')).toHaveValue('2025-12-28');
   }},
@@ -564,7 +564,7 @@ for (const [state, name] of [['connected-refused', 'Enter a new key'], ['connect
     await setup(page, state);
     await page.goto('/');
     for (const visit of ['first', 'later']) {
-      await go(page, 'Sleep & training');
+      await go(page, 'Body');
       await page.locator('#sl-part').getByRole('button', {name, exact: true}).click();
       await expect(page.locator('#ga-h'), visit).toBeFocused();
       await expect(part(page).locator('.te-row').first()).toBeAttached();
@@ -577,16 +577,17 @@ for (const [state, name] of [['connected-refused', 'Enter a new key'], ['connect
 test('from Sleep and training to a slow Garmin block: an owner who has gone on to a field is left there', async ({page}) => {
   const service = await setup(page, 'connected-refused');
   await page.goto('/');
-  await go(page, 'Sleep & training');
+  await go(page, 'Body');
   await expect(page.locator('#sl-part').getByRole('button', {name: 'Enter a new key'})).toBeVisible();
   let answer;
   service.answer.GET = route => new Promise(ok => { answer = () => ok(json(route, 200, service.state)); });
   await go(page, 'Enter a new key');
   await expect(page.locator('#ga-h')).toBeFocused();
-  await page.getByLabel('Body weight').focus();
+  await page.locator('#se-fold-fasting').click();
+  await page.locator('#se-fw-hours').focus();
   answer();
   await expect(part(page).getByRole('button', {name: 'Enter a new key'})).toBeVisible();
-  await expect(page.getByLabel('Body weight')).toBeFocused();
+  await expect(page.locator('#se-fw-hours')).toBeFocused();
 });
 
 test('Settings from More opens at its top, with the focus on its own heading', async ({page}) => {
@@ -616,11 +617,12 @@ test('a state that cannot be read says so and loads again; a sign-in that ended 
 
 test('a redraw while the sync runs keeps the focus and what is typed', async ({page}) => {
   const service = await open(page, 'connected-first');
-  await page.getByLabel('Body weight').fill('79.5');
+  await page.locator('#se-fold-fasting').click();
+  await page.locator('#se-fw-hours').fill('20');
   service.set({reachedDay: '2026-06-02'});
   await expect(says(page, 'Sync')).toContainText('2 Jun 2026');
-  await expect(page.getByLabel('Body weight')).toBeFocused();
-  await expect(page.getByLabel('Body weight')).toHaveValue('79.5');
+  await expect(page.locator('#se-fw-hours')).toBeFocused();
+  await expect(page.locator('#se-fw-hours')).toHaveValue('20');
   await block(page).getByRole('button', {name: 'Remove the key'}).focus();
   service.set({reachedDay: '2026-05-02'});
   await expect(says(page, 'Sync')).toContainText('2 May 2026');

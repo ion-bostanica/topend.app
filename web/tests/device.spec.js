@@ -22,7 +22,9 @@ async function open(page) {
 
 const device = (page, name, ...args) => page.evaluate(([fn, given]) => import('/js/pending.js').then(p => p[fn](...given)), [name, args]);
 const mark = (page, state, more = {}) => device(page, 'keep', {...MARK, state, ...more});
-const lines = page => device(page, 'list', ['mark', 'use']);
+const WEIGHT = {kind: 'weigh', about: 'weigh 2026-12-21', takenAt: '2026-12-21T06:10:00Z', detail: {date: '2026-12-21', zone: ZONE}};
+const weight = (page, kg, more = {}) => device(page, 'keep', {...WEIGHT, state: {kg, movedFrom: null}, ...more});
+const lines = page => device(page, 'list', ['mark', 'use', 'weigh']);
 
 // Straight from the store, so no call of the app can have removed it on the way.
 const stored = page => page.evaluate(() => new Promise((ok, no) => {
@@ -77,7 +79,7 @@ test('a mark, a use and a meal wait together: Log a meal and Nutrition list only
   await page.getByRole('button', {name: 'Nutrition', exact: true}).filter({visible: true}).click();
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText('“an apple”');
-  await device(page, 'dropCare');
+  await device(page, 'dropPart', 'care');
   expect((await device(page, 'list')).map(r => r.kind)).toEqual(['typed']);
 });
 
@@ -149,6 +151,33 @@ test('a refused line keeps its reason and is not sent again; a new mark takes it
   await device(page, 'discard', next.id);
   expect(await lines(page)).toHaveLength(0);
 });
+
+test('two weights for one date leave one line, and a new one after a refusal names what the service holds now (R150)', async ({page}) => {
+  await setup(page);
+  await open(page);
+  const first = await weight(page, 79.6, {after: 'w-1', before: {kg: 80, movedFrom: null}});
+  expect(await weight(page, 79.4)).toMatchObject({id: first.id, after: 'w-1', state: {kg: 79.4}});
+  expect(await lines(page)).toHaveLength(1);
+  await device(page, 'sending', first.id);
+  await device(page, 'refused', first.id, 'gone');
+  const next = await weight(page, 79.4);
+  expect(next).toMatchObject({refused: '', after: null});
+  expect(next.id).not.toBe(first.id);
+  expect(await lines(page)).toHaveLength(1);
+});
+
+for (const [part, left] of [['targets', ['mark', 'typed', 'use']], ['care', ['typed', 'weigh']], ['all', ['typed']], ['meals', ['mark', 'typed', 'use', 'weigh']], ['sleep', ['mark', 'typed', 'use', 'weigh']]]) {
+  test(`an erase of ${part} takes only its own waiting entries (R151)`, async ({page}) => {
+    await setup(page);
+    await open(page);
+    await mark(page, 'done');
+    await device(page, 'keep', USE);
+    await weight(page, 79.6);
+    await device(page, 'keep', {kind: 'typed', text: 'an apple', takenAt: '2026-12-21T08:10:00Z'});
+    await device(page, 'dropPart', part);
+    expect((await device(page, 'list')).map(r => r.kind).sort()).toEqual(left);
+  });
+}
 
 test('on opening: Monday’s list is there on Tuesday and gone on Wednesday, in the owner’s zone (R96, AE3)', async ({page}) => {
   await setup(page);

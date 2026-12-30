@@ -10,11 +10,11 @@ const web = path.join(repo, 'web');
 const {chromium} = createRequire(path.join(web, 'package.json'))('@playwright/test');
 const PORT = Number(process.env.WEB_PORT || 4182), KIT_PORT = PORT + 1;
 const APP = `http://127.0.0.1:${PORT}`;
-// The menu as step 4 draws it. The notes and the account sheet are drawn in step 1 only.
-const FRAME_KIT = `http://127.0.0.1:${KIT_PORT}/step4/index.html`;
+// The menu as step 5 draws it. The notes and the account sheet are drawn in step 1 only.
+const FRAME_KIT = `http://127.0.0.1:${KIT_PORT}/step5/index.html`;
 const NOTES_KIT = pathToFileURL(path.join(repo, 'docs/design/2026-12-13-first-release-step1/D2-app-shell/index.html')).href + '#home';
 const PAGES = 4;
-const WIDTHS = [375, 390, 1440];
+const WIDTHS = [375, 390, 1440, 2550];
 const SCHEMES = ['dark', 'light'];
 const OWNER = 'owner@example.com';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
@@ -25,12 +25,13 @@ const NOTE = '.s1-main > .s1-note, .s1-main > .s1-note *';
 // Since 2026-12-23 (docs/design/2026-12-23-laptop-layouts) the second button in a note stands on the ground colour.
 const changed = (name, prop) => name === 'button.te-btn.te-btn--small' && prop === 'background-color';
 const SHEET = '.te-sheet h2, .te-sheet .s1-mail, .te-sheet button';
-// tab: the part of the app that is open; drawn: the state of the step 4 kit, or of the step 1 kit for a note or the sheet.
+// tab: the part of the app that is open; drawn: the state of the step 5 kit, or of the step 1 kit for a note or the sheet.
 const STATES = {
-  nutrition: {drawn: 'nutrition-plan', tab: 'Nutrition', parts: MENU, sized: true},
-  sleep: {drawn: 'day', tab: 'Sleep & training', parts: MENU, sized: true},
+  nutrition: {drawn: 'nutrition', tab: 'Nutrition', parts: MENU, sized: true},
+  body: {drawn: 'body', tab: 'Body', parts: MENU, sized: true},
+  goals: {drawn: 'goals', tab: 'Goals', parts: MENU, sized: true},
   more: {drawn: 'more', tab: 'More', parts: MENU, sized: true},
-  offline: {drawn: 'offline', tab: 'Sleep & training', parts: MENU, sized: true},
+  offline: {drawn: 'offline', tab: 'Goals', parts: MENU, sized: true},
   unreachable: {note: 'unreachable', parts: NOTE},
   install: {note: 'install', parts: NOTE},
   installios: {note: 'installios', parts: NOTE},

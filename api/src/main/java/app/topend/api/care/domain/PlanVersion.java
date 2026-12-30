@@ -8,6 +8,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 
+import app.topend.api.device.Refused;
+
 /**
  * One saved record of a plan or routine, never changed afterwards (ADR 0017). A stop is the version
  * in force on the last day, saved again with that last day; a removal holds only its ids, author and

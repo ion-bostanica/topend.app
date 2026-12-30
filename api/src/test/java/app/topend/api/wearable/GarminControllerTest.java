@@ -23,9 +23,12 @@ import app.topend.api.wearable.application.SyncGate;
 import app.topend.api.wearable.application.SyncRun;
 import app.topend.api.wearable.application.SyncService;
 import app.topend.api.wearable.application.WatchRecords;
+import app.topend.api.wearable.application.port.in.SyncUseCase.WhyStopped;
 import app.topend.api.wearable.application.port.out.OwnerZone;
 import app.topend.api.wearable.application.port.out.WatchSource;
+import app.topend.api.wearable.domain.Activity;
 import app.topend.api.wearable.domain.Night;
+import app.topend.api.wearable.domain.SavedActivity;
 import app.topend.api.wearable.domain.SavedDay;
 import app.topend.api.wearable.domain.SyncState.End;
 import app.topend.api.wearable.domain.SyncState.StoppedBy;
@@ -364,6 +367,38 @@ class GarminControllerTest {
 				.expectStatus()
 				.isForbidden();
 		}
+	}
+
+	@Test
+	void whyNothingNewArrivesIsTold() {
+		assertThat(this.watch.sync.whyStopped().block()).isEqualTo(WhyStopped.notConnected);
+
+		connected(LAST);
+		assertThat(this.watch.sync.whyStopped().block()).isNull();
+		ended(Trouble.unreachable, Set.of(), null, null);
+		assertThat(this.watch.sync.whyStopped().block()).as("a run that only failed").isNull();
+		ended(Trouble.refused, Set.of(), null, null);
+		assertThat(this.watch.sync.whyStopped().block()).isEqualTo(WhyStopped.keyRefused);
+
+		this.watch.stores.stateStore.stop(StoppedBy.restore, false).block();
+		assertThat(this.watch.sync.whyStopped().block()).isEqualTo(WhyStopped.stopped);
+	}
+
+	@Test
+	void anErasedWatchSaysSoUntilItsRecordsAreBackOrTheSyncGoesOn() {
+		connected(LAST);
+		this.watch.control.stopForErase(false).block();
+		assertThat(this.watch.sync.whyStopped().block()).isEqualTo(WhyStopped.erased);
+
+		this.watch.stores.activities.put("1", new SavedActivity(new Activity("1", "yoga", NOW,
+				TODAY.atTime(12, 0), 60L, null, null, null, null, null, null, null, null, null), NOW));
+		assertThat(this.watch.sync.whyStopped().block()).isEqualTo(WhyStopped.stopped);
+		this.watch.control.start(FIRST).block();
+		assertThat(this.watch.sync.whyStopped().block()).isNull();
+
+		this.watch.stores.activities.clear();
+		this.watch.control.stopForErase(true).block();
+		assertThat(this.watch.sync.whyStopped().block()).as("the key went with everything").isEqualTo(WhyStopped.erased);
 	}
 
 }

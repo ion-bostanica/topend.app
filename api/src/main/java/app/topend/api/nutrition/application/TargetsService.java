@@ -20,7 +20,6 @@ import app.topend.api.nutrition.domain.targets.TargetEngine;
 import app.topend.api.nutrition.domain.targets.TargetSettings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
@@ -119,19 +118,18 @@ public class TargetsService implements TargetsUseCase {
 	public Mono<List<DayTarget>> targets(LocalDate from, LocalDate to) {
 		return this.profiles.latest()
 			.switchIfEmpty(Mono.error(NoProfile::new))
-			.flatMap(profile -> this.activities.recordedBetween(from, to)
-				.flatMap(recorded -> Flux.fromStream(from.datesUntil(to.plusDays(1)))
-					.concatMap(
-							date -> target(date, profile, recorded.getOrDefault(date, DayTarget.Recorded.NOTHING)))
-					.collectList()));
-	}
-
-	private Mono<DayTarget> target(LocalDate date, Profile profile, DayTarget.Recorded recorded) {
-		return this.settings.inEffectOn(date)
-			.defaultIfEmpty(TargetSettings.DEFAULTS)
-			.flatMap(inEffect -> this.weights.weightOn(date)
-				.defaultIfEmpty(new DayTarget.BodyWeight(profile.weightKg(), profile.weightDate()))
-				.map(weight -> TargetEngine.target(date, profile, inEffect, weight, recorded)));
+			.flatMap(profile -> Mono
+				.zip(this.settings.history().collectList(), this.weights.weightsBetween(from, to),
+						this.activities.recordedBetween(from, to))
+				.map(read -> {
+					DayTarget.BodyWeight typed = new DayTarget.BodyWeight(profile.weightKg(), profile.weightDate());
+					return from.datesUntil(to.plusDays(1))
+						.map(date -> TargetEngine.target(date, profile,
+								TargetSettings.inEffectOn(date, read.getT1()),
+								read.getT2().getOrDefault(date, typed),
+								read.getT3().getOrDefault(date, DayTarget.Recorded.NOTHING)))
+						.toList();
+				}));
 	}
 
 	private static Settings view(TargetSettings current) {

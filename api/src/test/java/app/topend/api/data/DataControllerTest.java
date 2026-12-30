@@ -164,7 +164,8 @@ class DataControllerTest {
 			.json("""
 					[{"id": "erase-1", "part": "meals", "erasedAt": "2026-12-22T12:00:00Z",
 					  "deleteAt": "2026-12-29T12:00:00Z", "state": "waiting",
-					  "added": {"plans": [], "bodyData": false, "meals": 2, "days": 0}}]""", JsonCompareMode.STRICT);
+					  "added": {"plans": [], "bodyData": false, "meals": 2, "days": 0, "goals": [], "habits": []}}]""",
+					JsonCompareMode.STRICT);
 	}
 
 	static Stream<Arguments> refusals() {

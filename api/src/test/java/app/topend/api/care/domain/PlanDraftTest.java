@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import app.topend.api.care.domain.PlanVersion.Stamp;
+import app.topend.api.device.Refused;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;

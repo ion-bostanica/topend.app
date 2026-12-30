@@ -11,16 +11,16 @@ const load = createRequire(path.join(web, 'package.json'));
 const {chromium} = load('@playwright/test');
 const AxeBuilder = load('@axe-core/playwright').default;
 const PORT = Number(process.env.WEB_PORT || 4195), KIT_PORT = PORT + 1;
-const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${KIT_PORT}/step4/index.html`;
+const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${KIT_PORT}/step5/index.html`;
 const WIDTHS = [375, 1440, 2550];
 const SCHEMES = ['dark', 'light'];
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const PROPS = ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'min-height', 'border-radius', 'text-align', 'padding-left', 'padding-top', 'row-gap', 'column-gap'];
 const PARTS = '.s1-main, .s1-main .nu-part, .top, .top .title, .top .te-small, .mo-grid, .mo-grid > nav, .mo-grid > section, .mo-grid .blk, .mo-grid .heading, .mo-grid .blk p, .mo-grid ul, .te-band, .te-band b, .te-band small, .s1-side, .s1-nav button, .s1-tabs, .s1-tabs > button, .tab-log';
 // The side rail's own text is left out: the app names the account for screen readers there, the drawing does not.
-// The plans the drawing holds: eight and three that run, and one that has ended.
-const PLANS = [...Array.from({length: 8}, (_, i) => ({id: `p${i}`, kind: i < 3 ? 'medication' : 'supplement', name: `Plan ${i}`, ended: false})),
-  ...Array.from({length: 3}, (_, i) => ({id: `r${i}`, kind: 'routine', name: `Routine ${i}`, ended: false})), {id: 'old', kind: 'medication', name: 'Old', ended: true}];
+// The plans the drawing holds: five and two that run, and one that has ended.
+const PLANS = [...Array.from({length: 5}, (_, i) => ({id: `p${i}`, kind: i < 3 ? 'medication' : 'supplement', name: `Plan ${i}`, ended: false})),
+  ...Array.from({length: 2}, (_, i) => ({id: `r${i}`, kind: 'routine', name: `Routine ${i}`, ended: false})), {id: 'old', kind: 'medication', name: 'Old', ended: true}];
 
 const kit = fs.mkdtempSync(path.join(os.tmpdir(), 'topend-kit-'));
 execFileSync('sh', [path.join(repo, 'docs/design/kit/build.sh'), kit], {stdio: 'ignore'});
@@ -34,6 +34,21 @@ async function waitFor(url) {
     await new Promise(r => setTimeout(r, 100));
   }
   throw new Error(`no server at ${url}`);
+}
+
+// Dependency tracking comes with a plan of its own, and step 5 is live only with it: until then its band is absent and four of seven steps are live (R157).
+function asBuilt() {
+  document.querySelector('.mo-grid [data-to="track"]').remove();
+  // The line break between the two columns is not drawn, but it would count as text.
+  for (const x of [...document.querySelector('.mo-grid').childNodes]) if (x.nodeType === 3 && !x.data.trim()) x.remove();
+  const put = (el, text) => { el.textContent = text; };
+  put(document.querySelector('.mo-grid nav small'), '5 plans and 2 routines');
+  put(document.querySelector('.mo-grid .blk p'), '4 of 7 steps are live. Goals, habits and dependencies come next.');
+  for (const [i, word, lv] of [[4, 'Next', 0.12], [5, 'Ahead', 0]]) {
+    const step = document.querySelectorAll('.mo-grid ul .te-band')[i];
+    step.style.setProperty('--lv', lv);
+    put(step.querySelector('small'), word);
+  }
 }
 
 function signature([parts, props]) {
@@ -56,15 +71,18 @@ async function shot(browser, width, scheme, side) {
   let axe = [];
   if (side === 'kit') {
     await page.goto(`${KIT}#more.${scheme}`);
+    await page.waitForSelector('html[data-ready="1"]');
+    await page.evaluate(asBuilt);
   } else {
     const json = (route, body) => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
     await page.route('**/api/me', route => json(route, {email: 'owner@example.com'}));
     await page.route('**/api/nutrition/profile', route => json(route, {zone: 'Europe/Berlin'}));
     await page.route('**/api/care/plans', route => json(route, {today: '2026-12-23', zone: 'Europe/Berlin', plans: PLANS}));
+    await page.route('**/api/habits/today', route => json(route, {today: '2026-12-23', zone: 'Europe/Berlin', habits: []}));
     await page.goto(APP + '/');
     await page.waitForSelector('.s1-app[data-state="home"]');
     await page.getByRole('button', {name: 'More', exact: true}).filter({visible: true}).click();
-    await page.getByText('8 plans and 3 routines').waitFor();
+    await page.getByText('5 plans and 2 routines').waitFor();
   }
   await page.waitForSelector('.mo-grid');
   await page.evaluate(() => document.fonts.ready);
