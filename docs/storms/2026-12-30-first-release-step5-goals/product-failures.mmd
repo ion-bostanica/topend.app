@@ -1,0 +1,9 @@
+flowchart LR
+  A[An entry is made] --> B{Connection?}
+  B -->|no| C[Kept on the device]
+  C --> D[Send or discard later]
+  B -->|yes| E{Still wanted?}
+  E -->|removed or erased| F[Not accepted, with reason]
+  E -->|yes| G[Saved]
+  H[Too few days of data] --> I[Not enough data yet]
+  J[Garmin stops] --> K[Named, no week missed]

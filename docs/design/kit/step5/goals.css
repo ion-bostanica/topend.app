@@ -1,0 +1,67 @@
+/* New in step 5, on the kit's tokens. Phone first; columns from 1200 px. */
+.s1-tabs > button:not(.tab-log) { flex: 1 1 auto; padding: 0 2px; }
+.go-grid, .go-two { display: grid; gap: var(--space-5); align-content: start; min-width: 0; }
+.go-grid > *, .go-two > * { min-width: 0; align-content: start; align-self: start; }
+.go-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-3); padding-inline: var(--gutter); }
+.go-sec { display: grid; gap: var(--space-3); }
+.go-sec > p, .go-sec > .te-row, .go-sec > .te-lines, .go-sec > h2, .go-sec > .go-weeks { padding-inline: var(--gutter); }
+/* The goal's band: the light is how far it is, the line is where it should be today. */
+.go-band { min-height: 84px; }
+.go-band .go-due { position: absolute; inset: auto auto 0 calc(var(--due) * 100%); width: 2px; height: 10px; background: var(--ink); box-shadow: var(--glow-line); }
+.go-band .te-tag { background: var(--ground); } .go-band .te-tag--over { background: var(--over); } .go-band .te-tag--on { background: var(--ink); }
+.go-band > :last-child { display: grid; gap: var(--space-1); justify-items: end; }
+/* The chart: the straight line with its margin, the values and their average. */
+.go-chart { display: grid; gap: var(--space-2); margin-inline: var(--inset); padding: var(--space-4) 18px; border-radius: var(--radius-glass); background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); }
+.go-chart svg { display: block; width: 100%; overflow: visible; }
+.go-ends { display: flex; justify-content: space-between; font-size: 13px; line-height: 17px; font-weight: 500; }
+.go-ends b { display: block; font-size: 17px; line-height: 22px; font-weight: 600; }
+.go-ends > :last-child { text-align: right; }
+.go-area { fill: var(--ground); }
+.go-rule { stroke: var(--ink); stroke-width: 1.5; fill: none; vector-effect: non-scaling-stroke; filter: drop-shadow(0 1px 6px var(--glow-3)); }
+.go-dot { fill: var(--glow-3); }
+.go-avg { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; }
+.go-now { stroke: var(--ink-soft); stroke-width: 1; stroke-dasharray: 3 4; }
+.go-key { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); font-size: 13px; line-height: 20px; }
+.go-key span { display: inline-flex; align-items: center; gap: 6px; }
+.go-key i { width: 16px; height: 0; border-top: 2px solid var(--ink); } .go-key .is-dot { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--glow-3); } .go-key .is-area { height: 12px; border: 1px solid var(--ink-soft); background: var(--ground); } .go-key .is-avg { border-top-width: 4px; border-radius: 2px; }
+.go-fig { display: flex; align-items: baseline; gap: var(--space-2); }
+.go-fig .figure-md { line-height: 48px; } .go-fig b { font-weight: 600; }
+/* A habit's weeks: seven days, each a mark that also reads without colour. */
+.go-pips { display: inline-flex; gap: 4px; vertical-align: -3px; }
+.go-pip { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--ground); box-shadow: inset 0 0 0 1px var(--ink-soft); font-size: 11px; line-height: 1; font-weight: 700; }
+.go-pip.is-kept { background: var(--ink); color: var(--ground); }
+.go-weeks { display: grid; gap: var(--space-4); }
+.go-week { display: grid; gap: var(--space-2); }
+.go-week__top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); font-size: 15px; line-height: 22px; } .go-week__top b { font-weight: 600; }
+.go-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-inline: calc(var(--inset) - var(--gutter)); }
+.go-day { display: grid; place-items: center; align-content: center; gap: 1px; min-height: 52px; padding: 0; border: 0; border-radius: var(--radius-field); background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); color: var(--ink); font-size: 13px; line-height: 16px; font-weight: 600; }
+.go-day i { font-style: normal; font-size: 17px; line-height: 20px; }
+.go-day.is-y { background: linear-gradient(to top, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); }
+.go-day.is-ahead { background: none; color: var(--ink-soft); }
+.go-day.is-today { box-shadow: inset 0 0 0 2px var(--ink); }
+button.go-day { cursor: pointer; }
+.go-rows { display: grid; } .go-rows > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 56px; padding: var(--space-2) var(--gutter); font-size: 15px; line-height: 22px; }
+.go-rows > li + li { box-shadow: inset 0 1px 0 var(--well); } .go-rows b { display: block; font-weight: 600; } .go-rows small { display: block; font-size: 13px; line-height: 17px; color: var(--ink-soft); } .go-rows .te-row { flex-wrap: nowrap; }
+.sheet .go-rows > li { padding-inline: 0; }
+.go-form { display: grid; gap: var(--space-4); max-width: 520px; padding-inline: var(--gutter); }
+.go-say[hidden] { display: none; }
+.go-say { padding: var(--space-4) 18px; border-radius: var(--radius-field); background: var(--well); font-size: 17px; line-height: 24px; font-weight: 600; }
+.go-form .te-error, .go-form .ca-err { margin: 0; }
+.go-in { display: flex; align-items: center; gap: var(--space-2); } .go-in .te-input { flex: 1; min-width: 0; }
+.go-track > .te-level { border-radius: 0; }
+.go-cuts { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; padding-inline: var(--inset); position: relative; height: 128px; }
+.go-cuts::after { content: ""; position: absolute; left: var(--inset); right: var(--inset); bottom: 60%; height: 1px; background: var(--ink); box-shadow: var(--glow-line); }
+.go-cut { display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--rim); font-size: 15px; line-height: 18px; font-weight: 600;
+  background: linear-gradient(to top, var(--glow-1), var(--glow-3) calc(min(var(--lv), 1) * 60%), var(--over) 0 calc(min(var(--lv), 1.66) * 60%), var(--well) 0); }
+.go-today { display: grid; gap: var(--space-5); }
+.go-today .td-items { margin: 0; }
+@container app (min-width: 1200px) {
+  .go-grid { grid-template-columns: minmax(280px, 0.9fr) minmax(320px, 1.1fr) minmax(320px, 1.1fr); column-gap: var(--space-6); }
+  .go-two { grid-template-columns: minmax(360px, 1.2fr) minmax(320px, 1fr); column-gap: var(--space-6); max-width: 1240px; }
+  .go-grid .te-band, .go-two .te-band, .go-grid .go-chart, .go-two .go-chart, .go-grid .s1-note, .go-two .s1-note { margin-inline: 0; }
+  .go-two > .go-track { grid-row: span 3; } .go-track > .te-level { border-radius: 0 0 var(--radius-glass) var(--radius-glass); }
+  .go-days { margin-inline: 0; }
+}
+.go-auto { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--well); color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.go-form .ca-pick { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+@container app (min-width: 1200px) { .go-grid > .go-sec:first-child > .heading { display: flex; align-items: center; min-height: 44px; } }
