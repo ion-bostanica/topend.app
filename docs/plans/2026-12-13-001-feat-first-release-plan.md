@@ -81,6 +81,7 @@ The market research in `docs/COMPETITIVE_ASSESSMENT.md` supports the shape: no s
 | 41 | The database and its backups are encrypted with TopEnd's own key, before the first medication record, and each backup is also copied to Oracle storage outside the server. | Owner, 2026-12-23 (ADR 0019). Accepted: the owner's one copy of the key is in the password manager (P2×I3 = 6). |
 | 42 | An erase can be undone for seven days, for every part; then the records are deleted for good. | Owner, 2026-12-23 (ADR 0020). Accepted: erased records stay on the server and in the backups for that time (P1×I2 = 2). |
 | 43 | The list kept on a device for offline use lasts until the end of the next day. | Owner, 2026-12-23. Accepted: it is deleted only when the app is opened or running (P1×I2 = 2). |
+| 44 | Step 5's shape: a goal is compared with a straight line; a habit counts by the week; a use starts a new run and the earlier ones stay; one weigh-in per date sets the food targets; goals and habits get a tab, dependency tracking sits under More; urges and triggers stay out. | Owner, 2026-12-30 (`docs/storms/2026-12-30-first-release-step5-goals/`). |
 
 Decisions 24 to 37 are built; `docs/specs/topend.md` describes the result. The step 2 plan was removed when it merged (PR #25).
 
@@ -116,7 +117,7 @@ Decisions 24 to 37 are built; `docs/specs/topend.md` describes the result. The s
   - **Actors:** A1
   - **Steps:** Define it with a measure; the app checks it from saved data where it can; the owner logs what the data cannot show.
   - **Outcome:** Each goal, habit and track shows where it stands, with the evidence.
-  - **Covered by:** R41 to R47
+  - **Covered by:** R41 to R47, R80, R129 to R159
 - F5. Plan on request
   - **Trigger:** The owner asks for a training plan or a day plan.
   - **Actors:** A1, A2
@@ -191,7 +192,7 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 - R24. When the owner types a meal in plain words, the app shall return a proposal of the same shape.
 - R25. The owner shall be able to confirm a proposal, edit portions, add or remove items, or reject it.
 - R26. The app shall hold daily targets for calories and macros, set from the owner's rules for body mass, day type and goal phase.
-- R80. The owner shall be able to set body weight, the day type for each weekday, the goal phase and standing fasting windows. The targets shall show the weight they used and its date. From step 5 the logged weight replaces the typed one.
+- R80. The owner shall be able to set the day type for each weekday, the goal phase and standing fasting windows. The targets of a day shall use the latest weigh-in dated on or before that day, else the earliest one, and shall show that weight and its date.
 - R27. The app shall show each day's confirmed totals against that day's targets.
 - R28. While a fasting window covers a day, the app shall not flag that day's empty log as a shortfall.
 - R29. Withdrawn on 2026-12-22 (decision 33).
@@ -258,13 +259,44 @@ Requirement numbers are stable. Requirements added by the review of 2026-12-13 c
 
 **Step 5: goals, habits and dependency tracking**
 
-- R41. The owner shall be able to define a goal with a measure, a target value, a deadline and a priority rank.
+- R41. The owner shall be able to define a goal with a measure, a target value, a deadline and a place in the order of goals. A goal either reaches a number by its deadline or keeps a number within a margin the owner types.
 - R42. The app shall show for each goal whether it is ahead, on track, at risk, off track or stalled, with the evidence, or "not enough data yet" where the saved data cannot tell.
 - R43. The owner shall be able to log body weight, and a goal shall be able to use it as its measure.
 - R44. The owner shall be able to define a habit as a measurable condition over a period.
 - R45. Where a habit's condition can be checked from saved data, the app shall check it without the owner ticking it, and shall show "not enough data yet" where the saved data does not cover the period.
 - R46. The owner shall be able to keep a dependency track as abstinence (time elapsed and milestones) or as reduction (a target per period and the trend against it).
 - R47. The app shall present dependency tracking as measurement only and shall point to professional support, offering no treatment and no crisis help.
+- R129. The app shall keep one weigh-in per date, let the owner correct or remove it, refuse to remove the only one left, and accept 30 to 300 kg. The weight typed at the first set-up shall count as the weigh-in of its date.
+- R130. When a weigh-in for an earlier date changes food targets of past days, the app shall say so when it is saved.
+- R131. A goal shall be able to use body weight; energy, protein, carbohydrate and fat per day, and the energy against its target; sleep length, bedtime, wake time, sleep score and naps; heart rate variability, resting heart rate and Body Battery on waking; training by kind as sessions, minutes, distance, energy or load; the days a plan or routine was done; or a number of its own with a name and a unit that the owner types.
+- R132. The app shall compare the average of the last 14 days with the straight line from the start value to the target, averaged over the days that count; for a training goal it shall use the last 28 days, and for a typed number its latest entry against the line on that entry's date. The start value is the average on the day the goal is made, or typed by the owner where there is none. Within one margin of the line is on track, further in the wanted direction is ahead, one to two margins behind is at risk, and more than two is off track. The margin is the larger of a tenth of the whole change and the smallest useful step of the measure, in the table under Assumptions.
+- R133. When a goal at least 28 days old is behind and moved in the last 28 days less than a quarter of what the line asked, the app shall call it stalled instead. The movement is the difference between the 14-day average and the 14-day average 28 days earlier. A goal that keeps a number is never ahead or stalled, and one on a typed number is never stalled.
+- R134. The app shall say "not enough data yet" for a weight goal with weigh-ins on fewer than 3 of the last 14 days, for a goal on daily records with values on fewer than 7 of them, and for a typed number with no entry in the last 30 days. After the deadline the app shall say "reached" when the average is at or past the average of the line over the same days, when a kept number is within its margin, or when the last typed number is at or past the target, and "not reached" otherwise. It shall say when the target was reached early.
+- R135. When the owner changes a target or a deadline, the app shall draw a new line from that day and the current value, and keep the earlier version.
+- R136. The owner shall be able to change the order of goals and habits, finish or stop one, which moves it under Ended, and remove one, which takes it off every screen and keeps it saved until erased.
+- R137. If a deadline is not after the start, or the target equals the start of a goal that reaches a number, then the app shall refuse it at that field.
+- R138. A habit's period shall be the week from Monday to Sunday in the profile's time zone. Its condition is either something that holds on a day, wanted on 1 to 7 days a week, or a weekly total to reach.
+- R139. The app shall count a week as kept once its number is reached, as missed once it can no longer be reached, and as "not enough data yet" when it ended with days unknown that could have decided it. The streak shall count kept weeks in a row; a week without enough data shall neither add to it nor break it. The week a habit is made in checks the days before it too and can be kept but not missed; weeks before it do not count. The running week shall show how far it is and how many days are left, and the last four weeks shall stay visible.
+- R140. A habit that saved data cannot check shall be ticked by hand for a day, today or an earlier one, and a tick can be cleared. A day that is over without a tick shall count as not done.
+- R141. Where a habit is on training and counts sessions or minutes, the owner shall be able to add a session the watch did not record, with its day and minutes. It shall count for that habit only and change no food target. If a session of that kind recorded on the same day arrives later, then the app shall show both and offer to remove the one added by hand.
+- R142. If a source of a habit or goal stopped, ended or was erased, then the app shall name that reason in place of a result and count no week as missed for it.
+- R143. A change to a habit's condition shall apply from a Monday the owner picks, the next one by default, and weeks before it shall keep the earlier condition.
+- R144. The owner shall be able to log a use with its day and time and, where the track has a unit, its amount, for now or an earlier moment, and to change or remove it.
+- R145. Where a track is one of abstinence, each use shall end the running time and start a new one. The app shall show the time since the start or the last use, the earlier runs, the longest run and the share of days without a use in the last 90. A changed or removed use shall change them all.
+- R146. Milestones shall be lengths of time only: 1 day, 1 week, 30, 90 and 365 days, and lengths the owner adds. The app shall name no effect on health.
+- R147. Where a track is one of reduction, the owner shall type the maximum per day or per week. The app shall show the running period against it and the average of the last four full periods against the four before, or "not enough data yet" until the track has that many full periods, and shall never suggest a maximum.
+- R148. The dependency screen shall always show this text: "TopEnd only measures. It gives no treatment and can’t help in an emergency. A doctor, a pharmacist or a local support service can help, also before you stop or cut down: with alcohol and some medicines, stopping suddenly can be dangerous."
+- R149. The name of a track, its unit and its uses shall appear on the dependency screen only. Today, the unsent entries and messages elsewhere shall call it a private entry.
+- R150. If there is no connection or the service cannot be reached when the owner logs a weight, a tick, a session, a typed number or a use, then the app shall keep it on the device with the time it was made and list it among the unsent entries until it is resent or discarded.
+- R151. The app shall include weigh-ins, goals, habits and dependency tracks with every version and entry in the export. It shall erase goals and habits as one part, dependency tracking as another, and weigh-ins with the targets; each erase shall also remove that part's unsent entries from the device.
+- R152. If an entry arrives for something that was erased or removed, then the service shall refuse it, and the app shall show it as not accepted, with Discard.
+- R153. The service shall send no weigh-in, goal, habit or dependency record to an AI provider in step 5, and the Settings text and the privacy page shall say so for as long as that holds.
+- R154. The service shall refuse an entry dated ahead of now. A change of clock or time zone shall not change the time elapsed since a use.
+- R155. A goal's status, a habit's weeks and a track's runs shall follow the saved records, so a corrected meal or a night Garmin changed changes them too, and the app shall say on each goal and habit which days it counted.
+- R156. The menu shall hold Today, Nutrition, Body, Goals and More, with Body in place of the name Sleep & training. Goals shall show the weight, the goals and the habits; dependency tracking shall be under More.
+- R157. Today shall show the habits still to be ticked and those that run this week, let the owner log a weight, and offer a private entry once a track exists.
+- R158. The owner shall be able to end a track, which moves it under Ended on the dependency screen, to start it again with the entries it had, and to remove it, which takes it off every screen and keeps it saved until erased.
+- R159. When the app is opened without a connection, Today shall show the habits the owner ticks by hand, from the list it last read, under the rules of R96, and shall let the owner tick them, log a weight and log a private entry. That list shall hold neither the name nor the unit of a track. A session and a typed number can be logged without a connection only on a screen that is already open.
 - R74. Withdrawn on 2026-12-23 (decision 39).
 
 **Step 6: training and day plans**

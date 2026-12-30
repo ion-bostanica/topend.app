@@ -1,0 +1,32 @@
+flowchart LR
+  subgraph Web["Web app"]
+    A["Goals (new)"]
+    P["Dependency tracking (new)"]
+    T["Today, Settings, menu (changed)"]
+  end
+  subgraph Api["API"]
+    G["goals (new)"]
+    Y["dependency (new)"]
+    N["nutrition: weigh-ins (changed)"]
+    W["wearable, care (changed)"]
+    D["data: export, erase (changed)"]
+  end
+  subgraph Store["Server"]
+    M[("Encrypted database (changed)")]
+    B["Encrypted backups (unchanged)"]
+  end
+  A --> G
+  A --> N
+  P --> Y
+  Y -->|time zone| N
+  T --> G
+  T --> N
+  T --> Y
+  T --> D
+  G -->|reads| N
+  G -->|reads| W
+  N --> M
+  G --> M
+  Y --> M
+  D --> M
+  M --> B

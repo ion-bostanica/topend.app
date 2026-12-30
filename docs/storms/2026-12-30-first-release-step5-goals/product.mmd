@@ -1,0 +1,19 @@
+flowchart LR
+  subgraph Set["Once"]
+    A[Set a goal] --> B[Set a habit]
+    B --> C[Start a private track]
+  end
+  subgraph Day["During the day"]
+    D[Log weight] --> E[Food targets follow]
+    F[Tick a habit] --> G[Week moves on]
+    H[Log a private entry] --> I[New run, old ones stay]
+  end
+  subgraph Look["When you look"]
+    J[Goal: ahead to stalled] --> K[See what it rests on]
+    L[Habit: weeks kept]
+  end
+  C --> D
+  C --> F
+  C --> H
+  E --> J
+  G --> L
