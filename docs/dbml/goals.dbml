@@ -1,0 +1,170 @@
+// TopEnd — Goals data model (goals, habits and the entries made for them by hand)
+// Canonical source. ER diagram rendered via dbdiagram.io.
+// Stored in MongoDB (ADR 0007): one collection per table with a primary key; all but goal_orders and
+// goal_source_erases are append-only (ADR 0017, R135, R143). measured is an embedded document, drawn as a table for the diagram.
+// Ids are made on the device, so a repeated send meets the record that is there.
+// The author of every record is the signed-in owner's Google sub, never the request body (R7).
+// Statuses, weeks and streaks are worked out on read and never stored (ADR 0024).
+// Of the records of one entry the one made last counts, never one that another names in after.
+// All of it is the part goals of export and erase (R151); weigh-ins stand in targets.dbml.
+
+Enum version_action {
+  version
+  end
+  removal
+}
+
+Enum end_reason {
+  finished
+  stopped
+}
+
+Enum measure {
+  weight
+  energy
+  energyBalance
+  protein
+  carbs
+  fat
+  sleep
+  bedtime
+  wakeTime
+  sleepScore
+  naps
+  heartRateVariability
+  restingHeartRate
+  bodyBattery
+  trainingSessions
+  trainingMinutes
+  trainingKm
+  trainingKcal
+  trainingLoad
+  plan
+  typed
+  tick
+}
+
+Enum goal_type {
+  reach
+  keep
+}
+
+Enum habit_way {
+  days
+  week
+}
+
+Enum habit_op {
+  least
+  most
+}
+
+// What a goal or habit is about; never changes after the first version (R131).
+Table measured {
+  measure measure [not null, note: 'typed for goals only, tick for habits only']
+  kind varchar [null, note: 'training only: the kind as the watch names it, or any; at most 64 characters']
+  plan varchar [null, note: 'plan only: the plan_id of care.dbml']
+  unit varchar [null, note: 'typed only: at most 20 characters']
+}
+
+// One record per version, end and removal of a goal, in the order of saved_at; the last version counts.
+Table goal_versions {
+  id varchar [pk, note: '_id = the versionId of the device']
+  goal_id varchar [not null, note: 'made on the device with the first version; there is no table of goals']
+  action version_action [not null, note: 'end = no field below but reason, saved_on, author, saved_at; removal = the same without reason']
+  measured measured [null, note: 'embedded']
+  name varchar [null, note: 'at most 60 characters; required for a typed number']
+  type goal_type [null]
+  from_day date [null, note: 'stored as from; the day the line starts: the day of the save, or that of the version before when target, end and margin stayed (R135)']
+  start decimal [null, note: 'the value on from_day; null for a kept number without one']
+  target decimal [null, note: 'in the unit of the measure: times and lengths in minutes, a bedtime from noon, a wake time from midnight; training and plans a week']
+  end date [null, note: 'the deadline, after from_day (R137)']
+  margin decimal [null, note: 'keep only: above 0']
+  reason end_reason [null]
+  saved_on date [not null, note: 'local date of the save in the profile zone; for an end the last day']
+  author varchar [not null]
+  saved_at timestamp [not null, note: 'later than every earlier record of the goal that the save read']
+}
+
+// One record per version, end and removal of a habit. A later version replaces every one from its
+// from_day on, and every one that had not started on its saved_on (R143).
+Table habit_versions {
+  id varchar [pk, note: '_id = the versionId of the device']
+  habit_id varchar [not null, note: 'made on the device with the first version; there is no table of habits']
+  action version_action [not null, note: 'as for goal_versions']
+  measured measured [null, note: 'embedded']
+  text varchar [null, note: 'at most 80 characters; required for one ticked by hand']
+  from_day date [null, note: 'stored as from; the Monday of the first week it holds for']
+  way habit_way [null, note: 'week = a total to reach, for energy, protein, carbs, fat and training']
+  op habit_op [null, note: 'null for tick and plan; least for a weekly total']
+  amount decimal [null, note: 'null for tick and plan']
+  days int [null, note: '1 to 7 days a week; null for a weekly total']
+  reason end_reason [null]
+  saved_on date [not null]
+  author varchar [not null]
+  saved_at timestamp [not null]
+}
+
+// The owner's order of the active goals and of the active habits (R136); replaced by the next save.
+Table goal_orders {
+  id varchar [pk, note: '_id: goals or habits']
+  ids "varchar[]" [not null, note: 'goal_id or habit_id; one that is not named comes last']
+  author varchar [not null]
+  saved_at timestamp [not null]
+}
+
+// A number typed for a goal of its own (R131); one record per change of it.
+Table goal_numbers {
+  id varchar [pk, note: '_id, made on the device']
+  after varchar [null, ref: - goal_numbers.id, note: 'this device\'s previous record of the entry, which never counts again']
+  entry_id varchar [not null, note: 'the id of the entry\'s first record; the same for every change of it']
+  goal_id varchar [not null]
+  date date [not null, note: 'never ahead of today when saved (R154)']
+  value decimal [null, note: 'null for a removal']
+  removed boolean [not null]
+  made_at timestamp [not null, note: 'the service\'s clock minus the age the device sent; the latest counts']
+  author varchar [not null]
+  saved_at timestamp [not null, note: 'later than every earlier number of the goal that the save read']
+}
+
+// A day ticked by hand (R140); a habit has one tick a day, so habit_id and date name the entry.
+Table habit_ticks {
+  id varchar [pk, note: '_id, made on the device']
+  after varchar [null, ref: - habit_ticks.id]
+  habit_id varchar [not null]
+  date date [not null]
+  removed boolean [not null, note: 'true = cleared']
+  made_at timestamp [not null]
+  author varchar [not null]
+  saved_at timestamp [not null]
+}
+
+// A session the watch did not record (R141); it counts for its habit alone and changes no food target.
+Table habit_sessions {
+  id varchar [pk, note: '_id, made on the device']
+  after varchar [null, ref: - habit_sessions.id]
+  entry_id varchar [not null]
+  habit_id varchar [not null, note: 'a habit on training that counts sessions or minutes']
+  date date [not null]
+  minutes int [null, note: '1 to 600; null for a removal']
+  both boolean [not null, note: 'the owner keeps it beside a recorded one of the same day']
+  removed boolean [not null]
+  made_at timestamp [not null]
+  author varchar [not null]
+  saved_at timestamp [not null]
+}
+
+Enum value_source {
+  weighIns
+  meals
+  plans
+}
+
+// That the owner erased a source of goals and habits, never what it held (R142). One record per erase; it
+// counts while undone is null and the source has no record. The watch's module knows of its own erase.
+Table goal_source_erases {
+  id varchar [pk, note: '_id']
+  source value_source [not null, note: 'meals, care as plans, targets as weighIns']
+  saved_at timestamp [not null, note: 'just before the erase began']
+  undone timestamp [null, note: 'the instant of the erase that was undone']
+}

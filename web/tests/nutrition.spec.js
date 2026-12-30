@@ -371,6 +371,45 @@ for (const write of ['Delete', 'Change']) {
   });
 }
 
+test('the weight line names the weight and date the shown day’s targets rest on, and opens the sheet; a saved weight shows at once (R80, R43)', async ({page}) => {
+  const calls = await setup(page, {training: {[TODAY]: {weightKg: 79.94, weightDate: '2026-12-21'}, '2026-12-17': null}}), sent = [];
+  await page.route('**/api/nutrition/weigh-ins', route => {
+    if (route.request().method() === 'GET') return json(route, 200, [{id: 'w1', date: '2026-12-21', kg: 79.9, only: true}]);
+    sent.push(route.request().postDataJSON());
+    calls.training[TODAY] = {weightKg: 79.6, weightDate: TODAY};
+    return json(route, 201, {id: sent[0].id, changed: []});
+  });
+  await open(page);
+  const box = page.getByRole('region', {name: 'Weight', exact: true}), log = box.getByRole('button', {name: 'Log weight'});
+  await expect(box.locator('p')).toHaveText('Targets for Tue 22 Dec rest on 79.9 kg, weighed Mon 21 Dec.');
+  await day(page, 'Sun 20 Dec').click();
+  await expect(box.locator('p')).toHaveText('Targets for Sun 20 Dec rest on 80.0 kg, weighed Sun 20 Dec.');
+  await day(page, 'Thu 17 Dec').click();
+  await expect(box.locator('p')).toHaveCount(0);
+  await day(page, 'Tue 22 Dec').click();
+  await axe(page);
+  await log.click();
+  await expect(page.getByLabel('Day', {exact: true})).toHaveValue(TODAY);
+  await page.getByLabel('Weight in kg').fill('79.6');
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(page.locator('.te-toast')).toContainText('79.6 kg, today. Your food targets follow.');
+  await expect(box.locator('p')).toHaveText('Targets for Tue 22 Dec rest on 79.6 kg, weighed Tue 22 Dec.');
+  await expect(log).toBeFocused();
+  expect(sent).toHaveLength(1);
+});
+
+test('without a connection Nutrition keeps a weight, and Today lists it (R150)', async ({page}) => {
+  await setup(page);
+  await open(page);
+  await page.context().setOffline(true);
+  await page.getByRole('button', {name: 'Log weight'}).click();
+  await page.getByLabel('Weight in kg').fill('79.6');
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(page.locator('.te-toast')).toContainText('Kept on this device');
+  await page.getByRole('button', {name: 'Today', exact: true}).filter({visible: true}).click();
+  await expect(page.getByRole('region', {name: 'Not sent yet'})).toContainText('Weight, 79.6 kg, today');
+});
+
 test('a deleted meal leaves the screen also when the week cannot be read again', async ({page}) => {
   const calls = await setup(page, {meals: [meal('a', TODAY, '11:00', 800, {name: 'Rice bowl'}), meal('b', TODAY, '07:00', 400, {name: 'Eggs'})]});
   await open(page);

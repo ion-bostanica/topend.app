@@ -87,6 +87,11 @@ function madeAt(iso) {
   return `${d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', timeZone: 'UTC'})}, ${wall.slice(11)}`;
 }
 
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// The year is named when it is not the one of `now`.
+export const day = (date, now) => `${+date.slice(8)} ${MONTHS[date.slice(5, 7) - 1]}${date.slice(0, 4) === now.slice(0, 4) ? '' : ' ' + date.slice(0, 4)}`;
+export const longDay = (date, now) => `${DAYS[(new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7]} ${day(date, now)}`;
+
 // ---------- the photo: capture time from EXIF, else the file's time; reduced on the device ----------
 function ascii(v, at, len) {
   let s = '';
@@ -434,6 +439,35 @@ export function keyOf(el, within = document) {
   if (el.matches('form [type="submit"]')) return `form${el.form.id ? '#' + CSS.escape(el.form.id) : ''} [type="submit"]`;
   if (!el.dataset || !el.dataset.act) return '';
   return `[data-act="${el.dataset.act}"]${el.dataset.id != null ? `[data-id="${CSS.escape(el.dataset.id)}"]` : ''}`;
+}
+
+// The sheets of a screen, one at a time. A sheet gives the focus back to the control it was opened from, or to the heading.
+export function dialogs(rootOf) {
+  let el = null;
+  function close({restore = true} = {}) {
+    const was = el, root = rootOf();
+    if (!was) return;
+    el = null;
+    was.close();
+    was.remove();
+    if (restore && root?.isConnected) ((was.back && [...root.querySelectorAll(was.back)].find(x => x.getClientRects().length)) || root.querySelector('#s1-h'))?.focus({preventScroll: true});
+  }
+  function open(title, body) {
+    const box = document.createElement('dialog');
+    box.className = 'sheet-wrap se-dialog';
+    box.back = el ? el.back : keyOf(document.activeElement, rootOf());
+    close({restore: false});
+    box.setAttribute('aria-labelledby', 'sheet-t');
+    box.innerHTML = `<div class="sheet te-sheet"><div class="te-row te-row--between te-row--nowrap"><h2 class="heading" id="sheet-t">${title}</h2>${btn('Close', 'close', ' te-btn--small', ' id="sheet-x"')}</div>${body}</div>`;
+    box.addEventListener('close', () => { if (el === box) close(); });
+    box.addEventListener('click', e => { if (e.target === box || e.target.closest('[data-act="close"]')) close(); });
+    document.body.append(box);
+    el = box;
+    box.showModal();
+    box.querySelector('#sheet-x').focus();
+    return box;
+  }
+  return {open, close, get el() { return el; }};
 }
 
 export function applyVars(el) {

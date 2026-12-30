@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import app.topend.api.device.DeviceRecord;
+
 /**
  * One day as it was planned and marked (R33, R93, R98).
  *

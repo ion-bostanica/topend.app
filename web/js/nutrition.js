@@ -1,5 +1,6 @@
 import * as pending from './pending.js';
-import {toWall, fromWall, deviceZone, totals, scaled, toItem, mealName, checkHtml, badPortion, changePortion, removeFood, addFood, level, figSize, macro, counted, macroLine, applyVars, keyOf, keptWhere, WIDE, esc, n, r4, btn, blk, line} from './log.js';
+import * as weigh from './weigh.js';
+import {toWall, fromWall, deviceZone, totals, scaled, toItem, mealName, checkHtml, badPortion, changePortion, removeFood, addFood, level, figSize, macro, counted, macroLine, applyVars, keyOf, keptWhere, longDay, WIDE, esc, n, r4, btn, blk, line} from './log.js';
 
 const DAYS = 7;
 const DAY_TYPE = {hard: 'Hard day', easy: 'Easy day', rest: 'Rest day'};
@@ -126,12 +127,18 @@ function trainingHtml(date) {
   return `<p class="te-small te-soft">Training in this target: ${n(c.kcal)} kcal, ${c.by}. ${c.sub}.</p>`;
 }
 
+// The weight a day's targets rest on (R80), and the way to log one.
+function weightHtml(date) {
+  const t = date && targetOf(date);
+  return `<section class="go-sec" aria-label="Weight">${t && t.weightKg ? `<p class="te-small te-soft">Targets for ${longDay(date, today())} rest on ${(+t.weightKg).toFixed(1)} kg, weighed ${longDay(t.weightDate, today())}.</p>` : ''}<div class="te-row">${btn('Log weight', 'weigh', ' te-btn--small')}</div></section>`;
+}
+
 function dayScreen() {
-  if (!S.loaded) return head('Nutrition', '') + waitingHtml() + unsentHtml();
+  if (!S.loaded) return head('Nutrition', '') + waitingHtml() + unsentHtml() + (shellState !== 'home' || S.failed ? weightHtml() : '');
   const date = S.dates[S.sel], t = targetOf(date);
   const type = fastDay(date) ? 'Fast' : isFast(date) ? 'Fast day, meals logged' : t && DAY_TYPE[String(t.dayType).toLowerCase()];
   const sub = `<span>${date === today() ? 'Today, ' : ''}${dayName(date)}</span>${type ? `<span class="te-tag">${type}</span>` : ''}`;
-  return head('Nutrition', sub, trainingHtml(date)) + `<div class="nu-grid">${weekHtml()}<div class="nu-level">${energyHtml(date)}</div>${mealsHtml(date)}${macrosHtml(date)}</div>`;
+  return head('Nutrition', sub, trainingHtml(date)) + weightHtml(date) + `<div class="nu-grid">${weekHtml()}<div class="nu-level">${energyHtml(date)}</div>${mealsHtml(date)}${macrosHtml(date)}</div>`;
 }
 
 // ---------- change a meal: the same check as a proposal, with the meal's portions ----------
@@ -359,12 +366,17 @@ async function discard(id) {
 }
 
 // ---------- events ----------
+const WEIGHING = {
+  get ctx() { return ctx; }, get root() { return root; }, get online() { return shellState === 'home'; }, get today() { return today(); }, get zone() { return zone; },
+  changed: async () => { if (shellState === 'home') await reload(); },
+};
 const ACTS = {
   'n-day': el => {
     S.sel = +el.dataset.id;
     render({keep: `[data-act="n-day"][data-id="${S.sel}"]`});
     ctx.say(`${dayName(S.dates[S.sel])}.`);
   },
+  weigh: () => weigh.open(WEIGHING),
   'n-reload': () => { S.failed = false; render(); reload(); },
   'n-edit': el => startEdit(el.dataset.id),
   'n-delete': el => confirmDelete(el.dataset.id),
@@ -420,16 +432,22 @@ export async function mount(el, shellCtx, {focus = false, state = 'home', opened
   }
 }
 
-export function reset() {
+function clear() {
   S = fresh();
   zone = '';
   zoneAsked = false;
 }
 
+export function reset() {
+  weigh.shut();
+  clear();
+}
+
 // After an erase: nothing read before it may show again, also when Nutrition is the part on screen.
-export function forget() {
+export function forget(part) {
   const focus = !!root && root.contains(document.activeElement);
-  reset();
+  if (part !== 'care') weigh.shut();
+  clear();
   render({focus});
   if (root && root.isConnected && shellState === 'home') reload();
 }

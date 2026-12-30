@@ -1,4 +1,4 @@
-import {GOALS, seg, radios, numField, dateField, todayIn, deviceZone} from './onboarding.js';
+import {GOALS, seg, radios, numField, todayIn, deviceZone} from './onboarding.js';
 import {keyOf} from './log.js';
 import * as pending from './pending.js';
 import * as garmin from './garmin.js';
@@ -20,7 +20,7 @@ let erases = unread();
 let toGarmin = false;
 
 function fresh() {
-  return {loaded: false, failed: false, noProfile: false, profile: null, current: null, defaults: [], history: [], targets: [], busy: false, queue: [], last: '', saves: 0, body: {}, draft: {}, folds: {}, fw: {day: 'SUNDAY', time: '20:00', hours: '36'}};
+  return {loaded: false, failed: false, noProfile: false, profile: null, current: null, defaults: [], history: [], targets: [], busy: false, queue: [], last: '', saves: 0, draft: {}, folds: {}, fw: {day: 'SUNDAY', time: '20:00', hours: '36'}};
 }
 
 function unasked() {
@@ -63,11 +63,10 @@ function head() {
   return `<header class="top"><div><button class="te-link" type="button" data-act="se-more">More</button></div><h1 class="title" id="s1-h" tabindex="-1">Settings</h1></header>`;
 }
 
+// The weigh-in today's target rests on; the profile holds only the one of the set-up.
 function bodyHtml() {
-  const p = S.profile;
-  return `<section class="blk se-body"><h2 class="heading">Body weight</h2><div class="set2">${numField('se-weight', 'Body weight', S.body.weight ?? kg(p.weightKg), 'kg', 'step="0.1" min="30" max="300" required')}${dateField('se-wdate', 'Weighed on', S.body.date ?? p.weightDate, `max="${todayIn(zone())}" required`)}</div>`
-    + `<p class="te-small te-soft">For a new weigh-in, change both. A weight saved with the same date replaces the one from that date.</p>`
-    + `<div class="te-row te-row--between">${btn('Save the weight', 'se-weigh', ' te-btn--small')}<span class="te-small te-soft">${n(p.heightCm)} cm, born ${onDate(p.birthDate)}, ${esc(p.sex)}. Times in ${esc(String(p.zone).replace(/_/g, ' '))}.</span></div></section>`;
+  const {weightKg, weightDate} = S.targets[0] || S.profile;
+  return `<section class="blk se-body"><h2 class="heading">Body weight</h2><p class="body">${kg(weightKg)} kg, weighed ${dayWords(weightDate)}.</p><p class="te-small te-soft">Your food targets use the last weigh-in. Change or add one under Goals.</p><div class="te-row">${btn('Open Goals', 'se-goals', ' te-btn--small')}</div></section>`;
 }
 
 const phaseHtml = () => `<div class="blk se-goal">${seg('se-phase', `Goal phase${tag('goalPhase')}`, GOALS, S.current.goalPhase)}</div>`;
@@ -163,7 +162,10 @@ const clock = iso => new Intl.DateTimeFormat('en-GB', {timeZone: zone(), hour: '
 const due = iso => `${longDay(iso)} at ${clock(iso)}`;
 function longDay(iso) {
   const day = at => new Intl.DateTimeFormat('en-CA', {timeZone: zone(), year: 'numeric', month: '2-digit', day: '2-digit'}).format(at);
-  const date = day(Date.parse(iso)), year = date.slice(0, 4) === todayIn(zone()).slice(0, 4) ? {} : {year: 'numeric'};
+  return dayWords(day(Date.parse(iso)));
+}
+function dayWords(date) {
+  const year = date.slice(0, 4) === todayIn(zone()).slice(0, 4) ? {} : {year: 'numeric'};
   return onDate(date, {weekday: 'short', day: 'numeric', month: 'short', ...year});
 }
 
@@ -193,7 +195,7 @@ function waitHtml() {
 }
 
 function privacyHtml() {
-  return `<section class="blk" aria-labelledby="pd-h"><h2 class="heading" id="pd-h">Your data</h2><p class="te-small te-soft">Export every record and photo in one zip, or erase meals, targets, medication and care, sleep and training, or everything. You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} Medication, care, sleep and training are not sent to them. Your Garmin key is not in the export.</p>`
+  return `<section class="blk" aria-labelledby="pd-h"><h2 class="heading" id="pd-h">Your data</h2><p class="te-small te-soft">Export every record and photo in one zip, or erase meals, targets, medication and care, sleep and training, goals and habits, or everything. You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} Medication, care, sleep, training, goals, habits and weigh-ins are not sent to them. Your Garmin key is not in the export.</p><p class="te-small te-soft">The export shows everything in readable form. Keep the file safe.</p>`
     + `<div class="te-row">${btn('Export my data', 'se-export')}${btn('Erase my data', 'se-erase', ' te-btn--danger')}</div></section>` + lateHtml() + waitHtml();
 }
 
@@ -369,43 +371,39 @@ function save(change, keep, {key = '', same} = {}) {
   });
 }
 
-function saveWeight() {
-  const weight = root.querySelector('#se-weight'), date = root.querySelector('#se-wdate');
-  for (const el of [weight, date]) if (!el.checkValidity()) { el.focus(); ctx.say(el.validationMessage || 'Check this field.'); return; }
-  const weightKg = +weight.value, weightDate = date.value, sent = {weight: weight.value, date: date.value};
-  enqueue({
-    key: `weight ${weightKg} ${weightDate}`, keep: '[data-act="se-weigh"]',
-    send: () => { const p = S.profile; return put('/api/nutrition/profile', {heightCm: p.heightCm, birthDate: p.birthDate, sex: p.sex, weightKg, weightDate, zone: p.zone}); },
-    take: profile => {
-      S.profile = profile;
-      for (const field of ['weight', 'date']) if (S.body[field] === sent[field]) delete S.body[field];
-    },
-  });
-}
-
 // ---------- privacy: export and erase ----------
 const AI_COPIES = 'Copies already sent to the AI providers, Anthropic or OpenAI, are outside TopEnd’s reach.';
 const DATA_TIMEOUT = 60000;
 const MEALS_GO = 'every meal with its earlier versions, every AI proposal and every meal photo';
-const TARGETS_GO = 'your body data and every settings version';
+const TARGETS_GO = 'your body data, every weigh-in and every settings version';
 const CARE_GO = 'every plan and routine with its earlier versions, and every mark and logged use';
 const SLEEP_GO = 'every night with its recovery measures and every activity from your watch';
+const GOALS_GO = 'every goal and habit with its earlier versions, the numbers you logged, your ticks and the sessions you added';
 const PART = {
   meals: {name: 'Meals', ask: 'Erase your meals?', go: 'Erase meals', gone: MEALS_GO, stay: 'Your targets, medication, care, sleep and training stay.'},
-  targets: {name: 'Targets', ask: 'Erase your targets?', go: 'Erase targets', gone: TARGETS_GO, stay: 'Your meals, medication, care, sleep and training stay. TopEnd asks for your body data again, and syncs with Garmin only after that.'},
+  targets: {name: 'Targets', ask: 'Erase your targets?', go: 'Erase targets', gone: TARGETS_GO, stay: 'Your meals, medication, care, sleep, training, goals and habits stay. TopEnd asks for your body data and your weight again before it opens, and syncs with Garmin only after that.'},
   care: {name: 'Medication and care', ask: 'Erase medication and care?', go: 'Erase medication and care', gone: CARE_GO, stay: 'Your meals, targets, sleep and training stay.'},
   sleep: {name: 'Sleep and training', ask: 'Erase sleep and training?', go: 'Erase sleep and training', gone: SLEEP_GO, stay: 'The sync stops until you start it again. Past calorie targets use the planned training again. Garmin keeps its own copy. Your meals, targets, medication and care stay.'},
-  all: {name: 'Everything', ask: 'Erase all your data?', go: 'Erase everything', gone: `every meal, AI proposal and meal photo, your body data and settings, every plan, routine and mark, and ${SLEEP_GO}`, stay: 'The sync stops, and your Garmin key is deleted at once: an undo does not bring it back. Encrypted backups keep the key, normally for seven days. Garmin keeps its own copy of your data.'},
+  goals: {name: 'Goals and habits', ask: 'Erase your goals and habits?', go: 'Erase goals and habits', gone: GOALS_GO, stay: 'Your meals, targets, medication, care, sleep and training stay. Your weigh-ins belong to your targets and stay too.'},
+  all: {name: 'Everything', ask: 'Erase all your data?', go: 'Erase everything', gone: 'every meal, AI proposal and meal photo, your body data, weigh-ins and settings, every plan, routine and mark, every night and activity, and every goal and habit', stay: 'The sync stops, and your Garmin key is deleted at once: an undo does not bring it back. Encrypted backups keep the key, normally for seven days. Garmin keeps its own copy of your data.'},
 };
 const PARTS = Object.entries(PART).map(([part, {name}]) => [part, name]);
 const SEVEN_DAYS = 7 * 86400000;
-const whatGoes = part => `This removes ${PART[part].gone}.`;
+const whatGoes = part => `This erases ${PART[part].gone}.`;
 const withCare = part => part === 'care' || part === 'all';
 const outside = part => part === 'meals' || part === 'all' ? AI_COPIES : '';
-const unsentText = part => `${withCare(part) ? 'Marks not sent yet are deleted from this device at once, and an undo does not bring them back. A meal not sent yet' : 'What is not sent yet'} stays on this device until you send or discard it.`;
-const KINDS = {meals: ['meal', 'meals'], mealVersions: ['meal version', 'meal versions'], proposals: ['AI proposal', 'AI proposals'], photos: ['photo', 'photos'], profile: ['body data version', 'body data versions'], settings: ['settings version', 'settings versions'],
+const DISCARDED = 'Entries of this kind that are not sent yet are discarded on this device.', MEAL_STAYS = 'A meal not sent yet stays on this device until you send or discard it.';
+const UNSENT = {
+  targets: DISCARDED,
+  goals: DISCARDED,
+  care: `Marks not sent yet are deleted from this device at once, and an undo does not bring them back. ${MEAL_STAYS}`,
+  all: `${DISCARDED} An undo does not bring them back. ${MEAL_STAYS}`,
+};
+const unsentText = part => UNSENT[part] || 'What is not sent yet stays on this device until you send or discard it.';
+const KINDS = {meals: ['meal', 'meals'], mealVersions: ['meal version', 'meal versions'], proposals: ['AI proposal', 'AI proposals'], photos: ['photo', 'photos'], profile: ['body data version', 'body data versions'], settings: ['settings version', 'settings versions'], weighIns: ['weigh-in', 'weigh-ins'],
   planVersions: ['plan version', 'plan versions'], careMarks: ['mark', 'marks'], careUses: ['logged use', 'logged uses'],
-  watchDays: ['day', 'days'], activities: ['activity', 'activities']};
+  watchDays: ['day', 'days'], activities: ['activity', 'activities'],
+  goalVersions: ['goal version', 'goal versions'], goalNumbers: ['typed number', 'typed numbers'], goalOrders: ['saved order', 'saved orders'], habitVersions: ['habit version', 'habit versions'], habitTicks: ['tick', 'ticks'], habitSessions: ['added session', 'added sessions']};
 const running = {export: false, erase: false};
 let dialog = null;
 
@@ -539,10 +537,8 @@ const eraseData = part => moving(async () => {
   const after = status === 200 ? null : await readErases();
   const made = status === 200 ? {...body, state: 'waiting'} : after && after.find(e => body ? e.id === body.id : before && e.part === part && !before.some(old => old.id === e.id));
   const told = status === 200 || status === 202 || made || (before && after);
-  if (withCare(part)) {
-    if (status === 200 || status === 202 || made) await pending.dropCare();
-    if (!told || status === 200 || status === 202 || made) await pending.dropList();
-  }
+  if (status === 200 || status === 202 || made) await pending.dropPart(part);
+  if (!told || status === 200 || status === 202 || made) await pending.dropList(part);
   if (made && made.state === 'waiting') {
     const until = made.deleteAt ? `You can undo it until ${due(made.deleteAt)}, in Settings under Your data.` : '';
     tell('erase', part === 'all' ? 'Everything is erased' : `${PART[part].name} erased`, [status === 200 && body ? `Erased: ${erasedText(body.erased, plans)}.` : '', until, outside(part)].filter(Boolean).join(' '), true);
@@ -597,10 +593,12 @@ const deleteNow = erase => moving(async () => {
 
 const daysText = days => `Since the erase TopEnd has fetched ${n(days)} ${days === 1 ? 'day' : 'days'} from Garmin again. For ${days === 1 ? 'that day' : 'those days'} the newer record stays.`;
 
-function addedText({plans = [], bodyData = false, meals = 0, days = 0}) {
+function addedText({plans = [], bodyData = false, meals = 0, days = 0, goals = [], habits = []}) {
+  const own = [...goals, ...habits], what = [goals.length && 'goals', habits.length && 'habits'].filter(Boolean).join(' and ');
   return [
     bodyData ? 'Your newer body data keeps counting for your targets. The earlier values come back in the history.' : '',
     plans.length ? `The erased plans come back beside ${and(plans.map(esc))}. If one of them is the same medication or supplement, Today lists it twice: stop or remove one.` : '',
+    own.length ? `The erased ${what} come back beside ${and(own.map(esc))}. If one of them is the same, Goals lists it twice: end or remove one.` : '',
     meals ? `${n(meals)} ${meals === 1 ? 'meal was' : 'meals were'} logged since, and ${meals === 1 ? 'it stays' : 'they stay'}.` : '',
     days ? daysText(days) : '',
   ].filter(Boolean);
@@ -653,7 +651,7 @@ const windows = settings => (settings.fastingWindows || []).map(w => ({startDay:
 
 const ACTS = {
   ...garmin.ACTS,
-  'se-weigh': saveWeight,
+  'se-goals': () => ctx.go('goals'),
   'se-more': () => ctx.go('more'),
   'se-setup': () => location.reload(),
   'se-export': exportData,
@@ -685,9 +683,7 @@ const isFactor = el => (el.dataset.in || '') in FACTOR;
 
 function onDraft(e) {
   if (e.type === 'input' && isFactor(e.target)) { S.draft[e.target.id] = e.target.value; return; }
-  const el = e.target, b = {'se-weight': 'weight', 'se-wdate': 'date'}[el.dataset.in];
-  if (b) { S.body[b] = el.value; return; }
-  const k = {'fw-day': 'day', 'fw-time': 'time', 'se-fw-hours': 'hours'}[el.dataset.in];
+  const el = e.target, k = {'fw-day': 'day', 'fw-time': 'time', 'se-fw-hours': 'hours'}[el.dataset.in];
   if (!k) return;
   S.fw[k] = el.value;
   const out = root.querySelector('#se-fw-covers');
@@ -696,7 +692,7 @@ function onDraft(e) {
 
 function onChange(e) {
   const el = e.target, id = el.dataset.in || '', value = el.value;
-  if (!S.loaded || !id || id === 'se-weight' || id === 'se-wdate' || id.startsWith('fw-') || id.startsWith('se-fw-')) return;
+  if (!S.loaded || !id || id.startsWith('fw-') || id.startsWith('se-fw-')) return;
   if (drawing) return;
   const keep = '#' + CSS.escape(el.id);
   if (el.type !== 'radio' && !el.checkValidity()) { ctx.say(el.validationMessage || 'Check this field.'); return; }
@@ -729,7 +725,7 @@ export async function mount(el, shellCtx, {focus = false, state = 'home', opened
     el.addEventListener('submit', garmin.onSubmit);
     el.addEventListener('input', garmin.onInput);
   }
-  if (opened) { S.body = {}; S.draft = {}; copy = unasked(); erases.asked = false; toGarmin = arg === 'garmin'; }
+  if (opened) { S.draft = {}; copy = unasked(); erases.asked = false; toGarmin = arg === 'garmin'; }
   garmin.mount({opened, reload});
   render({focus, key});
   // After the shell has put the focus on the screen's heading.

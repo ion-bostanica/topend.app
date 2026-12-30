@@ -10,6 +10,8 @@ const NOW = new Date('2026-12-23T12:30:00Z');
 const TODAY = '2026-12-23';
 const {connected: GARMIN} = JSON.parse(fs.readFileSync(new URL('./fixtures/garmin.json', import.meta.url), 'utf8'));
 const {week: NIGHTS} = JSON.parse(fs.readFileSync(new URL('./fixtures/sleep-days.json', import.meta.url), 'utf8'));
+const GOALS = JSON.parse(fs.readFileSync(new URL('./fixtures/goals.json', import.meta.url), 'utf8'));
+const {weighIns: WEIGH_INS} = JSON.parse(fs.readFileSync(new URL('./fixtures/weigh-ins.json', import.meta.url), 'utf8'));
 const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
 const food = (name, kcal, quantity) => ({name, fdcId: 170000, quantity, unit: 'g', liquid: false, kcal, macros: {proteinG: kcal / 15, carbs: {totalG: kcal / 9}, fat: {totalG: kcal / 40}}, micros: [], confidence: 0.9});
 const meal = (id, utc, name, kcal) => ({id, source: 'photo', eatenAt: `${TODAY}T${utc}:00Z`, version: 1, items: [food(name, kcal, 100)], totals: {kcal, proteinG: kcal / 15, carbsG: kcal / 9, fatG: kcal / 40}, aiError: {kcal: 38}, changedAt: null});
@@ -38,6 +40,9 @@ async function setup(page, {target = true} = {}) {
   await page.route('**/api/nutrition/proposals', route => json(route, 201, PROPOSAL));
   await page.route('**/api/wearable/garmin', route => json(route, 200, {...GARMIN, zone: 'UTC'}));
   await page.route('**/api/wearable/days?*', route => json(route, 200, span(route).map((date, i) => ({...NIGHTS[i], date}))));
+  await page.route('**/api/goals', route => json(route, 200, GOALS.goals));
+  await page.route('**/api/goals/now?*', route => json(route, 200, GOALS.nowWeight));
+  await page.route('**/api/nutrition/weigh-ins', route => json(route, 200, WEIGH_INS));
   await page.route('**/api/nutrition/export', route => json(route, 500, {}));
   await page.goto('/');
   await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeVisible();
@@ -46,7 +51,8 @@ async function setup(page, {target = true} = {}) {
 const heading = (page, name) => expect(page.getByRole('heading', {level: 1, name})).toBeVisible();
 const go = (page, name) => page.getByRole('button', {name, exact: true}).filter({visible: true}).click();
 const openNutrition = async page => { await go(page, 'Nutrition'); await expect(page.locator('.te-week')).toBeVisible(); };
-const openSleep = async page => { await go(page, 'Sleep & training'); await expect(page.locator('.sl-grid')).toBeVisible(); };
+const openSleep = async page => { await go(page, 'Body'); await expect(page.locator('.sl-grid')).toBeVisible(); };
+const openGoals = async page => { await go(page, 'Goals'); await expect(page.locator('.go-grid')).toBeVisible(); };
 const openMore = async page => { await go(page, 'More'); await heading(page, 'More'); };
 const openLog = async page => { await page.locator('.tab-log').filter({visible: true}).click(); await heading(page, 'Log a meal'); };
 const openProposal = async page => {
@@ -74,7 +80,8 @@ const STILL = {scrolled: [0, 0], over: [0, 0, 0], bar: 0};
 const SCREENS = {
   Today: {open: async () => {}, grid: '#td-part'},
   Nutrition: {open: openNutrition, grid: '.nu-grid'},
-  'Sleep & training': {open: openSleep, grid: '.sl-grid'},
+  'Body': {open: openSleep, grid: '.sl-grid'},
+  Goals: {open: openGoals, grid: '.go-grid'},
   More: {open: openMore, grid: '.mo-grid'},
   'Log a meal': {open: openLog, grid: '.lg-grid'},
   'Check the proposal': {open: openProposal, grid: '.lg-grid'},
@@ -104,6 +111,16 @@ test('on a phone a page longer than the window, scrolled to its end, has one scr
   await page.locator('.s1-main').evaluate(el => { el.scrollTop = el.scrollHeight; });
   expect(await page.locator('.s1-main').evaluate(el => el.offsetWidth - el.clientWidth)).toBe(SCROLLBAR);
   expect(await gauge(page)).toEqual(STILL);
+});
+
+test('in a laptop window too low for the side menu the menu scrolls by itself, never the page', async ({page}) => {
+  await page.setViewportSize({width: 1200, height: 400});
+  await setup(page);
+  const side = page.locator('.s1-side'), account = side.locator('.s1-who');
+  expect(await side.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+  expect(await gauge(page)).toEqual(STILL);
+  await account.focus();
+  expect((await box(account)).bottom).toBeLessThanOrEqual(400);
 });
 
 test('Settings: a macro and its number stay together, and a target row is at most three macro lines high from 1400 px, beside a scrollbar too', async ({page}) => {

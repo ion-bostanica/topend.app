@@ -17,12 +17,23 @@ const PROPS = ['display', 'font-size', 'font-weight', 'line-height', 'letter-spa
 const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: ZONE, savedAt: '2026-12-20T08:00:00Z'};
 const CURRENT = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: {plannedActivityKcal: 600, proteinGPerKg: 2, fatGPerKg: 1}, easy: {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 1},
   rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 1}, week: ['hard', 'easy', 'hard', 'easy', 'rest', 'hard', 'rest'], goalPhase: 'staySteady', phaseShares: {loseFat: -0.2, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], savedAt: '2026-12-20T08:00:00Z'};
-const erase = (id, part, erasedAt, more = {}) => ({id, part, erasedAt, deleteAt: new Date(Date.parse(erasedAt) + 7 * 86400000).toISOString(), state: 'waiting', added: {plans: [], bodyData: false, meals: 0, days: 0}, ...more});
+const erase = (id, part, erasedAt, more = {}) => ({id, part, erasedAt, deleteAt: new Date(Date.parse(erasedAt) + 7 * 86400000).toISOString(), state: 'waiting', added: {plans: [], bodyData: false, meals: 0, days: 0, goals: [], habits: []}, ...more});
 const care = more => erase('w1', 'care', '2026-12-21T17:40:00Z', more), meals = erase('w2', 'meals', '2026-12-23T08:15:00Z');
 const fetched = erase('w1', 'sleep', '2026-12-26T12:20:00Z', {added: {plans: [], bodyData: false, meals: 0, days: 3}});
 
+// Step 5 draws Your data, the erase of targets, of goals and habits and of everything (tests/d4-today-goals.browser.mjs). It also writes
+// "erases" for "removes" and has one part more, so the sheets of step 4 are compared with both.
+function asStep5() {
+  const words = document.querySelector('dialog .sheet > p'), all = document.querySelector('dialog .ca-seg label:last-child');
+  words.textContent = words.textContent.replace('This removes ', 'This erases ');
+  if (!all) return;
+  const own = all.cloneNode(true);
+  own.querySelector('span').textContent = 'Goals and habits';
+  own.querySelector('input').removeAttribute('name');
+  all.before(own);
+}
+
 // ---------- the drawn states: what waits, the steps that lead there, and the parts to compare ----------
-const DATA = {kit: '.blk:has(.te-btn--danger)', app: 'section[aria-labelledby="pd-h"]'};
 const WAITING = {kit: 'section[aria-labelledby="w-h"]', app: 'section[aria-labelledby="w-h"]'};
 const SHEET = {kit: 'dialog .sheet', app: 'dialog .sheet', sized: true};
 const TOAST = {kit: '.te-toast--done', app: '.te-toast--done', sized: true};
@@ -32,10 +43,8 @@ const confirm = (part, name) => async page => { await choose(part)(page); await 
 const confirmCare = confirm('care', 'Erase medication and care');
 const first = (page, act) => page.locator(`[data-act="${act}"][data-id="w1"]`).click();
 const STATES = {
-  data: {step: 4, drawn: 'connected', parts: [DATA]},
-  erase: {step: 4, act: choose('sleep'), parts: [SHEET]},
-  'erase-all': {step: 4, act: choose('all'), parts: [SHEET]},
-  'erase-ask': {step: 4, act: confirm('sleep', 'Erase sleep and training'), parts: [SHEET]},
+  erase: {step: 4, fix: asStep5, act: choose('sleep'), parts: [SHEET]},
+  'erase-ask': {step: 4, fix: asStep5, act: confirm('sleep', 'Erase sleep and training'), parts: [SHEET]},
   'undo-ask': {step: 4, erases: [fetched], act: page => first(page, 'se-undo'), parts: [SHEET]},
   erased: {act: async page => { await confirmCare(page); await button(page, 'Erase medication and care').click(); }, parts: [TOAST, WAITING]},
   waiting: {erases: [care(), meals], parts: [WAITING]},
@@ -91,7 +100,7 @@ async function openApp(page, how, data) {
   let erases = structuredClone(how.erases || []);
   await page.clock.setFixedTime(new Date(now));
   const answers = {me: {email: 'owner@example.com'}, 'nutrition/settings': {current: CURRENT, defaults: []}, 'nutrition/settings/history': [CURRENT], 'nutrition/targets?*': [], 'nutrition/days?*': [],
-    'nutrition/ai-error': {photo: {count: 0}, typed: {count: 0}}, 'data/backup-copy': {lastCopy: now, late: false}, 'care/plans': {today: now.slice(0, 10), zone: ZONE, plans: data.plans}};
+    'nutrition/ai-error': {photo: {count: 0}, typed: {count: 0}}, 'data/backup-copy': {lastCopy: now, late: false}, 'care/plans': {today: now.slice(0, 10), zone: ZONE, plans: data.plans}, 'habits/today': {today: now.slice(0, 10), zone: ZONE, habits: []}};
   for (const [at, body] of Object.entries(answers)) await page.route(`**/api/${at}`, route => json(route, body));
   await page.route('**/api/nutrition/profile', route => how.setup ? json(route, {}, 404) : json(route, PROFILE));
   await page.route('**/api/data/erases', route => json(route, erases));
@@ -121,6 +130,7 @@ async function shot(browser, state, width, scheme, side, data) {
       await page.waitForSelector('html[data-ready="1"]');
     } else await openApp(page, how, data);
     for (const part of how.parts) await page.waitForSelector(part[side]);
+    if (side === 'kit' && how.fix) await page.evaluate(how.fix);
     await settle(page);
     if (process.env.SHOTS) await page.screenshot({path: path.join(process.env.SHOTS, `${state}-${width}-${scheme}-${side}.png`)});
     return await Promise.all(how.parts.map(part => page.evaluate(signature, [part[side], PROPS])));
@@ -157,7 +167,7 @@ try {
     return {plans: PLANS.map(p => ({id: p.id, kind: p.kind, name: p.name, ended: false, versions: []})), counts: {planVersions: PLANS.reduce((k, p) => k + p.versions.length, 0), careMarks: Object.keys(seedMarks('erased')).length, careUses: 2}};
   });
   await page.close();
-  const wanted = process.argv.slice(2), jobs = Object.keys(STATES).filter(s => !wanted.length || wanted.includes(s)).flatMap(state => [375, 1440].flatMap(width => ['dark', 'light'].map(scheme => [state, width, scheme])));
+  const wanted = process.argv.slice(2), jobs = Object.keys(STATES).filter(s => !wanted.length || wanted.includes(s)).flatMap(state => [375, 1440, 2550].flatMap(width => ['dark', 'light'].map(scheme => [state, width, scheme])));
   await Promise.all(Array.from({length: PAGES}, async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
       const [state, width, scheme] = job, where = `${state} @${width} ${scheme}`, how = STATES[state];

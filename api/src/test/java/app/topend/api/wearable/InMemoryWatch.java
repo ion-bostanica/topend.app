@@ -105,6 +105,12 @@ public class InMemoryWatch {
 		}
 
 		@Override
+		public Flux<String> recordedKinds() {
+			return Flux.defer(() -> Flux.fromStream(
+					InMemoryWatch.this.activities.values().stream().map(each -> each.activity().kind()).distinct()));
+		}
+
+		@Override
 		public Mono<Boolean> any() {
 			return Mono.fromSupplier(() -> !InMemoryWatch.this.activities.isEmpty());
 		}

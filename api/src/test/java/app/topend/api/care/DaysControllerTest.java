@@ -19,6 +19,7 @@ import app.topend.api.care.adapter.in.web.DaysController;
 import app.topend.api.care.adapter.in.web.PlansController;
 import app.topend.api.care.application.DaysService;
 import app.topend.api.care.application.PlansService;
+import app.topend.api.care.application.port.in.DaysUseCase;
 import app.topend.api.care.domain.Mark;
 import app.topend.api.care.domain.MarkState;
 import app.topend.api.care.domain.Use;
@@ -41,6 +42,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The days, marks and uses with the real use cases behind them; only the stores and the profile are replaced. */
 @WebFluxTest({ PlansController.class, DaysController.class })
@@ -112,6 +114,9 @@ class DaysControllerTest {
 
 	@Autowired
 	Care care;
+
+	@Autowired
+	DaysService service;
 
 	@BeforeEach
 	void empty() {
@@ -661,6 +666,16 @@ class DaysControllerTest {
 				.expectStatus()
 				.isUnauthorized();
 		}
+	}
+
+	@Test
+	void theUseCaseAnswersAsManyDaysAsAskedFor() {
+		create("vid", vitamin(TODAY.minusDays(400), 50));
+
+		assertThat(this.service.days(TODAY.minusDays(400), TODAY).block().days()).hasSize(401)
+			.allSatisfy(day -> assertThat(day.items()).hasSize(1));
+		assertThatThrownBy(() -> this.service.days(TODAY, TODAY.plusDays(1)).block())
+			.isInstanceOf(DaysUseCase.BadRange.class);
 	}
 
 }

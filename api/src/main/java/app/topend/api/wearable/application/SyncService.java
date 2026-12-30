@@ -6,12 +6,14 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import app.topend.api.wearable.application.SyncRun.Wish;
 import app.topend.api.wearable.application.port.in.SyncUseCase;
 import app.topend.api.wearable.application.port.out.OwnerZone;
 import app.topend.api.wearable.application.port.out.WatchSource;
 import app.topend.api.wearable.domain.SyncState;
+import app.topend.api.wearable.domain.SyncState.StoppedBy;
 import app.topend.api.wearable.domain.SyncState.Trouble;
 import app.topend.api.wearable.domain.WatchKey;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,6 +64,27 @@ public class SyncService implements SyncUseCase {
 	@Override
 	public Mono<Standing> standing() {
 		return zone().flatMap(this::standing);
+	}
+
+	@Override
+	public Mono<WhyStopped> whyStopped() {
+		return this.control.state().flatMap(state -> {
+			if (state.stoppedBy() == StoppedBy.erase) {
+				return this.records.any()
+					.flatMap(any -> any ? Mono.justOrEmpty(whyStopped(state)) : Mono.just(WhyStopped.erased));
+			}
+			return Mono.justOrEmpty(whyStopped(state));
+		});
+	}
+
+	private static Optional<WhyStopped> whyStopped(SyncState state) {
+		if (!state.connected()) {
+			return Optional.of(WhyStopped.notConnected);
+		}
+		if (state.stopped()) {
+			return Optional.of(WhyStopped.stopped);
+		}
+		return state.trouble() == Trouble.refused ? Optional.of(WhyStopped.keyRefused) : Optional.empty();
 	}
 
 	/** Looks at the run before the state, so that a run that has ended comes with how it ended. */

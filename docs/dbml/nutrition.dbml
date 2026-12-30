@@ -2,6 +2,7 @@
 // Canonical source. ER diagram rendered via dbdiagram.io.
 // Stored in MongoDB (ADR 0007): one collection per table below. Items, micros, totals and
 // ai_error are embedded documents, drawn as tables for the diagram. Ids are UUID strings.
+// Profile, target settings and weigh-ins, which this domain owns too (ADR 0023), stand in targets.dbml.
 // The author of every record is the signed-in owner's Google sub, never the request body (R7).
 
 Enum source {

@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+import app.topend.api.device.DeviceRecord;
+
 /**
  * A mark of one item on one day (R34, R94).
  *

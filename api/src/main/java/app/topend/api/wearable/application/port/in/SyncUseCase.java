@@ -16,6 +16,9 @@ public interface SyncUseCase {
 
 	Mono<Standing> standing();
 
+	/** Why no new nights and activities arrive; empty while they do, or while a run only failed. */
+	Mono<WhyStopped> whyStopped();
+
 	/**
 	 * Checks a key and saves it only when it is accepted (R110).
 	 *
@@ -45,6 +48,18 @@ public interface SyncUseCase {
 	 */
 	record Standing(LocalDate today, ZoneId zone, SyncState sync, LocalDate reachedDay, boolean running,
 			List<LocalDate> fetching, boolean hasRecords) {
+	}
+
+	enum WhyStopped {
+
+		notConnected, keyRefused,
+
+		/** Stopped by a restore, or by an erase whose records are back. */
+		stopped,
+
+		/** Stopped by an erase, and no record is there since. */
+		erased
+
 	}
 
 	/** The code of what stands in the way. */

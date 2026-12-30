@@ -14,6 +14,7 @@ import app.topend.api.care.domain.PlanVersion.Dose;
 import app.topend.api.care.domain.PlanVersion.Slot;
 import app.topend.api.care.domain.PlanVersion.Stamp;
 import app.topend.api.care.domain.PlanVersion.Step;
+import app.topend.api.device.Refused;
 
 /**
  * A version as the form sends it, unchecked. {@link #version(Stamp)} holds every limit of the form

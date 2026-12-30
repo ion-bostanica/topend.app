@@ -34,7 +34,7 @@ const STATES = {
   ],
   cost: [...same(['.sheet', '.sheet h2', '.sheet > p', '.sheet .te-band', '.sheet .te-band b', '.sheet .te-band small', '.sheet .te-band i', '.sheet .te-lines dt', '.sheet .te-lines dd', '.sheet h3']),
     ['.off b', '.te-off b'], ['.off .te-num', '.te-off .te-num'], ['.off > small', '.te-off > small']],
-  settings: [...same(['.top .title', '.se-grid', '.se-grid .blk .heading', '.set2 .te-field label', '.set2 .te-input--num', '.te-fold', '.te-fold > summary', '.te-fold summary b', '.te-fold summary small']),
+  settings: [...same(['.top .title', '.se-grid', '.se-grid .blk .heading', '.te-fold', '.te-fold > summary', '.te-fold summary b', '.te-fold summary small']),
     ['.tg', '.se-target'], ['.tg h3', '.se-target h3'], ['.tg .te-seg', '.se-target .te-seg'], ['.tg .te-seg input:checked + span', '.se-target .te-seg input:checked + span'], ['.tg .te-num', '.se-target .te-num'], ['.tg .te-macros', '.se-target .te-macros']],
 };
 // The layout itself: where each part of the app starts and how wide it is, against the drawing's, from the frame's left edge.

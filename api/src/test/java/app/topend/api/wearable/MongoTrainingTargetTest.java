@@ -15,8 +15,10 @@ import app.topend.api.data.application.port.in.EraseUseCase;
 import app.topend.api.data.application.port.out.Records;
 import app.topend.api.nutrition.adapter.out.mongo.MongoProfileStore;
 import app.topend.api.nutrition.adapter.out.mongo.MongoSettingsStore;
+import app.topend.api.nutrition.adapter.out.mongo.MongoWeighInStore;
 import app.topend.api.nutrition.application.port.out.ProfileStore;
 import app.topend.api.nutrition.application.port.out.SettingsStore;
+import app.topend.api.nutrition.application.port.out.WeighInStore;
 import app.topend.api.wearable.adapter.in.erase.SyncEraseSteps;
 import app.topend.api.wearable.adapter.out.mongo.MongoActivityStore;
 import app.topend.api.wearable.adapter.out.mongo.MongoSyncStateStore;
@@ -35,7 +37,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @DataMongoTest
 @Import({ MongoContainerConfig.class, MongoWatchDayStore.class, MongoActivityStore.class, MongoSyncStateStore.class,
-		MongoProfileStore.class, MongoSettingsStore.class, MongoEraseLedger.class, MongoErasedRecords.class })
+		MongoProfileStore.class, MongoSettingsStore.class, MongoWeighInStore.class, MongoEraseLedger.class,
+		MongoErasedRecords.class })
 class MongoTrainingTargetTest extends TrainingTargetScenarios {
 
 	@Autowired
@@ -52,6 +55,9 @@ class MongoTrainingTargetTest extends TrainingTargetScenarios {
 
 	@Autowired
 	MongoSettingsStore settings;
+
+	@Autowired
+	MongoWeighInStore weighIns;
 
 	@Autowired
 	List<Records> stores;
@@ -88,6 +94,11 @@ class MongoTrainingTargetTest extends TrainingTargetScenarios {
 	@Override
 	protected SettingsStore settingsStore() {
 		return this.settings;
+	}
+
+	@Override
+	protected WeighInStore weighInStore() {
+		return this.weighIns;
 	}
 
 	@Override

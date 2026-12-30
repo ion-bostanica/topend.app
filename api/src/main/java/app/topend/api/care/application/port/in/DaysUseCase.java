@@ -14,9 +14,7 @@ import reactor.core.publisher.Mono;
  */
 public interface DaysUseCase {
 
-	int MAX_DAYS = 31;
-
-	/** At most {@link #MAX_DAYS} days, none ahead of the owner's today; else {@link BadRange}. */
+	/** As many days as asked for, in order and none ahead of the owner's today; else {@link BadRange}. */
 	Mono<Days> days(LocalDate from, LocalDate to);
 
 	/** Answers whether the mark was saved before. */
@@ -38,7 +36,7 @@ public interface DaysUseCase {
 	class BadRange extends RuntimeException {
 
 		public BadRange() {
-			super("from..to must be 1 to " + MAX_DAYS + " days, none ahead");
+			super("from..to must be a range of days, none ahead");
 		}
 
 	}

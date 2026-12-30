@@ -9,11 +9,11 @@ const {chromium} = createRequire(path.join(web, 'package.json'))('@playwright/te
 const KIT = pathToFileURL(path.join(repo, 'docs/design/2026-12-13-first-release-step1/D8-connections-settings/index.html')).href;
 const PORT = Number(process.env.WEB_PORT || 4188);
 const APP = `http://127.0.0.1:${PORT}`;
-const WIDTHS = [375, 1440];
+const WIDTHS = [375, 1440, 2550];
 const SCHEMES = ['dark', 'light'];
 const PROPS = ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'min-height', 'border-radius', 'padding-left'];
 
-// What each designed state is built from. The onboarding's body fields are a recorded deviation (decision 25) and are not compared; Settings follows docs/design/2026-12-23-laptop-layouts (tests/d1-laptop-layouts.browser.mjs), and its Garmin block docs/design/kit/step4 (tests/d2-garmin.browser.mjs).
+// What each designed state is built from. The onboarding's body fields are a recorded deviation (decision 25) and are not compared; Settings follows docs/design/2026-12-23-laptop-layouts (tests/d1-laptop-layouts.browser.mjs), its Garmin block docs/design/kit/step4 (tests/d2-garmin.browser.mjs), and its body weight docs/design/kit/step5 (tests/d4-today-goals.browser.mjs).
 const STATES = {
   welcome: {title: '', parts: ['.ob', '.ob-mark', '.ob .display', '.ob > p:not(.display)', '.ob .te-btn--primary']},
   goal: {title: 'What are you working toward?', parts: ['.ob', '.ob-step', '.ob .title', '.ob header .te-small', '.ob .te-legend', '.ob .te-seg', '.ob .te-seg input:not(:checked) + span', '.ob .te-seg input:checked + span', '.ob .te-row .te-btn--primary', '.ob .te-row .te-btn:not(.te-btn--primary)']},
@@ -74,6 +74,7 @@ async function appStates(browser, width, scheme) {
   await page.route('**/api/nutrition/profile', route => profile ? json(route, 200, profile) : json(route, 404, {}));
   await page.route('**/api/nutrition/targets?*', route => json(route, 200, []));
   await page.route('**/api/nutrition/days?*', route => json(route, 200, []));
+  await page.route('**/api/habits/today', route => profile ? json(route, 200, {today: '2026-12-23', zone: 'Europe/Berlin', habits: []}) : json(route, 409, {code: 'noZone'}));
   await page.route('**/api/nutrition/ai-error', route => json(route, 200, {photo: {count: 0}, typed: {count: 0}}));
   const sig = {};
   await page.goto(APP + '/');

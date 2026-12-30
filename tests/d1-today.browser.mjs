@@ -103,7 +103,11 @@ async function daysOf(state) {
 }
 
 // Every visible element of the screen and the sheet. The screen is measured from its own top, so a scroll does not count.
+// Log came with step 5 and is compared in tests/d4-today-goals.browser.mjs, so it leaves the app's page first, with the list that held nothing else.
 function signature(props) {
+  const log = document.querySelector('#td-part section[aria-labelledby="lo-h"]'), list = log?.parentElement;
+  log?.remove();
+  if (list && !list.childElementCount) list.closest('.td-grid').remove();
   const part = document.querySelector('.s1-main .nu-part'), top = part.getBoundingClientRect();
   return [part, document.querySelector('dialog')].filter(Boolean).flatMap(box => [box, ...box.querySelectorAll('*')]).filter(el => el.checkVisibility() && el.getClientRects().length).map(el => {
     const cs = getComputedStyle(el), r = el.getBoundingClientRect(), from = part.contains(el) ? top : {x: 0, y: 0};
@@ -133,6 +137,7 @@ async function openApp(page, state, all) {
   await page.route('**/api/me', route => json(route, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => json(route, {zone: 'Europe/Berlin'}));
   await page.route('**/api/care/plans', route => json(route, {today, zone: 'Europe/Berlin', plans: []}));
+  await page.route('**/api/habits/today', route => json(route, {today, zone: 'Europe/Berlin', habits: []}));
   await page.route('**/api/care/days?*', route => {
     if (how.read) return how.read(route);
     const q = new URL(route.request().url()).searchParams, {days, firstDay} = all[data.seed];
@@ -187,7 +192,7 @@ try {
   await page.goto(`${KIT}#today.dark`);
   for (const state of Object.keys(STATES)) all[state] = await page.evaluate(daysOf, state);
   await page.close();
-  const wanted = process.argv.slice(2), jobs = Object.keys(STATES).filter(s => !wanted.length || wanted.includes(s)).flatMap(state => [375, 1440].flatMap(width => ['dark', 'light'].map(scheme => [state, width, scheme])));
+  const wanted = process.argv.slice(2), jobs = Object.keys(STATES).filter(s => !wanted.length || wanted.includes(s)).flatMap(state => [375, 1440, 2550].flatMap(width => ['dark', 'light'].map(scheme => [state, width, scheme])));
   await Promise.all(Array.from({length: PAGES}, async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
       const [state, width, scheme] = job, where = `${state} @${width} ${scheme}`;

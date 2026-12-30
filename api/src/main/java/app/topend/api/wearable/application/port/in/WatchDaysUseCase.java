@@ -16,6 +16,9 @@ public interface WatchDaysUseCase {
 	 */
 	Mono<List<Entry>> days(LocalDate from, LocalDate to);
 
+	/** The kinds of activity that are saved, in the watch's own words and in their order. */
+	Mono<List<String>> kinds();
+
 	/**
 	 * @param day {@link SavedDay#none} when it was never fetched
 	 * @param activities in the order they began

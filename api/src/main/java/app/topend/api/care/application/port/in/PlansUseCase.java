@@ -3,6 +3,7 @@ package app.topend.api.care.application.port.in;
 import java.time.LocalDate;
 import java.util.List;
 
+import app.topend.api.care.domain.KnownPlan;
 import app.topend.api.care.domain.Plan;
 import app.topend.api.care.domain.PlanDraft;
 import reactor.core.publisher.Mono;
@@ -14,6 +15,9 @@ import reactor.core.publisher.Mono;
 public interface PlansUseCase {
 
 	Mono<Plans> plans();
+
+	/** Every plan there ever was, removed ones too, as of the owner's today. */
+	Mono<List<KnownPlan>> known();
 
 	Mono<Saved> create(String planId, String versionId, PlanDraft draft, String author);
 

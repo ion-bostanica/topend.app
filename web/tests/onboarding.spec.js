@@ -30,6 +30,7 @@ async function setup(page, {profileStatus = 404, failPut = false} = {}) {
   });
   await page.route('**/api/nutrition/days?*', route => json(route, 200, []));
   await page.route('**/api/nutrition/targets?*', route => json(route, 200, []));
+  await page.route('**/api/habits/today', route => profile ? json(route, 200, {today: '2026-12-22', zone: 'Europe/Berlin', habits: []}) : json(route, 409, {code: 'noZone'}));
   await page.route('**/api/nutrition/ai-error', route => json(route, 200, {photo: {count: 0}, typed: {count: 0}}));
   return calls;
 }

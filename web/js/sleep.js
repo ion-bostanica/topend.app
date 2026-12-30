@@ -48,14 +48,14 @@ const weekStart = () => shift(S.today, 1 - WEEK);
 const shown = () => S.sel || S.today;
 const typeOf = date => DAY_TYPE[String(S.targets[date]?.dayType).toLowerCase()] || '';
 
-function kindOf(kind) {
+export function kindOf(kind) {
   const text = KIND[kind] || String(kind || 'activity').replace(/_/g, ' ');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 // ---------- the screen ----------
 const small = text => `<p class="te-small te-soft">${text}</p>`;
-const head = (sub = '') => `<header class="top"><h1 class="title" id="s1-h" tabindex="-1">Sleep and training</h1>${sub}</header>`;
+const head = (sub = '') => `<header class="top"><h1 class="title" id="s1-h" tabindex="-1">Body</h1>${sub}</header>`;
 const SKEL = '<section class="blk"><div class="te-stack" aria-busy="true"><span class="te-sr">Loading</span><div class="s1-skel s1-skel--band"></div><div class="s1-skel s1-skel--ring"></div><div class="s1-skel s1-skel--band"></div></div></section>';
 
 function weekHtml() {

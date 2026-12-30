@@ -1,9 +1,9 @@
-package app.topend.api.care.domain;
+package app.topend.api.device;
 
 /** What the owner sent cannot be saved; {@code code} names the field, or {@link #GONE}. */
 public class Refused extends RuntimeException {
 
-	/** The plan is unknown, removed or erased. */
+	/** What the entry is about is unknown, removed or erased. */
 	public static final String GONE = "gone";
 
 	private final String code;

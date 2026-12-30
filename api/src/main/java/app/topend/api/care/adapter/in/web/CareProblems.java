@@ -2,7 +2,7 @@ package app.topend.api.care.adapter.in.web;
 
 import app.topend.api.care.application.port.in.DaysUseCase;
 import app.topend.api.care.application.port.in.PlansUseCase;
-import app.topend.api.care.domain.Refused;
+import app.topend.api.device.Refused;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;

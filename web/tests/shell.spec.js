@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {withPolicy} from './csp.js';
@@ -34,6 +35,7 @@ const json = (route, status, body) => route.fulfill({status, contentType: 'appli
 test.beforeEach(async ({page}) => {
   await page.route('**/api/nutrition/profile', route => json(route, 200, PROFILE));
   await page.route('**/api/nutrition/days?*', route => json(route, 200, []));
+  await page.route('**/api/habits/today', route => json(route, 200, {today: '2026-12-22', zone: 'Europe/Berlin', habits: []}));
   await page.route('**/api/nutrition/targets?*', route => json(route, 200, []));
   await page.route('**/api/nutrition/ai-error', route => json(route, 200, {photo: {count: 0, meanKcal: 0, meanAbsKcal: 0}, typed: {count: 0, meanKcal: 0, meanAbsKcal: 0}}));
 });
@@ -358,7 +360,7 @@ test('account: when /logout cannot be reached, the shell stays and says so', asy
 });
 
 for (const width of [375, 1440]) {
-  test(`menu at ${width}: only Today, Nutrition, Sleep & training and More show, a fresh open lands on Today with focus on its heading (R77)`, async ({page}) => {
+  test(`menu at ${width}: Today, Nutrition, Body, Goals and More show, a fresh open lands on Today with focus on its heading (R77, R156)`, async ({page}) => {
     await page.setViewportSize({width, height: 900});
     await openApp(page);
     await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeFocused();
@@ -366,7 +368,7 @@ for (const width of [375, 1440]) {
     const nav = page.getByRole('navigation', {name: 'Main'}).filter({visible: true});
     await expect(nav).toHaveCount(1);
     const items = nav.locator('button[data-act="part"]');
-    await expect(items).toHaveText(['Today', 'Nutrition', 'Sleep & training', 'More']);
+    await expect(items).toHaveText(['Today', 'Nutrition', 'Body', 'Goals', 'More']);
     await expect(items.nth(0)).toHaveAttribute('aria-current', 'page');
     await expect(items.nth(1)).not.toHaveAttribute('aria-current', 'page');
     await expect(nav.locator('.tab-log')).toBeVisible();
@@ -376,12 +378,12 @@ for (const width of [375, 1440]) {
     } else {
       await expect(nav).toHaveClass(/s1-tabs/);
       await expect(page.locator('.s1-bar .s1-who')).toBeVisible();
-      const [bar, today, nutrition, plus, sleep, more] = await Promise.all([nav, items.nth(0), items.nth(1), nav.locator('.tab-log'), items.nth(2), items.nth(3)].map(el => el.boundingBox()));
+      const [bar, today, nutrition, plus, sleep, goals, more] = await Promise.all([nav, items.nth(0), items.nth(1), nav.locator('.tab-log'), items.nth(2), items.nth(3), items.nth(4)].map(el => el.boundingBox()));
       expect(today.x).toBeLessThan(nutrition.x);
       expect(nutrition.x).toBeLessThan(plus.x);
       expect(plus.x).toBeLessThan(sleep.x);
-      expect(sleep.x).toBeLessThan(more.x);
-      expect(Math.abs(plus.x + plus.width / 2 - width / 2)).toBeLessThan(1);
+      expect(sleep.x).toBeLessThan(goals.x);
+      expect(goals.x).toBeLessThan(more.x);
       expect(today.x >= bar.x && more.x + more.width <= bar.x + bar.width).toBe(true);
       expect(await nav.locator('button').evaluateAll(all => all.filter(el => el.scrollWidth > el.clientWidth).map(el => el.textContent))).toEqual([]);
     }
@@ -391,16 +393,20 @@ for (const width of [375, 1440]) {
     await items.nth(0).click();
     await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeFocused();
     await items.nth(2).click();
-    await expect(page.getByRole('heading', {level: 1, name: 'Sleep and training'})).toBeFocused();
-    await expect(page.locator('#live')).toHaveText('Sleep and training');
+    await expect(page.getByRole('heading', {level: 1, name: 'Body'})).toBeFocused();
+    await expect(page.locator('#live')).toHaveText('Body');
     await expect(items.nth(2)).toHaveAttribute('aria-current', 'page');
     await items.nth(3).click();
+    await expect(page.getByRole('heading', {level: 1, name: 'Goals'})).toBeFocused();
+    await expect(page.locator('#live')).toHaveText('Goals');
+    await expect(items.nth(3)).toHaveAttribute('aria-current', 'page');
+    await items.nth(4).click();
     await expect(page.getByRole('heading', {level: 1, name: 'More'})).toBeFocused();
     await expect(page.locator('#live')).toHaveText('More');
     await page.getByRole('navigation', {name: 'More screens'}).getByRole('button', {name: /^Settings/}).click();
     await expect(page.getByRole('heading', {level: 1, name: 'Settings'})).toBeFocused();
-    await expect(items.nth(3)).toHaveAttribute('aria-current', 'page');
-    for (const later of ['Home', 'Meals', 'Body & care', 'Goals & habits', 'Plans', 'Dashboards']) {
+    await expect(items.nth(4)).toHaveAttribute('aria-current', 'page');
+    for (const later of ['Home', 'Meals', 'Sleep & training', 'Body & care', 'Goals & habits', 'Plans', 'Dashboards']) {
       await expect(page.getByRole('button', {name: later, exact: true})).toHaveCount(0);
     }
     await expect(page.getByText('Not sent yet')).toHaveCount(0);
@@ -581,6 +587,24 @@ for (const how of ['Sign out', 'a 401 in the middle']) {
   });
 }
 
+test('Sign out ends the kept habit list as it ends the list of the plans; a waiting tick stays (R159)', async ({page}) => {
+  await withRecords(page);
+  await openApp(page);
+  const device = (name, ...args) => page.evaluate(([fn, given]) => import('/js/pending.js').then(p => p[fn](...given)), [name, args]);
+  const kept = {date: new Date().toISOString().slice(0, 10), zone: 'UTC', list: []};
+  for (const list of ['last', 'habits']) expect(await device('keepList', kept, list)).toBe(true);
+  await device('keep', {kind: 'tick', about: `tick phone ${kept.date}`, state: {done: true}, takenAt: new Date().toISOString(), detail: {of: 'phone', name: 'Phone', day: kept.date, zone: 'UTC'}});
+  await page.route('**/logout', route => route.fulfill({status: 204}));
+  await page.locator('.s1-who').filter({visible: true}).click();
+  await page.getByRole('button', {name: 'Sign out'}).click();
+  await expect(page.locator('.s1-in')).toBeVisible();
+  for (const list of ['last', 'habits']) {
+    expect(await device('readList', list)).toBeNull();
+    expect(await device('keepList', kept, list)).toBe(false);
+  }
+  expect((await device('list', ['tick'])).map(t => t.about)).toEqual([`tick phone ${kept.date}`]);
+});
+
 test('after an erase and after an undo every screen reads again', async ({page}) => {
   const calls = await withRecords(page);
   await openApp(page);
@@ -672,4 +696,39 @@ for (const colorScheme of ['dark', 'light']) {
       expect(result.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
     });
   }
+}
+
+test('a link stored under the name the tab had before still opens Body (R156)', async ({page}) => {
+  await openApp(page);
+  await tab(page, 'More').click();
+  await page.locator('[data-act="part"][data-id="care"]').evaluate(b => { b.dataset.id = 'sleep'; });
+  await page.locator('.mo-grid [data-id="sleep"]').click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Body'})).toBeFocused();
+  await expect(tab(page, 'Body')).toHaveAttribute('aria-current', 'page');
+});
+
+test('every module of the app is kept for a start without a connection', () => {
+  const root = new URL('../', import.meta.url), kept = fs.readFileSync(new URL('sw.js', root), 'utf8');
+  for (const name of fs.readdirSync(new URL('js/', root))) expect(kept).toContain(`'/js/${name}'`);
+});
+
+for (const kind of ['goal', 'habit']) {
+  test(`the form for a new ${kind} stands under Goals, starts at the top and is read out by its heading`, async ({page}) => {
+    await page.setViewportSize({width: 375, height: 500});
+    await page.route('**/api/nutrition/weigh-ins', route => json(route, 200, []));
+    await page.route('**/api/data/erases', route => json(route, 200, []));
+    await page.route('**/api/goals', route => json(route, 200, {today: '2026-12-30', zone: 'Europe/Berlin', goals: [], habits: [], ended: {goals: [], habits: []}}));
+    await page.route('**/api/goals/now?*', route => json(route, 200, {now: null, reason: null, days: [], used: []}));
+    await page.route('**/api/goals/choices', route => json(route, 200, {kinds: [], plans: []}));
+    await openApp(page);
+    await tab(page, 'Goals').click();
+    await page.getByRole('button', {name: `New ${kind}`, exact: true}).click();
+    const heading = page.getByRole('heading', {level: 1, name: `New ${kind}`});
+    await expect(heading).toBeFocused();
+    await expect(page.locator('#live')).toHaveText(`New ${kind}`);
+    await expect(tab(page, 'Goals')).toHaveAttribute('aria-current', 'page');
+    expect(await page.locator('.s1-main').evaluate(el => el.scrollTop)).toBe(0);
+    await page.locator('#go-part').getByRole('button', {name: 'Goals', exact: true}).click();
+    await expect(page.getByRole('heading', {level: 1, name: 'Goals'})).toBeFocused();
+  });
 }

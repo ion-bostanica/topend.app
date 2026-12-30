@@ -19,7 +19,8 @@ class DataModuleTest {
 			.resideInAPackage("app.topend.api.data..")
 			.should()
 			.dependOnClassesThat()
-			.resideInAPackage("app.topend.api.nutrition..")
+			.resideInAnyPackage("app.topend.api.nutrition..", "app.topend.api.care..", "app.topend.api.wearable..",
+					"app.topend.api.goals..", "app.topend.api.device..")
 			.check(this.app);
 	}
 

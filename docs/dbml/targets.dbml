@@ -1,7 +1,7 @@
 // TopEnd — Nutrition targets data model (profile and target settings)
 // Canonical source. ER diagram rendered via dbdiagram.io.
-// Stored in MongoDB (ADR 0007): one collection per table below; both are append-only, every
-// version is kept (R6, R80). Day factors, phase shares and fasting windows are embedded
+// Stored in MongoDB (ADR 0007): one collection per table below; all are append-only, every
+// version is kept (R6, R80, R129). Day factors, phase shares and fasting windows are embedded
 // documents, drawn as tables for the diagram. Ids are UUID strings.
 // The author of every version is the signed-in owner's Google sub, never the request body (R7).
 // Targets are not stored: each date's are computed on read (R26).
@@ -29,11 +29,26 @@ Table profile_versions {
   height_cm decimal [not null, note: '100 to 250']
   birth_date date [not null, note: 'age is taken on each target date']
   sex sex [not null, note: 'Mifflin-St Jeor: +5 male, -161 female']
-  weight_kg decimal [not null, note: '30 to 300; the weight targets use (R80)']
+  weight_kg decimal [not null, note: '30 to 300; stands on weight_date while no weigh-in was ever saved for that date (R129)']
   weight_date date [not null, note: 'local date the weight was taken; today when not sent']
   zone varchar [not null, note: 'IANA zone; dates and fasting are checked in it (R10, R28)']
   author varchar [not null]
   saved_at timestamp [not null]
+}
+
+// One record per weigh-in and per change, move or removal of one (R129, ADR 0023). Of the records about a
+// date, those with it as date or as moved_from, one counts: never one that another names in after, of the rest
+// the one made last (ADR 0017). The targets of a day use the latest weight on or before it, else the earliest (R80).
+Table weigh_ins {
+  id varchar [pk, note: '_id; made by the device']
+  after varchar [null, note: 'the record, or the profile version, this one changes or removes']
+  date date [not null, note: 'local date in the profile zone, never ahead of today when saved']
+  kg decimal [null, note: '30 to 300; null for a removal']
+  moved_from date [null, note: 'the date this record frees; null when the date stayed']
+  removed boolean [not null]
+  made_at timestamp [not null, note: 'the service clock minus the age the device sent']
+  author varchar [not null]
+  saved_at timestamp [not null, note: 'always after every record saved before it']
 }
 
 // One version per settings save, in effect from its local date until the next (R26, R80).

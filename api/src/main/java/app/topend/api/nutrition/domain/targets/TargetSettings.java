@@ -58,6 +58,19 @@ public record TargetSettings(String id, LocalDate effectiveFrom, double dailyLiv
 			List<DayType> week, GoalPhase goalPhase, PhaseShares phaseShares, List<FastingWindow> fastingWindows) {
 	}
 
+	/**
+	 * The version in effect on {@code date}: the last saved with {@code effectiveFrom} on or before it, else
+	 * the defaults.
+	 *
+	 * @param history every version, oldest first
+	 */
+	public static TargetSettings inEffectOn(LocalDate date, List<TargetSettings> history) {
+		return history.stream()
+			.filter(version -> !version.effectiveFrom().isAfter(date))
+			.reduce((earlier, later) -> later)
+			.orElse(DEFAULTS);
+	}
+
 	public DayType dayTypeOn(LocalDate date) {
 		return this.week.get(date.getDayOfWeek().getValue() - DayOfWeek.MONDAY.getValue());
 	}

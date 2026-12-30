@@ -7,6 +7,7 @@ import java.util.List;
 
 import app.topend.api.care.domain.PlanDraft.DoseDraft;
 import app.topend.api.care.domain.PlanDraft.SlotDraft;
+import app.topend.api.device.Refused;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

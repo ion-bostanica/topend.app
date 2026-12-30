@@ -6,6 +6,8 @@ import {withPolicy} from './csp.js';
 test.use({serviceWorkers: 'block', timezoneId: 'Pacific/Auckland'});
 
 const ANSWER = JSON.parse(fs.readFileSync(new URL('./fixtures/care-days.json', import.meta.url), 'utf8'));
+// The habits of the contract, a week earlier, so that their day is the one of the plans; one of them is ticked by hand.
+const HABITS = JSON.parse(fs.readFileSync(new URL('./fixtures/goals.json', import.meta.url), 'utf8').replace(/\d{4}-\d\d-\d\d/g, d => new Date(Date.parse(d) - 7 * 86400000).toISOString().slice(0, 10))).today;
 const TODAY = ANSWER.today, YESTERDAY = '2026-12-22', NOW = '2026-12-23T12:20:00Z';
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const AWAY = 'TopEnd can’t reach its server.';
@@ -16,9 +18,9 @@ const markOf = (it, state, madeAt) => ({id: `seed-${it.plan}-${it.part}`, state,
 // A fake service over the fixture's days. Marks and uses count by the service's rule: never one that another names,
 // else the one made last. `next` answers the next write; as a function it answers every write, and 'save' from it
 // means: save it after all.
-async function setup(page, {change = () => {}, now = NOW} = {}) {
+async function setup(page, {change = () => {}, now = NOW, habits = []} = {}) {
   await page.clock.setFixedTime(new Date(now));
-  const service = {answer: structuredClone(ANSWER), now: Date.parse(now), read: null, next: null, calls: [], reads: [], records: [], older: {}};
+  const service = {answer: structuredClone(ANSWER), now: Date.parse(now), read: null, next: null, calls: [], reads: [], records: [], older: {}, habits: structuredClone(habits), habitReads: 0, readHabits: null, tick: null, ticks: []};
   change(service.answer);
   const dayOn = date => service.answer.days.find(d => d.date === date) || (service.older[date] ||= {...structuredClone(ANSWER.days[0]), date});
   service.day = dayOn;
@@ -48,6 +50,22 @@ async function setup(page, {change = () => {}, now = NOW} = {}) {
     for (let d = from; d <= to; d = shift(d, 1)) days.push(dayOn(d));
     return json(route, 200, {...service.answer, days});
   });
+  await page.route('**/api/habits/today', route => { service.habitReads++; return service.readHabits ? service.readHabits(route) : json(route, 200, {today: service.answer.today, zone: 'Europe/Berlin', habits: service.habits}); });
+  service.saveTick = (id, body) => {
+    const h = service.habits.find(x => x.id === id), i = (Date.parse(body.date) - Date.parse(h.week.from)) / 86400000;
+    h.week.days[i] = body.removed ? 'open' : 'held';
+    h.tick = body.removed ? null : body.id;
+    h.week.count = h.week.days.filter(d => d === 'held').length;
+    h.week.left = h.week.days.filter(d => d === 'open').length;
+    h.week.state = h.week.count >= h.week.want ? 'kept' : 'run';
+  };
+  await page.route('**/api/habits/*/ticks', async route => {
+    const body = route.request().postDataJSON(), id = new URL(route.request().url()).pathname.split('/')[3];
+    service.ticks.push({habit: id, ...body});
+    if (service.tick && await service.tick(route, body) !== 'save') return;
+    service.saveTick(id, body);
+    await json(route, 201, {id: body.id}).catch(() => {});
+  });
   for (const kind of ['marks', 'uses']) {
     await page.route(`**/api/care/${kind}`, async route => {
       const body = route.request().postDataJSON(), next = service.next;
@@ -73,6 +91,10 @@ const bar = (page, day) => part(page).locator(`.te-day[data-id="${day}"]`);
 const offline = (page, on = true) => page.context().setOffline(on);
 const device = (page, name, ...args) => page.evaluate(([fn, given]) => import('/js/pending.js').then(p => p[fn](...given)), [name, args]);
 const held = page => device(page, 'list', ['mark', 'use']);
+const habits = page => part(page).getByRole('region', {name: 'Habits'});
+const phone = page => habits(page).getByRole('button', {name: /^Done.*Phone out of the bedroom/});
+const keptHabits = page => device(page, 'readList', 'habits');
+const keptTicks = page => device(page, 'list', ['tick']);
 const keptList = page => device(page, 'readList');
 
 async function open(page) {
@@ -89,6 +111,10 @@ async function openOffline(page) {
   await openToday(page);
   await expect.poll(async () => (await keptList(page))?.date).toBe(TODAY);
   await page.evaluate(() => { window.name = 'off'; });
+}
+async function openHabitsOffline(page) {
+  await openOffline(page);
+  await expect.poll(async () => (await keptHabits(page))?.date).toBe(TODAY);
 }
 const keepMeal = page => device(page, 'keep', {kind: 'typed', text: 'Two eggs and toast', takenAt: '2026-12-23T07:05:00Z'});
 const unmark = days => { for (const d of days) for (const it of d.items) it.mark = null; };
@@ -113,14 +139,17 @@ const STATES = {
   'nothing-due': {change: a => { byDate(a, TODAY).items = []; a.next = {name: 'Vitamin B12', date: '2026-12-25'}; }, act: async page => { await openToday(page); await expect(part(page)).toContainText('Next: Vitamin B12, Fri 25 Dec.'); }},
   empty: {change: a => { a.firstDay = a.next = null; for (const d of a.days) d.items = d.asNeeded = []; }, act: async page => { await open(page); await expect(part(page).getByRole('heading', {level: 2, name: 'Nothing planned yet'})).toBeVisible(); }},
   loading: {act: async (page, service) => { service.read = () => {}; await open(page); await expect(part(page).locator('[aria-busy="true"]')).toBeVisible(); }},
+  'today-habits': {habits: HABITS.habits, act: async page => { await openToday(page); await expect(habits(page).locator('.td-item')).toHaveCount(4); }},
+  'today-offline': {habits: HABITS.habits, act: async page => { await openHabitsOffline(page); await page.reload(); await expect(phone(page)).toBeVisible(); await phone(page).click(); await expect(unsent(page)).toBeVisible(); }},
+  'today-failed': {act: async (page, service) => { service.readHabits = route => json(route, 503, {}); await openToday(page); await expect(part(page).getByRole('heading', {level: 2, name: 'Habits could not load.'})).toBeVisible(); }},
   failed: {act: async (page, service) => { service.read = route => json(route, 503, {}); await open(page); await expect(part(page).getByRole('heading', {level: 2, name: 'Your day could not load.'})).toBeVisible(); }},
 };
 
-for (const [state, {change, act}] of Object.entries(STATES)) for (const width of [375, 1440]) for (const colorScheme of ['dark', 'light']) {
+for (const [state, {change, habits: list, act}] of Object.entries(STATES)) for (const width of [375, 1440]) for (const colorScheme of ['dark', 'light']) {
   test(`drawn state ${state} at ${width}, ${colorScheme}: WCAG 2.2 AA, 44 px targets, no sideways scroll, no violation of the production header`, async ({page}) => {
     await page.setViewportSize({width, height: 900});
     await page.emulateMedia({colorScheme, reducedMotion: 'reduce'});
-    const violations = await withPolicy(page), service = await setup(page, {change});
+    const violations = await withPolicy(page), service = await setup(page, {change, habits: list});
     await act(page, service);
     const small = await page.locator('#td-part button:visible, dialog button:visible, #td-part input:visible, dialog input:visible, #td-part summary:visible').evaluateAll(els => els.map(el => [el.getAttribute('aria-label') || el.id || el.textContent, el.getBoundingClientRect()]).filter(([, r]) => r.height < 44 || r.width < 40).map(([name, r]) => `${name} ${r.width}x${r.height}`));
     expect(small).toEqual([]);
@@ -480,6 +509,218 @@ test('a refused mark names the reason and offers only Discard (R100)', async ({p
   expect(service.calls).toHaveLength(1);
 });
 
+test('a mark and a use kept by the version before this one are still sent (R78)', async ({page}) => {
+  const service = await setup(page);
+  await openToday(page);
+  await page.evaluate(date => new Promise((ok, no) => {
+    const line = {before: null, after: null, takenAt: '2026-12-23T12:10:00Z', keptAt: '2026-12-23T12:10:01Z', sent: false, doubt: false, prev: null, refused: ''};
+    const r = indexedDB.open('topend');
+    r.onsuccess = () => {
+      const tx = r.result.transaction('unsent', 'readwrite'), s = tx.objectStore('unsent');
+      s.put({...line, id: 'old-mark', kind: 'mark', about: `b12 ${date} midday`, state: {state: 'done', steps: {}}, detail: {planId: 'b12', versionId: 'b12-1', date, part: 'midday', name: 'Vitamin B12', zone: 'Europe/Berlin'}});
+      s.put({...line, id: 'old-use', kind: 'use', about: 'use-old', state: {time: '12:05', amount: 400, unit: 'mg'}, detail: {planId: 'ibu', versionId: 'ibu-1', date, name: 'Ibuprofen', time: '12:05', amount: 400, unit: 'mg', zone: 'Europe/Berlin'}});
+      tx.oncomplete = () => { r.result.close(); ok(); };
+      tx.onerror = () => no(tx.error);
+    };
+  }), TODAY);
+  await tab(page, 'More').click();
+  await tab(page, 'Today').click();
+  await expect(unsent(page).locator('.s1-row')).toHaveCount(2);
+  await button(page, 'Send all 2').click();
+  await expect(unsent(page)).toHaveCount(0);
+  expect(service.calls.map(c => c.id).sort()).toEqual(['old-mark', 'old-use']);
+});
+
+test('Log weight stands under today only, also when nothing is planned and when the day could not load (R157)', async ({page}) => {
+  const service = await setup(page);
+  await openToday(page);
+  await expect(part(page).getByRole('region', {name: 'Log', exact: true})).toBeVisible();
+  await bar(page, '2026-12-20').click();
+  await expect(button(page, 'Log weight')).toHaveCount(0);
+  STATES.empty.change(service.answer);
+  await tab(page, 'More').click();
+  await tab(page, 'Today').click();
+  await expect(part(page)).toContainText('Nothing planned yet');
+  await expect(button(page, 'Log weight')).toBeVisible();
+  service.read = route => json(route, 503, {});
+  await page.reload();
+  await expect(part(page)).toContainText('Your day could not load.');
+  await expect(button(page, 'Log weight')).toBeVisible();
+});
+
+// ---------- habits ----------
+const PHONE = 'Phone out of the bedroom';
+test('today: a habit ticked by hand is ticked and cleared, one TopEnd checks says so with its count, and no private entry is offered yet (R140, R157)', async ({page}) => {
+  const service = await setup(page, {habits: HABITS.habits});
+  await openToday(page);
+  await expect(habits(page).locator('h3')).toHaveText(['Protein of at least 120 g', 'Yoga', 'Creatine', PHONE]);
+  await expect(row(page, 'Yoga')).toContainText('2 of 3 sessions this week, 5 days left');
+  await expect(row(page, 'Yoga').getByRole('img', {name: 'TopEnd checks it'})).toHaveText('2');
+  await expect(row(page, 'Yoga').getByRole('button')).toHaveText(['Open']);
+  await expect(row(page, PHONE)).toContainText('3 of 6 days this week, 4 days left');
+  await expect(phone(page)).toHaveAccessibleName(`Done today: ${PHONE}`);
+  await expect(phone(page)).toHaveAttribute('aria-pressed', 'true');
+  await phone(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(phone(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(phone(page)).toBeFocused();
+  await expect(row(page, PHONE)).toContainText('2 of 6 days this week, 5 days left');
+  await expect(live(page)).toHaveText(`${PHONE}, today: cleared.`);
+  await expect.poll(() => service.ticks).toEqual([expect.objectContaining({habit: 'phone', date: TODAY, removed: true, after: 't-2026-12-23', ageMs: 0})]);
+  await expect.poll(() => keptTicks(page)).toEqual([]);
+  await phone(page).click();
+  await expect(row(page, PHONE)).toContainText('3 of 6 days this week, 4 days left');
+  await expect.poll(() => service.ticks.length).toBe(2);
+  expect(service.ticks[1]).toMatchObject({removed: false, after: service.ticks[0].id});
+  await expect.poll(() => keptTicks(page)).toEqual([]);
+  await expect(unsent(page)).toHaveCount(0);
+  await expect(part(page)).not.toContainText('Private entry');
+  await button(page, `Open ${PHONE}`).click();
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-view', 'habit');
+});
+
+test('today-bare: without a habit the section is absent and the weight can be logged (R157)', async ({page}) => {
+  const service = await setup(page);
+  await openToday(page);
+  await expect.poll(() => service.habitReads).toBeGreaterThan(0);
+  await expect(button(page, 'Log weight')).toBeVisible();
+  await expect(habits(page)).toHaveCount(0);
+  await expect(part(page)).not.toContainText('Habits');
+});
+
+test('habits stand under today only, also with nothing planned', async ({page}) => {
+  const service = await setup(page, {habits: HABITS.habits});
+  await openToday(page);
+  await expect(habits(page)).toBeVisible();
+  await bar(page, '2026-12-20').click();
+  await expect(title(page)).toHaveText('Sun 20 Dec');
+  await expect(habits(page)).toHaveCount(0);
+  STATES.empty.change(service.answer);
+  await tab(page, 'More').click();
+  await tab(page, 'Today').click();
+  await expect(part(page)).toContainText('Nothing planned yet');
+  await expect(habits(page)).toBeVisible();
+});
+
+test('today-offline: opened without a connection the hand habits come from the kept list, and a tick and a weight are kept (R150, R159)', async ({page}) => {
+  const service = await setup(page, {habits: HABITS.habits});
+  service.habits.at(-1).week.days[2] = 'open';
+  service.habits.at(-1).week.count = 2;
+  await openHabitsOffline(page);
+  expect((await keptHabits(page)).list).toEqual([{id: 'phone', text: PHONE, days: 6, ticks: ['2026-12-21', '2026-12-22']}]);
+  await page.reload();
+  await expect(habits(page).locator('h3')).toHaveText([PHONE]);
+  await expect(habits(page)).toContainText('The habits TopEnd checks itself show when you’re back online.');
+  await expect(row(page, PHONE)).toContainText('2 of 6 days this week, 5 days left');
+  await expect(row(page, PHONE).getByRole('button')).toHaveCount(1);
+  await phone(page).click();
+  await expect(row(page, PHONE)).toContainText('3 of 6 days this week, 4 days left');
+  await expect(live(page)).toHaveText(`${PHONE}, today: done, kept on this device.`);
+  await page.clock.setFixedTime(new Date('2026-12-23T12:21:00Z'));
+  await button(page, 'Log weight').click();
+  await page.getByLabel('Weight in kg').fill('79,6');
+  await page.getByRole('dialog').getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(unsent(page).locator('strong')).toHaveText([`${PHONE}, today: done`, 'Weight, 79.6 kg, today']);
+  await expect(unsent(page)).toContainText('Made at 13:20');
+  await page.reload();
+  await expect(phone(page)).toHaveAttribute('aria-pressed', 'true');
+  expect(service.ticks).toEqual([]);
+});
+
+test('two ticks in a row on one day leave one line or none (R150)', async ({page}) => {
+  const service = await setup(page, {habits: HABITS.habits});
+  await openToday(page);
+  await expect(habits(page)).toBeVisible();
+  await offline(page);
+  await expect(habits(page).locator('h3')).toHaveText([PHONE]);
+  await phone(page).click();
+  await expect(unsent(page)).toContainText(`${PHONE}, today: cleared`);
+  await phone(page).click();
+  await expect(unsent(page)).toHaveCount(0);
+  expect(await keptTicks(page)).toEqual([]);
+  await phone(page).click();
+  await expect(unsent(page).locator('.s1-row')).toHaveCount(1);
+  await offline(page, false);
+  await button(page, `Send ${PHONE}, today: cleared`).click();
+  await expect(unsent(page)).toHaveCount(0);
+  await expect(live(page)).toHaveText(`Sent: ${PHONE}, today: cleared.`);
+  await expect(row(page, PHONE)).toContainText('2 of 6 days this week, 5 days left');
+  expect(service.ticks).toHaveLength(1);
+});
+
+test('a second tick while the first is being sent ends in the last state, one after another', async ({page}) => {
+  const service = await setup(page, {habits: HABITS.habits});
+  let first;
+  service.tick = () => service.ticks.length === 1 ? new Promise(ok => { first = () => ok('save'); }) : 'save';
+  await openToday(page);
+  await phone(page).click();
+  await expect.poll(() => service.ticks.length).toBe(1);
+  await phone(page).click();
+  await expect(phone(page)).toHaveAttribute('aria-pressed', 'true');
+  expect(service.ticks).toHaveLength(1);
+  first();
+  await expect.poll(() => service.ticks.map(t => t.removed)).toEqual([true, false]);
+  await expect.poll(() => keptTicks(page)).toEqual([]);
+  await expect(phone(page)).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the kept habits stand under their own day on the next one, and a tick counts for it; on the second day after, the list is gone (R96, R159)', async ({page}) => {
+  await setup(page, {habits: HABITS.habits});
+  await openHabitsOffline(page);
+  await page.clock.setFixedTime(new Date('2026-12-24T12:20:00Z'));
+  await page.reload();
+  await expect(habits(page).locator('.td-head')).toContainText('Wed 23 Dec');
+  await expect(phone(page)).toHaveAccessibleName(`Done: ${PHONE}, Wed 23 Dec`);
+  await phone(page).click();
+  await expect(unsent(page)).toContainText(`${PHONE}, Wed 23 Dec: cleared`);
+  expect((await keptTicks(page))[0].detail.day).toBe(TODAY);
+  await page.clock.setFixedTime(new Date('2026-12-25T00:00:01+01:00'));
+  await page.reload();
+  await expect(part(page)).toContainText('No list on this device');
+  await expect(habits(page)).toHaveCount(0);
+  await expect(unsent(page)).toContainText(`${PHONE}, Wed 23 Dec: cleared`);
+  expect(await keptHabits(page)).toBeNull();
+});
+
+test('today-failed: the habits’ failure stands alone and loads again, and the plans still show (R157)', async ({page}) => {
+  const service = await setup(page, {habits: HABITS.habits});
+  await STATES['today-failed'].act(page, service);
+  await expect(row(page, 'Vitamin B12')).toBeVisible();
+  await expect(button(page, 'Log weight')).toBeVisible();
+  service.readHabits = null;
+  await button(page, 'Load again').click();
+  await expect(habits(page)).toBeVisible();
+  await expect(part(page)).not.toContainText('could not load');
+});
+
+test('a tick the service refuses reads "Not accepted" words with only Discard, and the habit shows what the service holds (R152)', async ({page}) => {
+  const service = await setup(page, {habits: HABITS.habits});
+  service.tick = route => json(route, 422, {code: 'gone'});
+  await openToday(page);
+  await phone(page).click();
+  await expect(unsent(page)).toContainText('This habit was removed on another device. The tick was not saved.');
+  await expect(unsent(page).getByRole('button')).toHaveText(['Discard']);
+  await expect(phone(page)).toHaveAttribute('aria-pressed', 'true');
+  await button(page, `Discard ${PHONE}, today: cleared`).click();
+  await expect(unsent(page)).toHaveCount(0);
+});
+
+test('a mark of a plan that a habit rests on reads the habits again', async ({page}) => {
+  const service = await setup(page, {habits: HABITS.habits.map(h => h.plan ? {...h, plan: 'b12'} : h)});
+  await openToday(page);
+  await expect(habits(page)).toBeVisible();
+  service.habits.find(h => h.plan).week.count = 2;
+  await done(page, 'Vitamin B12').click();
+  await expect(row(page, 'Creatine').last()).toContainText('2 of 6 days this week');
+});
+
+test('a habit whose source stopped says so, and a large count fits its circle (R142)', async ({page}) => {
+  await setup(page, {habits: [{...HABITS.habits[0], reason: 'keyRefused'}, {...HABITS.habits[0], id: 'kcal', measure: 'energy', way: 'week', amount: 15000, days: null, week: {...HABITS.habits[0].week, count: 14230, want: 15000}}]});
+  await openToday(page);
+  await expect(habits(page).locator('.td-item').first()).toContainText('No new data');
+  await expect(habits(page).locator('.go-auto').last()).toHaveText('14.2K');
+});
+
 // ---------- two taps ----------
 test('a second tap while a mark is being sent ends in the last state, one after another', async ({page}) => {
   const service = await setup(page);
@@ -560,13 +801,13 @@ test('could not load: Load again reads once more; without a profile the way out 
 test('names, notes and steps are text, never markup, and no permission for notifications is asked (R35)', async ({page}) => {
   await page.addInitScript(() => { window.__asked = 0; if (window.Notification) Notification.requestPermission = () => { window.__asked++; return Promise.resolve('denied'); }; });
   const bad = '<img src=x onerror="window.__ran=1">';
-  await setup(page, {change: a => { for (const d of a.days) { for (const i of d.items) { i.name += bad; i.note = bad; for (const s of i.steps) s.text += bad; } d.asNeeded[0].name += bad; } a.next.name += bad; }});
+  await setup(page, {habits: [{...HABITS.habits.at(-1), text: `Read ${bad}`}], change: a => { for (const d of a.days) { for (const i of d.items) { i.name += bad; i.note = bad; for (const s of i.steps) s.text += bad; } d.asNeeded[0].name += bad; } a.next.name += bad; }});
   await openToday(page);
   await part(page).locator('.td-parts > section .td-open').first().click();
   await offline(page);
   await part(page).locator('.td-parts > section .td-check').first().click();
   await expect(unsent(page)).toContainText('<img');
-  await part(page).getByRole('button', {name: /^Log /}).click();
+  await part(page).getByRole('button', {name: /^Log Ibuprofen/}).click();
   expect(await page.evaluate(() => [window.__ran, document.querySelectorAll('#app img[src="x"], dialog img').length, window.__asked])).toEqual([undefined, 0, 0]);
 });
 

@@ -20,6 +20,9 @@ public interface ActivityStore {
 	/** Removes the activities of these days whose id is not among {@code ids}. */
 	Mono<Void> removeOthers(LocalDate from, LocalDate to, Set<String> ids);
 
+	/** Every kind among the saved activities, once. */
+	Flux<String> recordedKinds();
+
 	/** Whether any activity is saved. */
 	Mono<Boolean> any();
 

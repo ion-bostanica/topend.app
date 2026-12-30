@@ -78,9 +78,8 @@ for (const width of [375, 1440]) {
     await expect(more).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('heading', {level: 2, name: /^Your next 7 days/})).toBeVisible();
     await expect(page.locator('.te-tag', {hasText: 'default'})).toHaveCount(DEFAULTS.length);
-    await expect(page.getByLabel('Body weight')).toHaveValue('80.0');
-    await expect(page.getByLabel('Weighed on')).toHaveValue('2026-12-20');
-    await expect(page.getByText('Times in Pacific/Auckland.')).toBeVisible();
+    await expect(page.locator('.se-body')).toHaveText('Body weight80.0 kg, weighed Sun 20 Dec.Your food targets use the last weigh-in. Change or add one under Goals.Open Goals');
+    await expect(page.locator('.se-body input')).toHaveCount(0);
     expect(calls.targets.at(-1)).toEqual([LOCAL_TODAY, '2026-12-29']);
     await expect(targets(page)).toHaveCount(7);
     await expect(targets(page).first()).toContainText('Wed 23 Dec');
@@ -179,20 +178,14 @@ test('fasting window Sunday 20:00 for 36 h lists "covers Monday", is saved, and 
   expect(calls.settings.at(-1)).toEqual({fastingWindows: []});
 });
 
-test('body weight: a new weight and its date are saved once, together, so the old weigh-in stays (R80)', async ({page}) => {
+test('settings: the weight is the one the targets rest on, not the profile’s, and Open Goals leads to the tab (R80)', async ({page}) => {
   const calls = await setup(page);
+  await page.route('**/api/nutrition/targets?*', route => json(route, 200, [{date: LOCAL_TODAY, dayType: 'hard', fast: false, kcal: 2400, proteinG: 150, fatG: 80, carbsG: 200, weightKg: 78.4, weightDate: '2026-12-22'}]));
   await openSettings(page);
-  await page.getByLabel('Body weight').fill('78.4');
-  await page.getByLabel('Body weight').press('Tab');
-  await page.getByRole('radiogroup', {name: /^Goal phase/}).getByRole('radio', {name: 'Get stronger'}).check();
-  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
-  await expect(page.getByLabel('Body weight')).toHaveValue('78.4');
-  await page.getByLabel('Weighed on').fill('2026-12-23');
+  await expect(page.locator('.se-body')).toContainText('78.4 kg, weighed Tue 22 Dec.');
+  await page.getByRole('button', {name: 'Open Goals'}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Goals'})).toBeFocused();
   expect(calls.profile).toEqual([]);
-  await page.getByRole('button', {name: 'Save the weight'}).click();
-  await expect(page.locator('.se-targets')).toContainText('From 78.4 kg, weighed 23 Dec 2026.');
-  await expect(page.getByRole('button', {name: 'Save the weight'})).toBeFocused();
-  expect(calls.profile).toEqual([{heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 78.4, weightDate: '2026-12-23', zone: ZONE}]);
 });
 
 test('a save that cannot reach the server says so and keeps the value it had', async ({page}) => {
@@ -228,7 +221,7 @@ test('quick changes: a second and third change made while the first is being sav
   for (const id of ['#se-day-0-rest', '#se-day-1-hard', '#se-phase-loseFat']) await expect(page.locator(id)).toBeChecked();
 });
 
-test('quick changes: factors, a fasting window tapped twice and the weight are each saved once (R80)', async ({page}) => {
+test('quick changes: factors, and a fasting window tapped twice are each saved once (R80)', async ({page}) => {
   const calls = await setup(page);
   await openSettings(page);
   await unfold(page);
@@ -236,15 +229,12 @@ test('quick changes: factors, a fasting window tapped twice and the weight are e
   await page.locator('#se-hard-act').fill('700');
   await page.locator('#se-hard-p').fill('2.2');
   await page.getByRole('button', {name: 'Add the window'}).dblclick();
-  await page.getByLabel('Body weight').fill('78.4');
-  await page.getByRole('button', {name: 'Save the weight'}).click();
   await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
   expect(calls.settings).toEqual([
     {hard: {plannedActivityKcal: 700, proteinGPerKg: 2, fatGPerKg: 1}},
     {hard: {plannedActivityKcal: 700, proteinGPerKg: 2.2, fatGPerKg: 1}},
     {fastingWindows: [{startDay: 'SUNDAY', startTime: '20:00', hours: 36}]},
   ]);
-  expect(calls.profile.map(p => p.weightKg)).toEqual([78.4]);
 });
 
 test('quick changes: a second window removed before the redraw is the one tapped, and a second tap on the first changes nothing (R80)', async ({page}) => {
@@ -414,22 +404,6 @@ test('a lost connection and a reconnect save no half-typed factor: it stays in i
   await expect.poll(() => calls.settings).toEqual([{hard: {plannedActivityKcal: 650, proteinGPerKg: 2, fatGPerKg: 1}}]);
 });
 
-test('a weight typed while the one before it is being saved stays in the field and can be saved next (R80)', async ({page}) => {
-  const calls = await setup(page);
-  await openSettings(page);
-  await slowSaves(page);
-  const weight = page.getByLabel('Body weight');
-  await weight.fill('78.4');
-  await page.getByRole('button', {name: 'Save the weight'}).click();
-  await weight.fill('79.1');
-  await expect(page.locator('#live')).toHaveText('Saved. Your targets are updated.');
-  await expect(weight).toHaveValue('79.1');
-  await page.getByRole('button', {name: 'Save the weight'}).click();
-  await expect.poll(() => calls.profile.map(p => p.weightKg)).toEqual([78.4, 79.1]);
-  await expect(page.locator('.se-targets')).toContainText('From 79.1 kg');
-  await expect(weight).toHaveValue('79.1');
-});
-
 test('no sideways overflow at any width; the columns stand side by side from 1200 px, and below it weight, goal, targets, folds and data follow each other', async ({page}) => {
   await setup(page);
   await openSettings(page);
@@ -510,11 +484,12 @@ test('the backup copy is asked for again each time Settings opens, and an answer
     await new Promise(r => { answer = r; });
     return json(route, 200, LATE);
   });
-  await page.getByLabel('Body weight').fill('79.5');
+  await page.locator('#se-fold-fasting').click();
+  await page.getByLabel('Lasts').fill('40');
   answer();
   await expect(notice(page)).toBeVisible();
-  await expect(page.getByLabel('Body weight')).toBeFocused();
-  await expect(page.getByLabel('Body weight')).toHaveValue('79.5');
+  await expect(page.getByLabel('Lasts')).toBeFocused();
+  await expect(page.getByLabel('Lasts')).toHaveValue('40');
   await page.locator('#se-part').getByRole('button', {name: 'More'}).click();
   await page.getByRole('button', {name: /^Settings/}).click();
   await expect.poll(() => asked.length).toBe(2);
@@ -530,12 +505,13 @@ test('the erases that can be undone stand under the notice of the late copy, and
   });
   await openWithCopy(page, route => json(route, 200, LATE));
   await expect(notice(page)).toBeVisible();
-  await page.getByLabel('Body weight').fill('79.5');
+  await page.locator('#se-fold-fasting').click();
+  await page.getByLabel('Lasts').fill('40');
   answer();
   await expect(page.locator('.se-data h2')).toHaveText(['Garmin', 'Your data', 'The backup copy is late', 'Erased, can be undone']);
   await expect(page.locator('.se-data article')).toContainText('You can undo it until Tue 29 Dec at 21:15.');
-  await expect(page.getByLabel('Body weight')).toBeFocused();
-  await expect(page.getByLabel('Body weight')).toHaveValue('79.5');
+  await expect(page.getByLabel('Lasts')).toBeFocused();
+  await expect(page.getByLabel('Lasts')).toHaveValue('40');
 });
 
 for (const colorScheme of ['dark', 'light']) {
@@ -569,10 +545,11 @@ test('Garmin stands above "Your data", and a save keeps the key being typed ther
   await expect(page.getByLabel('Last day of the key')).toHaveValue('2027-06-01');
 });
 
-test('"Your data" names sleep and training as a part, and says that they go to no AI provider and the Garmin key to no export (R121, R123)', async ({page}) => {
+test('"Your data" names the parts, and says which records go to no AI provider and the Garmin key to no export (R121, R123, R151, R153)', async ({page}) => {
   await setup(page);
   await openSettings(page);
   const data = page.getByRole('region', {name: 'Your data', exact: true});
-  await expect(data).toContainText('or erase meals, targets, medication and care, sleep and training, or everything.');
-  await expect(data).toContainText('Medication, care, sleep and training are not sent to them. Your Garmin key is not in the export.');
+  await expect(data).toContainText('or erase meals, targets, medication and care, sleep and training, goals and habits, or everything.');
+  await expect(data).toContainText('Medication, care, sleep, training, goals, habits and weigh-ins are not sent to them. Your Garmin key is not in the export.');
+  await expect(data).toContainText('The export shows everything in readable form. Keep the file safe.');
 });

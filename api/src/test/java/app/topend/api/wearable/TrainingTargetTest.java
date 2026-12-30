@@ -4,8 +4,10 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+import app.topend.api.nutrition.InMemoryWeighInStore;
 import app.topend.api.nutrition.application.port.out.ProfileStore;
 import app.topend.api.nutrition.application.port.out.SettingsStore;
+import app.topend.api.nutrition.application.port.out.WeighInStore;
 import app.topend.api.nutrition.domain.targets.Profile;
 import app.topend.api.nutrition.domain.targets.TargetSettings;
 import app.topend.api.wearable.application.port.out.ActivityStore;
@@ -91,16 +93,16 @@ class TrainingTargetTest extends TrainingTargetScenarios {
 			}
 
 			@Override
-			public Mono<TargetSettings> inEffectOn(LocalDate date) {
-				return history().filter(version -> !version.effectiveFrom().isAfter(date)).takeLast(1).next();
-			}
-
-			@Override
 			public Flux<TargetSettings> history() {
 				return Flux.fromIterable(TrainingTargetTest.this.settings);
 			}
 
 		};
+	}
+
+	@Override
+	protected WeighInStore weighInStore() {
+		return new InMemoryWeighInStore();
 	}
 
 	@Test

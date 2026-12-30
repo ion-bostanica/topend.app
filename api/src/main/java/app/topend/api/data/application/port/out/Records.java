@@ -1,6 +1,7 @@
 package app.topend.api.data.application.port.out;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import app.topend.api.data.application.port.in.DataUseCase.Part;
 import reactor.core.publisher.Flux;
@@ -50,26 +51,46 @@ public interface Records {
 	 * @param bodyData whether there is a profile or a change of the target settings
 	 * @param meals how many meals count
 	 * @param days how many days have a night or an activity
+	 * @param goals the names of the goals
+	 * @param habits the names of the habits
 	 */
-	record Live(List<String> plans, boolean bodyData, long meals, long days) {
+	record Live(List<String> plans, boolean bodyData, long meals, long days, List<String> goals,
+			List<String> habits) {
 
 		/** For records the owner never sees by themselves, such as proposals and photos. */
-		public static final Live NOTHING = new Live(List.of(), false, 0, 0);
+		public static final Live NOTHING = new Live(List.of(), false, 0, 0, List.of(), List.of());
 
 		public static Live ofPlans(List<String> names) {
-			return new Live(List.copyOf(names), false, 0, 0);
+			return new Live(List.copyOf(names), false, 0, 0, List.of(), List.of());
 		}
 
 		public static Live ofBodyData(boolean present) {
-			return new Live(List.of(), present, 0, 0);
+			return new Live(List.of(), present, 0, 0, List.of(), List.of());
 		}
 
 		public static Live ofMeals(long count) {
-			return new Live(List.of(), false, count, 0);
+			return new Live(List.of(), false, count, 0, List.of(), List.of());
 		}
 
 		public static Live ofDays(long count) {
-			return new Live(List.of(), false, 0, count);
+			return new Live(List.of(), false, 0, count, List.of(), List.of());
+		}
+
+		public static Live ofGoals(List<String> names) {
+			return new Live(List.of(), false, 0, 0, List.copyOf(names), List.of());
+		}
+
+		public static Live ofHabits(List<String> names) {
+			return new Live(List.of(), false, 0, 0, List.of(), List.copyOf(names));
+		}
+
+		public Live and(Live other) {
+			return new Live(both(this.plans, other.plans), this.bodyData || other.bodyData, this.meals + other.meals,
+					this.days + other.days, both(this.goals, other.goals), both(this.habits, other.habits));
+		}
+
+		private static List<String> both(List<String> some, List<String> others) {
+			return Stream.concat(some.stream(), others.stream()).toList();
 		}
 
 	}

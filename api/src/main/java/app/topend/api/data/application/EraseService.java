@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -103,12 +102,7 @@ public class EraseService implements EraseUseCase {
 		return Flux.fromIterable(this.stores)
 			.filter(store -> part.covers(store.part()))
 			.concatMap(Records::live)
-			.reduce(Live.NOTHING, (one, other) -> {
-				List<String> plans = new ArrayList<>(one.plans());
-				plans.addAll(other.plans());
-				return new Live(List.copyOf(plans), one.bodyData() || other.bodyData(), one.meals() + other.meals(),
-						one.days() + other.days());
-			});
+			.reduce(Live.NOTHING, Live::and);
 	}
 
 	@Override
