@@ -557,3 +557,76 @@ test('after a sign-out and a new sign-in without a load nothing read before show
   expect(await page.content()).not.toContain('80.4 kg');
   expect(service.sent).toEqual([]);
 });
+
+// Puts one goal as it is in the list too.
+const inList = (s, id) => Object.assign(s.all.goals.find(g => g.id === id), structuredClone(s.goal[id].goal));
+
+test('a goal past its last day shows its result in the list and on its page, also when its source has stopped since (R142)', async ({page}) => {
+  await setup(page, s => {
+    goal('sleep', {status: 'reached', reason: null}, {end: YESTERDAY})(s);
+    inList(s, 'sleep');
+    s.all.goals.find(g => g.id === 'weight').result = {...s.all.goals.find(g => g.id === 'weight').result, status: 'noSource', reason: 'erased'};
+  });
+  await open(page);
+  await expect(band(page, 'Sleep').locator('.te-tag')).toHaveText('Reached');
+  await expect(band(page, 'Body weight').locator('.te-tag')).toHaveText('No new data');
+  await band(page, 'Sleep').click();
+  await expect(part(page).locator('.nu-sub .te-tag')).toHaveText('Reached');
+  await expect(evidence(page)).toHaveText('The average at the end was 7:27 h. The target was 7:30 h.');
+  await expect(button(page, 'Open Settings')).toHaveCount(0);
+});
+
+test('a goal past its target whose deadline was moved is full in the list and reads as reached (R135)', async ({page}) => {
+  await setup(page, s => { goal('weight', {status: 'early', now: 77, line: 78, moved: null, asked: null}, {start: 78, target: 78})(s); inList(s, 'weight'); });
+  await open(page);
+  expect(await band(page, 'Body weight').evaluate(el => el.style.getPropertyValue('--lv'))).toBe('1.000');
+  await band(page, 'Body weight').click();
+  await expect(evidence(page)).toHaveText('The average is at 77 kg, so the target of 78 kg is reached before 31 Jan 2027.');
+  await button(page, 'Change').click();
+  await expect(part(page)).toContainText('It stands at 80.4 kg now. The new line starts today. The earlier version stays in view.');
+});
+
+test('a typed number to keep is judged by the last entry, and says so', async ({page}) => {
+  const keep = {type: 'keep', target: 85, start: null};
+  const service = await setup(page, goal('bench', {status: 'on', now: 86, line: 85, margin: 2}, keep));
+  await openOne(page, 'Bench press');
+  await expect(evidence(page)).toHaveText('Your last entry is 86 kg. Wanted is 85 kg, give or take 2 kg.');
+  goal('bench', {status: 'off', now: 90})(service);
+  await tab(page, 'Goals').click();
+  await band(page, 'Bench press').click();
+  await expect(evidence(page)).toHaveText('Your last entry is 90 kg, more than 2 kg from the 85 kg you want.');
+});
+
+for (const [status, now, line, margin, words] of [
+  ['on', 78.002, 78.602, 0.6, 'The average is 0.6 kg below the line, within the margin of 0.6 kg.'],
+  ['risk', 79.242, 78.602, 0.6, 'The average is 0.64 kg above the line, outside the margin of 0.6 kg.'],
+  ['risk', 78.645, 78.602, 0.04, 'The average is 0.043 kg above the line, outside the margin of 0.04 kg.'],
+  ['on', 78.61, 78.602, 0.6, 'The average is on the line.'],
+]) {
+  test(`the sentence of a goal never contradicts its status: ${status}, ${now} beside ${line}, margin ${margin}`, async ({page}) => {
+    await setup(page, goal('weight', {status, now, line, margin}));
+    await openOne(page, 'Body weight');
+    await expect(evidence(page)).toHaveText(words);
+  });
+}
+
+test('a typed goal that is over names the entry that was counted, not a newer one', async ({page}) => {
+  await setup(page, s => { goal('bench', {status: 'not', now: 85, used: ['2026-12-08']}, {end: '2026-12-10'})(s); s.goal.bench.numbers.unshift({id: 'n-9', date: '2026-12-20', value: 99}); });
+  await openOne(page, 'Bench press');
+  await expect(line(page, 'Counted')).toHaveText('The entry of Tue 8 Dec');
+});
+
+test('the message about old data names the time its own screen was read', async ({page}) => {
+  const service = await setup(page);
+  await open(page);
+  await expect(band(page, 'Body weight')).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-12-30T12:45:00Z'));
+  await band(page, 'Body weight').click();
+  await expect(part(page).locator('.go-two')).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-12-30T12:50:00Z'));
+  service.fail = [500, {}];
+  await tab(page, 'Goals').click();
+  await expect(toast(page)).toContainText('This is as it was read at 13:20.');
+  await band(page, 'Body weight').click();
+  await expect(toast(page)).toContainText('This is as it was read at 13:45.');
+});

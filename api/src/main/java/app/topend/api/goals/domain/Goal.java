@@ -30,7 +30,11 @@ public record Goal(Measure measure, List<Line> lines) {
 		if (lines.isEmpty()) {
 			throw new IllegalArgumentException("a goal needs a line");
 		}
-		lines = lines.stream().sorted(Comparator.comparing(Line::from)).toList();
+		List<Line> inOrder = new ArrayList<>();
+		lines.stream()
+			.sorted(Comparator.comparing(Line::from))
+			.forEach(line -> inOrder.add(inOrder.isEmpty() ? line : line.after(inOrder.getLast())));
+		lines = List.copyOf(inOrder);
 	}
 
 	/** The line in force on {@code day}; before the first one, the first. */
@@ -54,7 +58,8 @@ public record Goal(Measure measure, List<Line> lines) {
 	}
 
 	/**
-	 * Judges the line in force on {@code today} (R132, R133, R134).
+	 * Judges the line in force on {@code today} (R132, R133, R134). Once its last day is over the days up
+	 * to it decide, whatever became of the source since, as long as there are enough of them (R142).
 	 *
 	 * @param stop why the source gives nothing new (R142), or null
 	 */
@@ -74,15 +79,17 @@ public record Goal(Measure measure, List<Line> lines) {
 		double gap = line.keeps() ? -Math.abs(now - line.target()) : (now - asked) * line.direction();
 		Double moved = moved(series, line, until, today);
 		Double pace = moved == null ? null : line.change() * MONTH / line.length();
+		boolean enough = enough(series, days, until, today);
+		boolean decided = over && enough;
 		State state;
-		if (stop != null) {
+		if (decided) {
+			state = reachedAtTheEnd(line, now, asked, gap, margin) ? State.reached : State.notReached;
+		}
+		else if (stop != null) {
 			state = State.stopped;
 		}
-		else if (!enough(series, days, until, today)) {
+		else if (!enough) {
 			state = State.notEnoughData;
-		}
-		else if (over) {
-			state = reachedAtTheEnd(line, now, asked, gap, margin) ? State.reached : State.notReached;
 		}
 		else {
 			state = running(line, now, gap, margin);
@@ -91,7 +98,7 @@ public record Goal(Measure measure, List<Line> lines) {
 				state = State.stalled;
 			}
 		}
-		return new Standing(state, stop, now, asked, gap, margin, until, days, moved, pace);
+		return new Standing(state, decided ? null : stop, now, asked, gap, margin, until, days, moved, pace);
 	}
 
 	/** The days whose values make up the current value: of a typed number only its latest entry. */
@@ -142,9 +149,13 @@ public record Goal(Measure measure, List<Line> lines) {
 		return BigDecimal.valueOf(value).setScale(this.measure.decimals(), RoundingMode.HALF_UP);
 	}
 
-	/** Null where nothing can stall: a kept or typed number, a line younger than 28 days, no earlier value. */
+	/**
+	 * Null where nothing can stall: a kept or typed number, a line with nothing left to go or younger than
+	 * 28 days, no earlier value.
+	 */
 	private Double moved(Series series, Line line, LocalDate until, LocalDate today) {
-		if (line.keeps() || this.measure == Measure.typed || ChronoUnit.DAYS.between(line.from(), until) < MONTH) {
+		if (line.keeps() || line.change() == 0 || this.measure == Measure.typed
+				|| ChronoUnit.DAYS.between(line.from(), until) < MONTH) {
 			return null;
 		}
 		OptionalDouble now = series.average(this.measure, series.settledDays(this.measure, until, RECENT, today));

@@ -78,7 +78,7 @@ final class StandingAnswers {
 			GoalVersion latest = goal.latest();
 			Measured measured = goal.measured();
 			return new GoalAnswer(goal.id(), latest.name(), measured.name(), measured.kind(), measured.how(),
-					measured.plan(), now.planName(), measured.unit(), latest.type(), latest.from(), latest.start(),
+					measured.plan(), now.planName(), measured.unit(), latest.type(), latest.from(), goal.lineStart(),
 					latest.target(), latest.end(), EndAnswer.of(goal.end()),
 					now.standing() == null ? null : ResultAnswer.of(now.standing(), measured.measure()));
 		}
@@ -137,7 +137,7 @@ final class StandingAnswers {
 
 	}
 
-	/** The condition is the one of this week. */
+	/** The condition is the one of this week, of an ended one that of the week it ended in. */
 	record HabitAnswer(String id, String text, String measure, String kind, String how, String plan, String planName,
 			HabitVersion.Way way, HabitVersion.Op op, Double amount, Integer days, LocalDate made, EndAnswer ended,
 			StreakAnswer result) {
@@ -145,8 +145,8 @@ final class StandingAnswers {
 		static HabitAnswer of(StandingsUseCase.HabitNow now) {
 			SavedHabit habit = now.habit();
 			Measured measured = habit.measured();
-			HabitVersion week = now.result() == null ? habit.latest()
-					: habit.inForceOn(now.result().weeks().getLast().monday());
+			HabitVersion week = habit.inForceOn(now.result() == null ? Habit.mondayOf(habit.endedOn())
+					: now.result().weeks().getLast().monday());
 			return new HabitAnswer(habit.id(), habit.latest().text(), measured.name(), measured.kind(),
 					measured.how(), measured.plan(), now.planName(), week.way(), week.op(), week.amount(),
 					week.days(), habit.made(), EndAnswer.of(habit.end()),

@@ -17,6 +17,7 @@ import app.topend.api.goals.domain.GoalDraft;
 import app.topend.api.goals.domain.GoalVersion;
 import app.topend.api.goals.domain.Line;
 import app.topend.api.goals.domain.Listed;
+import app.topend.api.goals.domain.Measure;
 import app.topend.api.goals.domain.Measured;
 import app.topend.api.goals.domain.SavedGoal;
 import app.topend.api.goals.domain.TypedNumber;
@@ -218,6 +219,26 @@ class GoalsServiceTest {
 		create("n", bench("Bench press", "kg"));
 		refused("unit", () -> change("n", "n-2", bench("Bench press", "lb")));
 		change("g", "g-2", of("training", "yoga", "sessions", null));
+	}
+
+	@Test
+	void aFieldThatDoesNotBelongToTheMeasureIsLeftOutWhenItIsMadeAndWhenItIsChanged() {
+		create("g", new GoalDraft("weight", "yoga", "km", "cr", "kg", null, "reach", 84.0, 78.0, END, null));
+		change("g", "g-2", new GoalDraft("weight", "yoga", "km", "cr", "kg", null, "reach", 82.0, 77.0, END, null));
+
+		assertThat(only().measured()).isEqualTo(new Measured(Measure.weight, null, null, null));
+		assertThat(only().latest().target()).isEqualTo(77);
+	}
+
+	@Test
+	void theDeadlineOfAGoalThatStandsOnItsTargetCanMoveAlone() {
+		create("g", weight(78, END));
+		change("g", "g-2",
+				new GoalDraft(null, null, null, null, null, null, null, 78.0, 78.0, END.plusDays(7), null));
+
+		assertThat(only().rules().lines().getLast()).isEqualTo(new Line(TODAY, 78, 78, END.plusDays(7), null, -1));
+		refused("target", () -> change("g", "g-3",
+				new GoalDraft(null, null, null, null, null, null, null, 77.0, 77.0, END.plusDays(7), null)));
 	}
 
 	@Test

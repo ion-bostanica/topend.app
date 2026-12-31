@@ -5,12 +5,14 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.NavigableSet;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -21,8 +23,8 @@ import app.topend.api.nutrition.domain.targets.DayTarget;
 import app.topend.api.nutrition.domain.targets.Profile;
 
 /**
- * The one weight that stands on each date (R129). A weight typed with the profile stands on its date
- * only while no weigh-in was ever saved there, a removed or moved one included.
+ * The one weight that stands on each date (R129). A weight typed with the profile is a weigh-in of its
+ * date made when the profile was saved, so a weigh-in made later, or its removal, takes its place.
  */
 public final class WeighIns {
 
@@ -60,8 +62,10 @@ public final class WeighIns {
 		for (Profile typed : this.profiles) {
 			if (!byDate.containsKey(typed.weightDate())) {
 				firstTyped.putIfAbsent(typed.weightDate(), typed.weightKg());
-				this.standing.put(typed.weightDate(), new Weighed(typed.id(), typed.weightDate(), typed.weightKg()));
 			}
+		}
+		for (Profile typed : this.profiles) {
+			byDate.computeIfAbsent(typed.weightDate(), none -> new ArrayList<>()).add(typed(typed));
 		}
 		byDate.forEach((date, ofDate) -> DeviceRecord.counting(ofDate)
 			.filter(weighIn -> weighIn.weighs(date))
@@ -70,6 +74,11 @@ public final class WeighIns {
 				: new DayTarget.BodyWeight(
 						firstTyped.getOrDefault(this.standing.firstKey(), this.standing.firstEntry().getValue().kg()),
 						this.standing.firstKey());
+	}
+
+	private static WeighIn typed(Profile profile) {
+		return new WeighIn(profile.id(), null, profile.weightDate(), profile.weightKg(), null, false, profile.savedAt(),
+				profile.author(), profile.savedAt());
 	}
 
 	public List<Weighed> newestFirst() {
@@ -103,7 +112,7 @@ public final class WeighIns {
 	public WeighIns before(WeighIn weighIn) {
 		return new WeighIns(
 				this.records.stream().filter(earlier -> earlier.savedAt().isBefore(weighIn.savedAt())).toList(),
-				this.profiles);
+				this.profiles.stream().filter(typed -> !typed.savedAt().isAfter(weighIn.savedAt())).toList());
 	}
 
 	/** The record that takes the weight off {@code date}. */
@@ -147,6 +156,24 @@ public final class WeighIns {
 
 	Instant nextSavedAt(Instant now) {
 		return SavedTimes.after(now, this.records.stream().map(WeighIn::savedAt));
+	}
+
+	/** Whether a weigh-in, a removal or a weight typed with the profile has this id. */
+	boolean knows(String id) {
+		return find(id).isPresent() || this.profiles.stream().anyMatch(typed -> typed.id().equals(id));
+	}
+
+	/** Whether the record {@code id}, or one it came after, took its weight off {@code date} already. */
+	boolean hasFreed(String id, LocalDate date) {
+		Set<String> seen = new HashSet<>();
+		Optional<WeighIn> record = find(id);
+		while (date != null && record.isPresent() && seen.add(record.get().id())) {
+			if (date.equals(record.get().movedFrom())) {
+				return true;
+			}
+			record = find(record.get().after());
+		}
+		return false;
 	}
 
 	/** Whether {@code after} names a weight of the date that was removed or moved away since. */

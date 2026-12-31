@@ -59,7 +59,7 @@ let dayTimer = 0;
 const sheet = dialogs(() => root);
 
 // Only in memory (KTD13). all: the whole tab as the service answers it; weights and average: the weigh-ins and their last 14 days;
-// one: the open goal or habit with its evidence, under its key. shown: ticks set here whose record is still on its way.
+// one: the open goal or habit with its evidence, under its key. readAt: when the tab was read; one has its own. shown: ticks set here whose record is still on its way.
 // last: the id of this device's last record of a thing. writes: counts what changed here, so an answer asked for before it is asked for again.
 // zone: the one known before an erase.
 // savedOrder: the order the service holds while a changed one is being saved.
@@ -102,6 +102,8 @@ const full = (x, v) => withUnit(x, val(x, v));
 const typedFull = (g, v) => withUnit(g, val(g, v, Math.max(1, places(v))));
 // A distance between two values: of times it is minutes.
 const gap = (x, v) => timed(x) ? `${Math.round(v)} min` : full(x, +v.toFixed(decimals(x)));
+// The same distance closer, for one that would read like its margin or like nothing.
+const fineGap = (x, v) => timed(x) ? `${+v.toFixed(1)} min` : typedFull(x, +v.toFixed(3));
 const kindName = x => !x.kind || x.kind === 'any' ? 'Any training' : kindOf(x.kind);
 const thing = x => x.measure === 'training' ? kindName(x) : x.measure === 'plan' ? x.planName || MEASURES.plan.name : MEASURES[x.measure].name;
 const nameOf = g => g.name || thing(g);
@@ -167,21 +169,28 @@ const aim = g => g.type === 'keep' ? `keep ${full(g, g.target)}` : `${full(g, g.
 function evidence(g, numbers) {
   const r = g.result, u = v => full(g, v), typed = g.measure === 'typed', keep = g.type === 'keep', it = typed ? 'Your last entry' : 'The average', atEnd = typed ? it : 'The average at the end';
   if (r.status === 'noSource') return REASONS[r.reason](g);
+  if (r.status === 'none' && typed && g.end < today()) {
+    const last = numbers.find(x => x.date <= g.end);
+    return last ? `The last entry up to ${longDay(g.end)} is from ${longDay(last.date)}, more than 30 days before it.` : `No entry up to ${longDay(g.end)}.`;
+  }
   if (r.status === 'none' && typed) return numbers.length ? `The last entry is from ${longDay(numbers[0].date)}, more than 30 days ago.` : 'No entry yet.';
   if (r.status === 'none') {
     const from = shift(g.end < today() ? g.end : today(), 1 - RECENT);
     return `${g.measure === 'weight' ? 'Weigh-ins' : 'Values'} on ${r.used.filter(d => d >= from).length} of the last ${RECENT} days. It takes ${r.need}.`;
   }
-  const off = Math.abs(r.now - r.line), side = r.now > r.line ? 'above' : 'below';
+  const off = Math.abs(r.now - (keep ? g.target : r.line)), side = r.now > r.line ? 'above' : 'below', apartBy = v => (nothing(g, v) ? fineGap : gap)(g, v);
   switch (r.status) {
     case 'early': return `${it} is at ${u(r.now)}, so the target of ${u(g.target)} is reached before ${day(g.end)}.`;
     case 'reached': return typed || keep ? `${atEnd} was ${u(r.now)}. The target was ${u(g.target)}.` : `${atEnd} was ${u(r.now)}. The line was at ${u(r.line)} over the same days.`;
-    case 'not': return typed || keep ? `${atEnd} was ${u(r.now)}, ${gap(g, Math.abs(r.now - g.target))} from the target of ${u(g.target)}.` : `${atEnd} was ${u(r.now)}, ${gap(g, off)} ${side} the line.`;
+    case 'not': return typed || keep ? `${atEnd} was ${u(r.now)}, ${apartBy(Math.abs(r.now - g.target))} from the target of ${u(g.target)}.` : `${atEnd} was ${u(r.now)}, ${apartBy(off)} ${side} the line.`;
     case 'stalled': return `It moved ${r.moved > 0 && !nothing(g, r.moved) ? gap(g, r.moved) : 'nothing'} in 28 days, and the line asked for ${gap(g, r.asked)}.`;
     default:
   }
-  if (keep) return r.status === 'on' ? `The average is ${u(r.now)}. Wanted is ${u(g.target)}, give or take ${gap(g, r.margin)}.` : `The average is ${u(r.now)}, more than ${gap(g, r.margin)} from the ${u(g.target)} you want.`;
-  return nothing(g, off) ? `${it} is on the line.` : `${it} is ${gap(g, off)} ${side} the line, ${off <= r.margin ? 'within' : 'outside'} the margin of ${gap(g, r.margin)}.`;
+  // The status decides which side of the margin it is on; what rounds to the margin itself is told closer.
+  const on = r.status === 'on', close = !on && +off.toFixed(timed(g) ? 0 : decimals(g)) <= +r.margin.toFixed(timed(g) ? 0 : decimals(g)), exact = close ? fineGap : gap;
+  if (keep) return on ? `${it} is ${u(r.now)}. Wanted is ${u(g.target)}, give or take ${gap(g, r.margin)}.` : `${it} is ${close && !timed(g) ? typedFull(g, +r.now.toFixed(3)) : u(r.now)}, more than ${exact(g, r.margin)} from the ${u(g.target)} you want.`;
+  if (on && nothing(g, off)) return `${it} is on the line.`;
+  return `${it} is ${exact(g, off)} ${side} the line, ${on ? 'within' : exact(g, off) === exact(g, r.margin) ? 'just outside' : 'outside'} the margin of ${exact(g, r.margin)}.`;
 }
 
 // moved is counted in the wanted direction, so a goal to go down moves the other way.
@@ -190,9 +199,9 @@ function movedWord(g) {
   return nothing(g, by) ? 'not at all' : `${by < 0 ? 'down' : 'up'} ${gap(g, Math.abs(by))}`;
 }
 
-function restsOn(g, numbers) {
-  const r = g.result, typed = g.measure === 'typed', keep = g.type === 'keep', missing = r.days.filter(d => !r.used.includes(d));
-  const counted = !typed ? `${r.used.length} of the last ${r.days.length} days` : numbers.length ? `The entry of ${longDay(numbers[0].date)}` : 'None';
+function restsOn(g) {
+  const r = g.result, typed = g.measure === 'typed', keep = g.type === 'keep', missing = r.days.filter(d => !r.used.includes(d)), entry = r.used.at(-1);
+  const counted = !typed ? `${r.used.length} of the last ${r.days.length} days` : entry ? `The entry of ${longDay(entry)}` : 'None';
   const left = typed || !missing.length || ['reached', 'not', 'noSource'].includes(r.status) ? '' : small(g.measure === 'weight' ? 'Days without a weigh-in are left out.' : `Left out: ${missing.length > 4 ? `${missing.length} days` : missing.map(day).join(', ')}, ${MISSING[MEASURES[g.measure].src]}.`);
   return lines([
     r.now != null && [typed ? 'Your last entry' : 'Average', (typed ? typedFull : full)(g, r.now)],
@@ -209,7 +218,7 @@ function goalHtml() {
   const was = earlier.length ? fold('was', 'Earlier versions', `Changed on ${day(earlier.at(-1).changedOn)}`, lines(earlier.map(x => [`From ${day(x.from)}`, `${full(g, x.target)} by ${day(x.end)}`]))) : '';
   return head(esc(nameOf(g)), `<div class="nu-sub">${tagOf(g.result)}<span class="te-small te-soft">${esc(g.type === 'keep' ? `Keep ${full(g, g.target)} until ${day(g.end)}` : aim(g))}</span></div>`, true)
     + unsentHtml() + `<div class="go-two"><div class="go-sec"><p class="body-strong">${esc(evidence(g, numbers))}</p>${chartHtml(g, series)}${open ? row(open) : ''}</div>
-<section class="go-sec" aria-labelledby="ev-h"><h2 class="heading" id="ev-h">What it rests on</h2>${restsOn(g, numbers)}
+<section class="go-sec" aria-labelledby="ev-h"><h2 class="heading" id="ev-h">What it rests on</h2>${restsOn(g)}
 ${was}
 ${row(log + press('Change', 'goal-change'))}${row((typed ? link('All entries', 'numbers') : '') + link(over ? 'Move to Ended' : 'Finish or stop', 'end', g.id) + link('Remove', 'remove', g.id))}</section></div>`;
 }
@@ -282,9 +291,9 @@ ${row(log + link('All weigh-ins', 'weighs'))}`);
 }
 
 function goalBand(g) {
-  const r = g.result, way = v => g.type === 'keep' || v == null || g.target === g.start ? 0 : Math.max(0, Math.min(1, (v - g.start) / (g.target - g.start))), due = way(r.line);
+  const r = g.result, way = v => g.type === 'keep' || v == null || g.target === g.start ? 0 : Math.max(0, Math.min(1, (v - g.start) / (g.target - g.start))), due = way(r.line), level = r.status === 'early' ? 1 : way(r.now);
   const sub = `${r.now == null ? 'No value yet' : `${full(g, r.now)} now`}, ${aim(g)}`;
-  return `<button class="te-band go-band" type="button"${data('go-goal', g.id)} data-v="--lv:${way(r.now).toFixed(3)};--due:${due.toFixed(3)}">${due && g.end >= today() ? '<i class="go-due"></i>' : ''}<span><b>${esc(nameOf(g))}</b><small>${esc(sub)}</small></span><span>${tagOf(r)}</span></button>`;
+  return `<button class="te-band go-band" type="button"${data('go-goal', g.id)} data-v="--lv:${level.toFixed(3)};--due:${due.toFixed(3)}">${due && g.end >= today() ? '<i class="go-due"></i>' : ''}<span><b>${esc(nameOf(g))}</b><small>${esc(sub)}</small></span><span>${tagOf(r)}</span></button>`;
 }
 function habitBand(h) {
   const w = weekOf(h), {streak, reason} = h.result;
@@ -421,9 +430,9 @@ async function undoable(tz) {
 async function readTab() {
   const [all, weights, average] = await Promise.all([get('/api/goals'), get('/api/nutrition/weigh-ins').catch(orNull), get('/api/goals/now?measure=weight').catch(orNull)]);
   const some = [all.goals, all.habits, all.ended.goals, all.ended.habits].some(l => l.length);
-  return {all, weights, average, undoUntil: some ? '' : await undoable(all.zone)};
+  return {readAt: Date.now(), all, weights, average, undoUntil: some ? '' : await undoable(all.zone)};
 }
-const readOne = async key => ({one: {...await get(`/api/${view}s/${encodeURIComponent(id)}`), key}});
+const readOne = async key => ({one: {...await get(`/api/${view}s/${encodeURIComponent(id)}`), key, readAt: Date.now()}});
 
 // Only the last read counts, and none from before a sign-out or an erase. One asked for before something changed here is asked for again.
 // Answers whether there is something to draw.
@@ -436,7 +445,7 @@ async function load() {
       const {writes} = s, read = await (view === 'goals' ? readTab() : readOne(key));
       if (old()) return false;
       if (writes !== s.writes) continue;
-      Object.assign(s, read, {failed: false, noZone: false, gone: '', readAt: Date.now()});
+      Object.assign(s, read, {failed: false, noZone: false, gone: ''});
       ctx.toast('goals-old');
       return true;
     }
@@ -444,7 +453,7 @@ async function load() {
     if (e instanceof ctx.SignedOut || old()) return false;
     if (e.status === 409) Object.assign(s, {all: null, one: null, weights: null, average: null, noZone: true});
     else if (e.status === 404 && view !== 'goals') Object.assign(s, {one: null, gone: key});
-    else if (view === 'goals' ? s.all : one()) ctx.toast('goals-old', 'Not up to date', `${NO_SERVER} This is as it was read at ${toWall(s.readAt, zone()).slice(11)}.`, true);
+    else if (view === 'goals' ? s.all : one()) ctx.toast('goals-old', 'Not up to date', `${NO_SERVER} This is as it was read at ${toWall((view === 'goals' ? s : one()).readAt, zone()).slice(11)}.`, true);
     else s.failed = true;
     return true;
   }
@@ -615,6 +624,7 @@ forms.connect({
   get ctx() { return ctx; }, get root() { return root; }, get today() { return clockDay(); },
   words: {MEASURES, monday, shift, val, decimals, unitOf, full, typedFull, nameOf, textOf, sentence, head, longDay, when, refusalOf},
   redraw: render,
+  get shown() { return inForm() && !!root?.isConnected; },
   // Keeps an entry on the device and sends it. Answers its line while it still waits or was refused.
   put: async (entry, before) => { await put(entry, before); await settle(); return lineOf(entry.about) || null; },
   changed: async () => { if (!inForm()) render(); await refresh(); },
@@ -657,7 +667,7 @@ function weighs(k = LISTED) {
 
 // ---------- events ----------
 const ACTS = {
-  'go-list': () => ctx.go('goals'),
+  'go-list': () => { forms.close(); ctx.go('goals'); },
   'go-goal': of => ctx.go('goal', of),
   'go-habit': of => ctx.go('habit', of),
   'go-settings': part => ctx.go('settings', part || null),
@@ -701,6 +711,8 @@ export async function mount(el, shellCtx, {focus = false, state = 'home', opened
   shellState = state;
   view = at;
   id = view === 'goals' ? '' : arg || '';
+  const waits = view === 'goals' && opened && forms.waiting();
+  if (waits) { ctx.go(...waits); return; }
   if (!inForm()) forms.leave();
   else if (!forms.isOpen()) { ctx.go('goals'); return; }
   if (root !== el) {

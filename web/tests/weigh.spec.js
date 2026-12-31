@@ -281,3 +281,31 @@ test('a sign-in that ends while a weight is saved takes the sheet away and keeps
   await expect(toast(page)).toHaveCount(0);
   expect(await waiting(page)).toHaveLength(1);
 });
+
+for (const [what, there, movedFrom] of [
+  ['still frees the date it moved from', {}, '2026-12-30'],
+  ['frees it also when the list shows that the move arrived', {weighIns: l => l.filter(w => w.date !== '2026-12-30')}, '2026-12-30'],
+  ['leaves a weigh-in that was made for that date since', {weighIns: l => l.map(w => w.date === '2026-12-30' ? {...w, id: 'w-new', kg: 79} : w)}, null],
+]) {
+  test(`a weight logged after a move without an answer ${what} (R129, R150)`, async ({page}) => {
+    const service = await setup(page);
+    await change(page, LAST);
+    await pick(page, '2026-12-28');
+    service.next = route => route.abort('connectionreset');
+    await press(page, 'Save');
+    await expect(sheet(page)).toHaveCount(0);
+    if (there.weighIns) service.weighIns = there.weighIns(service.weighIns);
+    const read = page.waitForResponse(r => r.url().endsWith('/weigh-ins') && r.request().method() === 'GET');
+    await page.goto('/');
+    await opener(page).click();
+    await read;
+    await pick(page, '2026-12-28');
+    await expect(hint(page)).toContainText('already');
+    await kg(page).fill('80.5');
+    await press(page, 'Save');
+    await expect(sheet(page)).toHaveCount(0);
+    const [first, second] = service.sent;
+    expect(second).toMatchObject({date: '2026-12-28', kg: 80.5, movedFrom, after: first.id, unanswered: true});
+    expect(first).not.toHaveProperty('unanswered');
+  });
+}

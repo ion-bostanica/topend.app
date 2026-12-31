@@ -55,7 +55,9 @@ public record GoalDraft(String measure, String kind, String how, String plan, St
 			throw new Refused("end");
 		}
 		Double checkedStart = sameLine ? latest.start() : checkedStart(measured, checkedType);
-		if (checkedType == Type.reach && checkedStart.equals(checkedTarget)) {
+		// The deadline of a goal that stands on its target by now can still move.
+		boolean sameTarget = latest != null && latest.target().equals(checkedTarget);
+		if (checkedType == Type.reach && !sameTarget && checkedStart.equals(checkedTarget)) {
 			throw new Refused("target");
 		}
 		return new GoalVersion(stamp.id(), stamp.of(), Action.version, measured, checkedName, checkedType, from,

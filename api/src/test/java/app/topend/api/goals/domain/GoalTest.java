@@ -265,6 +265,53 @@ class GoalTest {
 	}
 
 	@Test
+	void aSourceThatStoppedAfterTheLastDayLeavesTheResultAsLongAsEnoughDaysAreThere() {
+		LocalDate later = DOWN.end().plusDays(5);
+
+		for (StopReason reason : StopReason.values()) {
+			Standing reached = weight(DOWN).judge(along(DOWN, 0), later, reason);
+			assertThat(reached.state()).isEqualTo(State.reached);
+			assertThat(reached.stop()).isNull();
+			assertThat(weight(DOWN).judge(along(DOWN, 1), later, reason).state()).isEqualTo(State.notReached);
+
+			Standing tooFew = weight(DOWN).judge(flat(78, DOWN.end(), 2), later, reason);
+			assertThat(tooFew.state()).isEqualTo(State.stopped);
+			assertThat(tooFew.stop()).isEqualTo(reason);
+			assertThat(weight(DOWN).judge(along(DOWN, 0), DOWN.end(), reason).state()).as("its last day is not over")
+				.isEqualTo(State.stopped);
+		}
+	}
+
+	@Test
+	void aLaterDeadlineOfAGoalPastItsTargetKeepsTheWantedDirection() {
+		LocalDate day = START.plusWeeks(8);
+		Goal goal = weight(DOWN).changed(day, 77, 78, day.plusWeeks(12), null)
+			.changed(day.plusDays(1), 77, 78, day.plusWeeks(14), null);
+		LocalDate later = day.plusWeeks(5);
+
+		for (double now : new double[] { 77, 76, 78 }) {
+			assertThat(goal.judge(flat(now, later, 60), later, null).state()).as("at %s", now)
+				.isEqualTo(State.reachedEarly);
+			assertThat(goal.judge(flat(now, day.plusWeeks(14), 60), day.plusWeeks(15), null).state()).as("at %s", now)
+				.isEqualTo(State.reached);
+		}
+		assertThat(goal.judge(flat(78.3, later, 60), later, null).state()).isEqualTo(State.onTrack);
+		assertThat(goal.judge(flat(80, later, 60), later, null).state()).isEqualTo(State.offTrack);
+		assertThat(goal.judge(flat(80, day.plusWeeks(14), 60), day.plusWeeks(15), null).state())
+			.isEqualTo(State.notReached);
+	}
+
+	@Test
+	void aChangedTargetCanTurnTheWantedDirection() {
+		LocalDate day = START.plusWeeks(8);
+		Goal goal = weight(DOWN).changed(day, 77, 80, day.plusWeeks(12), null);
+
+		assertThat(goal.judge(flat(76, day.plusWeeks(2), 14), day.plusWeeks(2), null).state()).isEqualTo(State.offTrack);
+		assertThat(goal.judge(flat(80, day.plusWeeks(2), 14), day.plusWeeks(2), null).state())
+			.isEqualTo(State.reachedEarly);
+	}
+
+	@Test
 	void aLineEndsAfterItStarts() {
 		assertThatIllegalArgumentException().isThrownBy(() -> new Line(START, 84, 78, START, null));
 	}

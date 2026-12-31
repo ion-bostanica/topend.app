@@ -193,7 +193,7 @@ class EveryCollectionHasAKindTest {
 			.saveSettings(new TargetSettings.Change(1.3, null, null, null, null, null, null, null), OWNER)
 			.block();
 		LocalDate yesterday = LocalDate.now(ZoneOffset.UTC).minusDays(1);
-		this.weighIns.save(new WeighInDraft("w-1", null, yesterday, 79.0, null, 0L), OWNER).block();
+		this.weighIns.save(new WeighInDraft("w-1", null, yesterday, 79.0, null, 0L, null), OWNER).block();
 		this.weighIns.remove(yesterday, "w-2", OWNER).block();
 		saveGoalsAndHabits(yesterday);
 		LocalDate day = LocalDate.of(2026, 12, 27);

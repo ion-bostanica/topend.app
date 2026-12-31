@@ -428,6 +428,40 @@ class StandingsServiceTest {
 	}
 
 	@Test
+	void aGoalPastItsLastDayKeepsItsResultWhenTheSyncStopsLaterInTheListAndOnItsPage() {
+		everySource(TODAY.minusDays(20));
+		this.world.goal("g", "sleep", 400, 440, TODAY.plusDays(1));
+		this.world.on(TODAY.plusDays(4));
+		assertThat(this.world.standing("g").state()).isEqualTo(Standing.State.reached);
+
+		this.world.whyStopped = SyncUseCase.WhyStopped.keyRefused;
+
+		assertThat(this.world.standing("g").state()).isEqualTo(Standing.State.reached);
+		Standing listed = this.world.standings.overview().block().goals().getFirst().standing();
+		assertThat(listed.state()).isEqualTo(Standing.State.reached);
+		assertThat(listed.stop()).isNull();
+	}
+
+	@Test
+	void aLaterDeadlineAloneKeepsAGoalReachedEarlyAndItsLineStartsAtTheTarget() {
+		this.world.goal("g", "weight", 84, 78, TODAY.plusDays(60));
+		World.days(TODAY.minusDays(20), TODAY).forEach(day -> this.world.kg.put(day, 77.0));
+		this.world.on(TODAY.plusDays(1));
+		this.world.goals
+			.change("g", "g-2", new GoalDraft(null, null, null, null, null, null, null, 77.0, 78.0, TODAY.plusDays(90),
+					null), World.OWNER)
+			.block();
+		assertThat(this.world.standing("g").state()).isEqualTo(Standing.State.reachedEarly);
+
+		World.days(TODAY.plusDays(1), TODAY.plusDays(15)).forEach(day -> this.world.kg.put(day, 76.0));
+		this.world.on(TODAY.plusDays(15));
+
+		assertThat(this.world.standing("g").state()).isEqualTo(Standing.State.reachedEarly);
+		assertThat(this.world.standings.goal("g").block().goal().goal().lineStart()).isEqualTo(78);
+		assertThat(this.world.standings.goal("g").block().goal().goal().latest().start()).isEqualTo(77);
+	}
+
+	@Test
 	void aRemovedOrUnknownOneIsNotFound() {
 		this.world.goal("g", "weight", 84, 80, TODAY.plusDays(60));
 		this.world.goals.remove("g", "g-2", World.OWNER).block();
