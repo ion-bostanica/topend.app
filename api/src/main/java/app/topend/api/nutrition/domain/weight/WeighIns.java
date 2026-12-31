@@ -5,7 +5,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -93,6 +93,10 @@ public final class WeighIns {
 		return this.standing.containsKey(date);
 	}
 
+	private boolean stands(LocalDate date, String id) {
+		return stands(date) && this.standing.get(date).id().equals(id);
+	}
+
 	/** The latest weight on or before the date, else the earliest one (R80). */
 	public Optional<DayTarget.BodyWeight> on(LocalDate date) {
 		return Optional.ofNullable(this.standing.floorEntry(date))
@@ -163,36 +167,93 @@ public final class WeighIns {
 		return find(id).isPresent() || this.profiles.stream().anyMatch(typed -> typed.id().equals(id));
 	}
 
+	/** What a change that names an old date does with it. */
+	enum OldDate {
+
+		/** The weight that was moved, or one that replaced it there, still stands: the change takes it off. */
+		TO_FREE,
+
+		/** Nothing to do: the move arrived before, so a weight there now was logged since. */
+		AS_IT_IS,
+
+		/** The weight that was moved has been removed, moved elsewhere or erased since. */
+		GONE
+
+	}
+
 	/**
-	 * Whether the record {@code id}, or one it came after, took its weight off {@code date} already. When
-	 * one of them never arrived the rest can't be followed; then it did if a move from {@code date} to
-	 * {@code to} arrived and the date is still free because of it, or has another weight than {@code moved}.
+	 * What a change of {@code after} that moved a weight from {@code date} to {@code to} does with
+	 * {@code date}. {@code moved} decides when the device told it, and the chain of records when not.
 	 *
+	 * @param unanswered whether {@code after} got no answer, so an earlier send of the move may have arrived
 	 * @param moved the weigh-in that stood on {@code date} when the device moved it; null when not told
 	 */
-	boolean hasFreed(String id, LocalDate date, LocalDate to, String moved) {
+	OldDate oldDate(String after, boolean unanswered, LocalDate date, LocalDate to, String moved) {
 		if (date == null) {
-			return false;
+			return OldDate.AS_IT_IS;
 		}
-		Set<String> seen = new HashSet<>();
-		String next = id;
-		Optional<WeighIn> record = find(next);
-		while (record.isPresent() && seen.add(next)) {
-			if (date.equals(record.get().movedFrom())) {
+		if (moved != null && !knows(moved)) {
+			return OldDate.GONE;
+		}
+		boolean lostItsWeight = !knows(after) && !stands(to);
+		if (moved == null || !weighed(moved, date)) {
+			if (hasFreed(after, date, to)) {
+				return lostItsWeight ? OldDate.GONE : OldDate.AS_IT_IS;
+			}
+			return stands(date) ? OldDate.TO_FREE : OldDate.GONE;
+		}
+		if (stands(date, moved)) {
+			return OldDate.TO_FREE;
+		}
+		List<WeighIn> since = this.records.stream().filter(weighIn -> before(weighIn).weighed(moved, date)).toList();
+		List<WeighIn> chain = chain(after);
+		boolean arrived = since.stream()
+			.anyMatch(weighIn -> date.equals(weighIn.movedFrom())
+					&& (chain.contains(weighIn) || (unanswered && weighIn.weighs(to))));
+		if (arrived) {
+			return lostItsWeight ? OldDate.GONE : OldDate.AS_IT_IS;
+		}
+		boolean replaced = stands(date) && since.stream().noneMatch(weighIn -> empties(weighIn, date));
+		return replaced ? OldDate.TO_FREE : OldDate.GONE;
+	}
+
+	/** The record {@code id} and those it came after, newest first, up to one that is not held. */
+	private List<WeighIn> chain(String id) {
+		Set<WeighIn> chain = new LinkedHashSet<>();
+		Optional<WeighIn> record = find(id);
+		while (record.isPresent() && chain.add(record.get())) {
+			record = find(record.get().after());
+		}
+		return List.copyOf(chain);
+	}
+
+	/** Whether {@code weighIn}, a move or a removal, left {@code date} without a weight when it was saved. */
+	private boolean empties(WeighIn weighIn, LocalDate date) {
+		WeighIns before = before(weighIn);
+		return before.stands(date) && !before.with(weighIn).stands(date);
+	}
+
+	/**
+	 * Whether the record {@code id}, or one it came after, took its weight off {@code date} already and none
+	 * after that put one there again. When one of them never arrived the rest can't be followed; then it did
+	 * if a move from {@code date} to {@code to} arrived and the date is still free because of it, or has
+	 * another weight.
+	 */
+	private boolean hasFreed(String id, LocalDate date, LocalDate to) {
+		List<WeighIn> chain = chain(id);
+		for (WeighIn weighIn : chain) {
+			if (weighIn.weighs(date)) {
+				return false;
+			}
+			if (date.equals(weighIn.movedFrom())) {
 				return true;
 			}
-			next = record.get().after();
-			record = find(next);
 		}
-		boolean lost = next != null && !knows(next);
-		if (!lost) {
+		String first = chain.isEmpty() ? id : chain.getLast().after();
+		if (first == null || knows(first)) {
 			return false;
 		}
-		if (stands(date)) {
-			return !this.standing.get(date).id().equals(moved)
-					&& this.records.stream().anyMatch(weighIn -> moves(weighIn, date, to));
-		}
-		return wasMoved(date, to);
+		return stands(date) ? this.records.stream().anyMatch(weighIn -> moves(weighIn, date, to)) : wasMoved(date, to);
 	}
 
 	/** Whether the record that counts on {@code date} moved its weight to {@code to}. */
@@ -211,10 +272,13 @@ public final class WeighIns {
 
 	/** Whether {@code after} names a weight of the date that was removed or moved away since. */
 	boolean isFreed(LocalDate date, String after) {
-		boolean named = this.records.stream().anyMatch(weighIn -> weighIn.id().equals(after) && weighIn.weighs(date))
-				|| this.profiles.stream()
-					.anyMatch(typed -> typed.id().equals(after) && typed.weightDate().equals(date));
-		return named && !stands(date);
+		return weighed(after, date) && !stands(date);
+	}
+
+	/** Whether {@code id} is a weight that was saved for {@code date}, whether or not it stands. */
+	private boolean weighed(String id, LocalDate date) {
+		return this.records.stream().anyMatch(weighIn -> weighIn.id().equals(id) && weighIn.weighs(date))
+				|| this.profiles.stream().anyMatch(typed -> typed.id().equals(id) && typed.weightDate().equals(date));
 	}
 
 }

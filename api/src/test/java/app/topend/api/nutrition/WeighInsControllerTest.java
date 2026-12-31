@@ -26,6 +26,8 @@ import app.topend.api.security.ApiPathPrefix;
 import app.topend.api.security.SecurityConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
@@ -515,6 +517,243 @@ class WeighInsControllerTest {
 		post(weighIn("w-1", december(20), 80)).isCreated();
 		post(with(with(weighIn("m-1", december(21), 80), "movedFrom", december(20)), "after", "w-1")).isCreated();
 		post(weighIn("w-9", december(20), 79)).isCreated();
+	}
+
+	@Test
+	void aSecondMoveBetweenTheSameDatesFreesTheOldOneWhenNoAnswerWasLost() {
+		moveThenLogOnTheOldDate();
+
+		Map<String, Object> second = secondMove();
+		post(second).isCreated();
+		assertThat(listed()).containsExactly("2026-12-21 79.0", "2026-12-13 81.6");
+		post(second).isOk();
+		assertThat(listed()).containsExactly("2026-12-21 79.0", "2026-12-13 81.6");
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "false, m-1", "false, m-2", "true, m-1", "true, m-2" })
+	void theWeighInAfterASecondMoveWithoutAnAnswerFreesTheOldDate(boolean arrived, String after) {
+		moveThenLogOnTheOldDate();
+		if (arrived) {
+			post(secondMove()).isCreated();
+		}
+
+		post(with(after(after, weighIn("m-3", december(21), 81)), "moved", "w-9")).isCreated();
+		assertThat(listed()).containsExactly("2026-12-21 81.0", "2026-12-13 81.6");
+	}
+
+	private static Map<String, Object> secondMove() {
+		return with(with(with(weighIn("m-2", december(21), 79), "movedFrom", december(20)), "after", "m-1"), "moved",
+				"w-9");
+	}
+
+	/**
+	 * A weigh-in of 81 kg for 21 Dec that names 20 Dec as the date it had before. On 20 Dec w-1 (80 kg) was
+	 * logged first; m-1 moved it to 21 Dec, or never arrived; w-9 (79 kg) was logged there afterwards.
+	 */
+	@ParameterizedTest(name = "{0}, chain {1}, moved {2}: {3}")
+	@CsvSource(nullValues = "-", textBlock = """
+			# what is on 20 Dec       , chain , moved  , 20 Dec afterwards
+			MOVED                     , whole , -      , empty
+			MOVED                     , whole , w-1    , empty
+			MOVED                     , whole , typed-1, empty
+			MOVED                     , broken, -      , empty
+			MOVED                     , broken, w-1    , empty
+			MOVED                     , broken, typed-1, empty
+			OLD_WEIGHT                , whole , -      , empty
+			OLD_WEIGHT                , whole , w-1    , empty
+			OLD_WEIGHT                , whole , typed-1, empty
+			OLD_WEIGHT                , broken, -      , empty
+			OLD_WEIGHT                , broken, w-1    , empty
+			OLD_WEIGHT                , broken, typed-1, empty
+			MOVED_THEN_NEW_WEIGHT     , whole , -      , 79.0
+			MOVED_THEN_NEW_WEIGHT     , whole , w-9    , empty
+			MOVED_THEN_NEW_WEIGHT     , whole , w-1    , 79.0
+			MOVED_THEN_NEW_WEIGHT     , broken, -      , 79.0
+			MOVED_THEN_NEW_WEIGHT     , broken, w-9    , empty
+			MOVED_THEN_NEW_WEIGHT     , broken, w-1    , 79.0
+			MOVED_THEN_NEW_WEIGHT     , whole , typed-1, 79.0
+			MOVED_THEN_NEW_WEIGHT     , broken, typed-1, 79.0
+			REPLACED_BY_NEW_WEIGHT    , whole , -      , empty
+			REPLACED_BY_NEW_WEIGHT    , whole , w-9    , empty
+			REPLACED_BY_NEW_WEIGHT    , whole , w-1    , empty
+			REPLACED_BY_NEW_WEIGHT    , broken, -      , empty
+			REPLACED_BY_NEW_WEIGHT    , broken, w-9    , empty
+			REPLACED_BY_NEW_WEIGHT    , broken, w-1    , empty
+			REMOVED                   , whole , -      , gone
+			REMOVED                   , whole , w-1    , gone
+			REMOVED                   , broken, -      , gone
+			REMOVED                   , broken, w-1    , gone
+			REMOVED_THEN_NEW_WEIGHT   , whole , w-1    , gone
+			REMOVED_THEN_NEW_WEIGHT   , broken, w-1    , gone
+			REPLACED_THEN_MOVED       , whole , w-1    , empty
+			REPLACED_THEN_MOVED       , broken, w-1    , empty
+			REPLACED_MOVED_NEW_WEIGHT , whole , w-1    , 78.0
+			REPLACED_MOVED_NEW_WEIGHT , broken, w-1    , 78.0
+			REPLACED_THEN_REMOVED     , whole , w-1    , gone
+			REPLACED_THEN_REMOVED     , broken, w-1    , gone
+			REPLACED_REMOVED_NEW      , whole , w-1    , gone
+			REPLACED_REMOVED_NEW      , broken, w-1    , gone
+			MOVED_NEW_WEIGHT_REMOVED  , whole , w-9    , gone
+			MOVED_NEW_WEIGHT_REMOVED  , broken, w-9    , gone
+			MOVED_NEW_WEIGHT_ELSEWHERE, whole , w-9    , gone
+			MOVED_NEW_WEIGHT_ELSEWHERE, broken, w-9    , gone
+			MOVED_NEW_WEIGHT_ELSEWHERE, whole , w-1    , empty
+			MOVED_NEW_WEIGHT_ELSEWHERE, broken, w-1    , empty
+			OLD_WEIGHT                , whole , erased , gone
+			OLD_WEIGHT                , broken, erased , gone
+			""")
+	void theOldDateOfAMoveIsFreedOnceAndOnlyOfTheWeightThatWasMoved(OldDate oldDate, String chain, String moved,
+			String afterwards) {
+		arrange(oldDate);
+		List<String> before = listed();
+		boolean broken = chain.equals("broken");
+		String after = this.weighIns.records.containsKey("m-1") ? "m-1" : "w-1";
+		Map<String, Object> next = with(with(after(broken ? "lost-1" : after, weighIn("m-3", december(21), 81)),
+				"unanswered", broken), "moved", moved);
+
+		if (afterwards.equals("gone")) {
+			refused(post(next), "gone");
+			assertThat(listed()).isEqualTo(before);
+			return;
+		}
+		post(next).isCreated();
+		List<String> saved = listed();
+		assertThat(saved).contains("2026-12-21 81.0", "2026-12-13 81.6");
+		assertThat(saved.stream().filter(line -> line.startsWith("2026-12-20")).toList())
+			.isEqualTo(afterwards.equals("empty") ? List.of() : List.of("2026-12-20 " + afterwards));
+		post(next).isOk();
+		assertThat(listed()).isEqualTo(saved);
+	}
+
+	enum OldDate {
+
+		MOVED, OLD_WEIGHT, MOVED_THEN_NEW_WEIGHT, REPLACED_BY_NEW_WEIGHT, REMOVED, REMOVED_THEN_NEW_WEIGHT,
+		MOVED_NEW_WEIGHT_REMOVED, MOVED_NEW_WEIGHT_ELSEWHERE, REPLACED_THEN_MOVED, REPLACED_MOVED_NEW_WEIGHT,
+		REPLACED_THEN_REMOVED, REPLACED_REMOVED_NEW
+
+	}
+
+	private void arrange(OldDate oldDate) {
+		post(weighIn("w-1", december(20), 80)).isCreated();
+		switch (oldDate) {
+			case OLD_WEIGHT -> {
+			}
+			case REPLACED_BY_NEW_WEIGHT -> post(weighIn("w-9", december(20), 79)).isCreated();
+			case REPLACED_THEN_MOVED -> replaceThenMove();
+			case REPLACED_MOVED_NEW_WEIGHT -> {
+				replaceThenMove();
+				post(weighIn("w-10", december(20), 78)).isCreated();
+			}
+			case REPLACED_THEN_REMOVED -> {
+				post(weighIn("w-9", december(20), 79)).isCreated();
+				delete(december(20), "r-1").isNoContent();
+			}
+			case REPLACED_REMOVED_NEW -> {
+				post(weighIn("w-9", december(20), 79)).isCreated();
+				delete(december(20), "r-1").isNoContent();
+				post(weighIn("w-10", december(20), 78)).isCreated();
+			}
+			case REMOVED -> delete(december(20), "r-1").isNoContent();
+			case REMOVED_THEN_NEW_WEIGHT -> {
+				delete(december(20), "r-1").isNoContent();
+				post(weighIn("w-9", december(20), 79)).isCreated();
+			}
+			case MOVED -> firstMove();
+			case MOVED_THEN_NEW_WEIGHT -> {
+				firstMove();
+				post(weighIn("w-9", december(20), 79)).isCreated();
+			}
+			case MOVED_NEW_WEIGHT_REMOVED -> {
+				firstMove();
+				post(weighIn("w-9", december(20), 79)).isCreated();
+				delete(december(20), "r-1").isNoContent();
+			}
+			case MOVED_NEW_WEIGHT_ELSEWHERE -> {
+				firstMove();
+				post(weighIn("w-9", december(20), 79)).isCreated();
+				post(with(with(weighIn("t-1", december(25), 79), "movedFrom", december(20)), "after", "w-9"))
+					.isCreated();
+			}
+		}
+	}
+
+	private void replaceThenMove() {
+		post(weighIn("w-9", december(20), 79)).isCreated();
+		post(moveFromTheOldList()).isCreated();
+	}
+
+	private static Map<String, Object> moveFromTheOldList() {
+		return with(with(with(weighIn("m-1", december(21), 80.5), "movedFrom", december(20)), "after", "w-1"), "moved",
+				"w-1");
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", value = { "-", "w-1" })
+	void aMoveFromTheListReadBeforeACorrectionFreesTheOldDate(String after) {
+		post(weighIn("w-1", december(20), 80)).isCreated();
+		post(with(weighIn("c-1", december(20), 80.5), "after", after)).isCreated();
+
+		post(moveFromTheOldList()).isCreated();
+		assertThat(listed()).containsExactly("2026-12-21 80.5", "2026-12-13 81.6");
+		post(moveFromTheOldList()).isOk();
+
+		post(with(after("m-1", weighIn("m-2", december(21), 81)), "moved", "w-1")).isCreated();
+		assertThat(listed()).containsExactly("2026-12-21 81.0", "2026-12-13 81.6");
+	}
+
+	@Test
+	void theWeighInAfterALostMoveFromTheListReadBeforeACorrectionFreesTheOldDate() {
+		post(weighIn("w-1", december(20), 80)).isCreated();
+		post(weighIn("c-1", december(20), 80.5)).isCreated();
+
+		post(with(after("m-1", weighIn("m-2", december(21), 81)), "moved", "w-1")).isCreated();
+		assertThat(listed()).containsExactly("2026-12-21 81.0", "2026-12-13 81.6");
+	}
+
+	@Test
+	void aWeightMadeAfterTheMoveButSentBeforeItStays() {
+		post(weighIn("w-1", december(20), 80)).isCreated();
+		this.nutrition.now = this.nutrition.now.plus(Duration.ofHours(1));
+		post(weighIn("w-9", december(20), 79)).isCreated();
+
+		post(with(moveFromTheOldList(), "ageMs", Duration.ofMinutes(30).toMillis())).isCreated();
+		assertThat(listed()).containsExactly("2026-12-21 80.5", "2026-12-20 79.0", "2026-12-13 81.6");
+
+		post(with(after("m-1", weighIn("m-2", december(21), 81)), "moved", "w-1")).isCreated();
+		assertThat(listed()).containsExactly("2026-12-21 81.0", "2026-12-20 79.0", "2026-12-13 81.6");
+	}
+
+	private void firstMove() {
+		post(with(with(weighIn("m-1", december(21), 80), "movedFrom", december(20)), "after", "w-1")).isCreated();
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", value = { "-", "b-1" })
+	void aWeighInMovedBackAndForthStandsOnOneDate(String moved) {
+		post(weighIn("w-1", december(20), 80)).isCreated();
+		firstMove();
+		post(with(with(weighIn("b-1", december(20), 80), "movedFrom", december(21)), "after", "m-1")).isCreated();
+		assertThat(listed()).containsExactly("2026-12-20 80.0", "2026-12-13 81.6");
+
+		Map<String, Object> again = with(
+				with(with(weighIn("b-2", december(21), 80), "movedFrom", december(20)), "after", "b-1"), "moved",
+				moved);
+		post(again).isCreated();
+		assertThat(listed()).containsExactly("2026-12-21 80.0", "2026-12-13 81.6");
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "-", value = { "-", "b-1" })
+	void aWeighInMovedBackAndThenRemovedIsNotMovedAgain(String moved) {
+		post(weighIn("w-1", december(20), 80)).isCreated();
+		firstMove();
+		post(with(with(weighIn("b-1", december(20), 80), "movedFrom", december(21)), "after", "m-1")).isCreated();
+		delete(december(20), "r-1").isNoContent();
+
+		refused(post(with(with(with(weighIn("b-2", december(21), 80), "movedFrom", december(20)), "after", "b-1"),
+				"moved", moved)), "gone");
+		assertThat(listed()).containsExactly("2026-12-13 81.6");
 	}
 
 	@Test

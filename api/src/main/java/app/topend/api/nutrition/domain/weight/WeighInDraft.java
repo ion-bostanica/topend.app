@@ -38,7 +38,11 @@ public record WeighInDraft(String id, String after, LocalDate date, Double kg, L
 		return !there.removed() && there.date().equals(this.date) && there.kg().equals(this.kg)
 				&& (Objects.equals(there.movedFrom(), this.movedFrom)
 						|| there.movedFrom() == null
-								&& saved.before(there).hasFreed(this.after, this.movedFrom, this.date, this.moved));
+								&& oldDate(saved.before(there)) == WeighIns.OldDate.AS_IT_IS);
+	}
+
+	private WeighIns.OldDate oldDate(WeighIns saved) {
+		return saved.oldDate(this.after, Boolean.TRUE.equals(this.unanswered), this.movedFrom, this.date, this.moved);
 	}
 
 	/**
@@ -57,12 +61,11 @@ public record WeighInDraft(String id, String after, LocalDate date, Double kg, L
 			throw new Refused("ahead");
 		}
 		Instant madeAt = DeviceRecord.made(now, this.ageMs);
-		boolean hasFreed = saved.hasFreed(this.after, this.movedFrom, this.date, this.moved);
-		LocalDate freed = hasFreed ? null : this.movedFrom;
-		boolean goneSince = hasFreed && !saved.knows(this.after) && !saved.stands(this.date);
+		WeighIns.OldDate oldDate = oldDate(saved);
+		LocalDate freed = oldDate == WeighIns.OldDate.TO_FREE ? this.movedFrom : null;
 		boolean erased = this.after != null && !saved.knows(this.after) && !Boolean.TRUE.equals(this.unanswered);
-		if (madeAt.isBefore(saved.firstProfileSavedAt()) || erased || goneSince
-				|| saved.isFreed(this.date, this.after) || (freed != null && !saved.stands(freed))) {
+		if (madeAt.isBefore(saved.firstProfileSavedAt()) || erased
+				|| oldDate == WeighIns.OldDate.GONE || saved.isFreed(this.date, this.after)) {
 			throw new Refused(Refused.GONE);
 		}
 		WeighIn next = new WeighIn(this.id, this.after, this.date, this.kg, freed, false, madeAt, author,
