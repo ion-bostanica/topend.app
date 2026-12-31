@@ -25,10 +25,11 @@ const srcWord = g => ({weight: 'Weigh-ins', own: 'Entries'})[g.m] || 'Values';
 function evidence(g, j) {
   const off = Math.abs(j.now - j.line), u = v => full(g, v), side = j.now > j.line ? 'above' : 'below', own = g.m === 'own', it = own ? 'Your last entry' : 'The average', end = own ? 'Your last entry' : 'The average at the end';
   if (j.s === 'stop') return S.stopped || 'Garmin is not connected any more, so no new nights arrive. What is saved stays.';
+  if (j.s === 'none' && own && j.over) return j.last ? `The last entry up to ${longDay(g.end)} is from ${longDay(j.last)}, more than 30 days before it.` : `No entry up to ${longDay(g.end)}.`;
   if (j.s === 'none') return g.m === 'own' ? (j.last ? `The last entry is from ${longDay(j.last)}, more than 30 days ago.` : 'No entry yet.') : `${srcWord(g)} on ${j.used.length} of the last 14 days. It takes ${j.need}.`;
   if (j.s === 'early') return `${it} is at ${u(j.now)}, so the target of ${u(g.target)} is reached before ${day(g.end)}.`;
-  if (j.s === 'reached') return own ? `${end} was ${u(j.now)}. The target was ${u(g.target)}.` : `${end} was ${u(j.now)}. The line was at ${u(j.line)} over the same days.`;
-  if (j.s === 'not') return own || g.keep ? `${end} was ${u(j.now)}, ${u(Math.abs(j.now - g.target))} from the target of ${u(g.target)}.` : `${end} was ${u(j.now)}, ${u(off)} ${side} the line.`;
+  if (j.s === 'reached') return own || g.keep ? `${end} was ${u(j.now)}. The target was ${u(g.target)}.` : `${end} was ${u(j.now)}. The line was at ${u(j.line)} over the same days.`;
+  if (j.s === 'not') return own || g.keep ? `${end} was ${u(j.now)}, ${g.keep ? `${Math.round(Math.abs(j.now - g.target))} min` : u(Math.abs(j.now - g.target))} from the target of ${u(g.target)}.` : `${end} was ${u(j.now)}, ${u(off)} ${side} the line.`;
   if (j.s === 'stalled') return `It moved ${j.moved > 0.05 ? u(j.moved) : 'nothing'} in 28 days, and the line asked for ${u(j.asked)}.`;
   if (g.keep) return off <= j.margin ? `The average is ${u(j.now)}. Wanted is ${u(g.target)}, give or take ${j.margin} min.` : `The average is ${u(j.now)}, more than ${j.margin} min from the ${u(g.target)} you want.`;
   return off < 0.05 ? `${it} is on the line.` : `${it} is ${u(off)} ${side} the line, ${off <= j.margin ? 'within' : 'outside'} the margin of ${u(j.margin)}.`;
@@ -49,7 +50,7 @@ ${small(a.k >= 3 ? `The average of the last 14 days is ${a.avg.toFixed(1)} kg. Y
 }
 function goalBand(g) {
   const j = judge(g, S.series), now = j.now == null ? 'No value yet' : `${full(g, j.now)} now`;
-  return `<button class="te-band go-band" type="button" data-act="go" data-to="goal" data-id="${g.id}" data-v="--lv:${j.done.toFixed(3)};--due:${j.due.toFixed(3)}">${j.due && !j.over ? '<i class="go-due"></i>' : ''}<span><b>${esc(nameOf(g))}</b><small>${now}, ${g.keep ? `keep ${full(g, g.target)}` : `${full(g, g.target)} by ${day(g.end)}`}</small></span><span>${tagOf(j)}</span></button>`;
+  return `<button class="te-band go-band" type="button" data-act="go" data-to="goal" data-id="${g.id}" data-v="--lv:${(['early', 'reached'].includes(j.s) ? 1 : j.done).toFixed(3)};--due:${j.due.toFixed(3)}">${j.due && !j.over ? '<i class="go-due"></i>' : ''}<span><b>${esc(nameOf(g))}</b><small>${now}, ${g.keep ? `keep ${full(g, g.target)}` : `${full(g, g.target)} by ${day(g.end)}`}</small></span><span>${tagOf(j)}</span></button>`;
 }
 const PIP = {kept: ['is-kept', '✓', 'kept'], missed: ['', '–', 'missed'], none: ['', '?', 'not enough data']};
 function pips(h) {

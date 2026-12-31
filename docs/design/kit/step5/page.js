@@ -60,6 +60,7 @@ Object.assign(ACT, {
 const press = (act, o = {}) => () => ACT[act]({dataset: o}), at = (view, id = '') => { S.view = view; S.id = id; };
 const goalAt = (id, change = () => {}) => () => { change(S.goals.find(g => g.id === id)); at('goal', id); };
 const habitAt = (id, change = () => {}) => () => { change(S.habits.find(h => h.id === id)); at('habit', id); };
+const over = g => { g.end = shift(TODAY, -1); };
 const shiftBy = (key, f) => { for (const x of Object.keys(S.series[key])) S.series[key][x] = f(S.series[key][x], x); };
 const problem = p => () => { S.problem = p; S.off = p === 'offline'; };
 const after = []; // what a state opens once the page stands
@@ -74,13 +75,15 @@ Object.assign(START, {
   'goal-stalled': goalAt('g1', () => shiftBy('weight', (v, x) => x > shift(TODAY, -42) ? 81.9 + (x.charCodeAt(9) % 3) * 0.1 : v)), 'goal-ahead': goalAt('g1', () => shiftBy('weight', (v, x) => x > shift(TODAY, -21) ? v - 1 : v)),
   'goal-nodata': goalAt('g2', () => { for (const x of Object.keys(S.series.protein)) if (x > shift(TODAY, -11)) delete S.series.protein[x]; }), 'goal-keep': goalAt('g3'),
   'goal-own': goalAt('g4', () => { S.series.bench[shift(TODAY, -2)] = 86; }), 'goal-own-old': goalAt('g4'),
-  'goal-reached': goalAt('g1', g => { g.end = shift(TODAY, -1); g.target = 80.5; }), 'goal-notreached': goalAt('g1', g => { g.end = shift(TODAY, -1); }),
+  'goal-reached': goalAt('g1', g => { g.end = shift(TODAY, -1); g.target = 80.5; }), 'goal-notreached': goalAt('g1', over),
+  'goal-keep-reached': goalAt('g3', g => { g.end = shift(TODAY, -8); }), 'goal-nodata-over': goalAt('g1', g => { over(g); for (const x of Object.keys(S.series.weight)) if (x > shift(TODAY, -13)) delete S.series.weight[x]; }), 'goal-source-over': goalAt('g3', g => { over(g); g.stop = true; S.stopped = NO_NIGHTS; for (const x of Object.keys(S.series.sleep)) if (x > shift(TODAY, -11)) delete S.series.sleep[x]; }), 'goal-keep-notreached': goalAt('g3', g => { over(g); g.target = 480; }), 'goal-own-over': goalAt('g4', over),
+  'goals-over': () => { S.goals.forEach(over); S.goals[0].target = 80; S.goals[3].target = 85; S.series.bench[shift(TODAY, -9)] = 86; },
   'goal-source': goalAt('g3', g => { g.stop = true; S.stopped = NO_NIGHTS; }), 'goal-changed': goalAt('g1', g => { g.was = {from: g.from, target: 80, end: shift(TODAY, 45)}; g.changed = shift(TODAY, -20); g.from = g.changed; g.start = 81.6; }),
   'habit': habitAt('h1'), 'habit-hand': habitAt('h3'), 'habit-training': habitAt('h2'), 'habit-double': habitAt('h2', h => h.sessions.unshift({id: 'dup', date: shift(TODAY, -1), min: 45, src: 'hand'})),
   'habit-nodata': habitAt('h4', h => { h.weeks[2] = 'y??y??y'; }), 'habit-source': habitAt('h4', h => { h.stop = NO_NIGHTS; h.weeks[4] = '????...'; }), 'habit-changed': habitAt('h1', h => { h.next = `From ${longDay(shift(monday(TODAY), 7))}: Protein at least 130 g on 5 days of the week.`; }),
   'empty': () => { S.goals = []; S.habits = []; }, 'ended': () => { S.ended = [{name: 'Walk 8 km a week', sub: 'Finished on 12 Dec'}, {name: 'No screen after 22:00', sub: 'Stopped on 3 Dec'}]; }, 'order': then(() => {}, press('order', {of: 'goals'})),
-  'loading': problem('loading'), 'failed': problem('failed'), 'offline': () => { problem('offline')(); kept('Weight, 79.6 kg', '', 'goals'); }, 'erased': problem('erased'),
-  'unsent': () => kept('Weight, 79.6 kg', '', 'goals'), 'refused': () => { S.unsent = [{what: 'Read 20 pages, Wed 30 Dec: done', at: '13:05', on: 'goals', no: 'This habit was removed on another device. The tick was not saved.'}]; },
+  'loading': problem('loading'), 'failed': problem('failed'), 'offline': () => { problem('offline')(); kept('Weight, 79.6 kg, today', '', 'goals'); }, 'erased': problem('erased'),
+  'unsent': () => kept('Weight, 79.6 kg, today', '', 'goals'), 'refused': () => { S.unsent = [{what: 'Read 20 pages, Wed 30 Dec: done', at: '13:05', on: 'goals', no: 'This habit was removed on another device. The tick was not saved.'}]; },
   'weighins': then(() => {}, press('weighs')),
   // Logging and forms
   'weigh': then(() => {}, press('weigh')), 'weigh-past': then(() => {}, press('weigh'), fill({date: shift(TODAY, -10), kg: '80.9'}), () => CHANGE['we-date']({value: shift(TODAY, -10)})), 'weigh-taken': then(() => {}, press('weigh'), () => CHANGE['we-date']({value: shift(TODAY, -1)})),
