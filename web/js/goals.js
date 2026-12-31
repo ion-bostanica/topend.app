@@ -291,7 +291,7 @@ ${row(log + link('All weigh-ins', 'weighs'))}`);
 }
 
 function goalBand(g) {
-  const r = g.result, way = v => g.type === 'keep' || v == null || g.target === g.start ? 0 : Math.max(0, Math.min(1, (v - g.start) / (g.target - g.start))), due = way(r.line), level = r.status === 'early' ? 1 : way(r.now);
+  const r = g.result, way = v => g.type === 'keep' || v == null || g.target === g.start ? 0 : Math.max(0, Math.min(1, (v - g.start) / (g.target - g.start))), due = way(r.line), level = ['early', 'reached'].includes(r.status) ? 1 : way(r.now);
   const sub = `${r.now == null ? 'No value yet' : `${full(g, r.now)} now`}, ${aim(g)}`;
   return `<button class="te-band go-band" type="button"${data('go-goal', g.id)} data-v="--lv:${level.toFixed(3)};--due:${due.toFixed(3)}">${due && g.end >= today() ? '<i class="go-due"></i>' : ''}<span><b>${esc(nameOf(g))}</b><small>${esc(sub)}</small></span><span>${tagOf(r)}</span></button>`;
 }

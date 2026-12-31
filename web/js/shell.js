@@ -223,18 +223,19 @@ function dropAll() {
   profile = 'unknown';
 }
 
-async function resend(id) {
-  await openLog();
+// before: what the screen that sends it said last; it is said again with the first words of the log screen.
+async function resend(id, before = '') {
+  await openLog(before);
   if (view !== 'log') return;
   await logMounted;
-  root.querySelector(`.s1-main [data-act="lg-send"][data-id="${CSS.escape(id)}"]`)?.click();
+  log.resend(id, before);
 }
 
-async function openLog() {
+async function openLog(before = '') {
   try {
     log = log || await import('./log.js');
   } catch {
-    ctx.say(UNREACHABLE);
+    ctx.say(before ? `${before} ${UNREACHABLE}` : UNREACHABLE);
     return;
   }
   log.again();
@@ -387,7 +388,7 @@ async function onInstall() {
 const ACTIONS = {
   acct: openAccount,
   part: b => go(b.dataset.id),
-  'log-open': openLog,
+  'log-open': () => openLog(),
   retry: () => ask(),
   install: onInstall,
   notnow: () => { store.set(DISMISSED, '1'); show('home'); },

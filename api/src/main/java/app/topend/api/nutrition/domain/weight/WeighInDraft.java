@@ -28,11 +28,15 @@ public record WeighInDraft(String id, String after, LocalDate date, Double kg, L
 		movedFrom = Objects.equals(movedFrom, date) ? null : movedFrom;
 	}
 
-	/** Whether {@code there}, found under this id, is this weigh-in, sent before. */
+	/**
+	 * Whether {@code there}, found under this id, is this weigh-in, sent before. What it freed is judged by
+	 * what was saved before it, as on the first send.
+	 */
 	public boolean repeats(WeighIn there, WeighIns saved) {
 		return !there.removed() && there.date().equals(this.date) && there.kg().equals(this.kg)
 				&& (Objects.equals(there.movedFrom(), this.movedFrom)
-						|| there.movedFrom() == null && saved.hasFreed(this.after, this.movedFrom));
+						|| there.movedFrom() == null
+								&& saved.before(there).hasFreed(this.after, this.movedFrom, this.date));
 	}
 
 	/**
@@ -51,7 +55,7 @@ public record WeighInDraft(String id, String after, LocalDate date, Double kg, L
 			throw new Refused("ahead");
 		}
 		Instant madeAt = DeviceRecord.made(now, this.ageMs);
-		LocalDate freed = saved.hasFreed(this.after, this.movedFrom) ? null : this.movedFrom;
+		LocalDate freed = saved.hasFreed(this.after, this.movedFrom, this.date) ? null : this.movedFrom;
 		boolean erased = this.after != null && !saved.knows(this.after) && !Boolean.TRUE.equals(this.unanswered);
 		if (madeAt.isBefore(saved.firstProfileSavedAt()) || erased || saved.isFreed(this.date, this.after)
 				|| (freed != null && !saved.stands(freed))) {

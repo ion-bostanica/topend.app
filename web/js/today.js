@@ -550,19 +550,19 @@ function useSheet(e, use) {
 }
 
 // ---------- the list of what is not sent ----------
-// told collects what was said, so that the last words of several do not take the place of it.
-async function sendLine(l, told = []) {
+// The answer is what was said, or '' when the line got no answer.
+async function sendLine(l) {
   const s = S;
   await pending.send(l.about, ctx);
   await settle();
-  if (S !== s) return false;
+  if (S !== s) return '';
   const left = lineOf(l.about);
-  if (left && !left.refused) return false;
+  if (left && !left.refused) return '';
   const sent = `Sent: ${whatOf(l)}.`;
-  if (left) ctx.say(entryLine(left).no);
-  else if (l.kind === 'weigh') told.push(weigh.sent(ctx, l, deviceDay(), `${sent} `));
-  else ctx.say(sent);
-  return true;
+  if (!left && l.kind === 'weigh') return weigh.sent(ctx, l, deviceDay(), `${sent} `);
+  const words = left ? entryLine(left).no : sent;
+  ctx.say(words);
+  return words;
 }
 
 async function sendOne(id) {
@@ -576,17 +576,20 @@ async function sendOne(id) {
 }
 
 // Entries first. A meal needs its proposal checked, so the first one opens in the log screen.
+// told: what was said of each line, so that the last words do not take the place of it; days: of that, the weights that were sent.
 async function sendAll() {
-  const s = S, told = [];
+  const s = S, told = [], days = [];
   for (const l of entryLines().filter(x => !x.refused)) {
-    const answered = await sendLine(l, told);
+    const words = await sendLine(l);
     if (S !== s) return;
-    if (!answered) { render(); ctx.say(`Not sent. ${AWAY}`); return; }
+    if (!words) { render(); ctx.say([...told, `Not sent. ${AWAY}`].join(' ')); return; }
+    told.push(words);
+    if (l.kind === 'weigh' && !lineOf(l.about)) days.push(words);
   }
   const meal = S.lines.find(l => pending.MEALS.includes(l.kind)), no = entryLines().some(l => l.refused);
-  if (meal && root.isConnected) { ctx.resend(meal.id); return; }
+  if (meal && root.isConnected) { ctx.resend(meal.id, told.join(' ')); return; }
   render({focus: root.contains(document.activeElement)});
-  ctx.say([...told, no ? 'Sent. Some were not accepted.' : 'Everything is sent.'].join(' '));
+  ctx.say([...days, no ? 'Sent. Some were not accepted.' : 'Everything is sent.'].join(' '));
   await refresh();
 }
 

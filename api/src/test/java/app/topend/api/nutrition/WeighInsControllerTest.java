@@ -434,6 +434,47 @@ class WeighInsControllerTest {
 			.containsExactly("2026-12-21 80.5", "2026-12-20 79.0", "2026-12-13 81.6");
 	}
 
+	private static Map<String, Object> after(String unanswered, Map<String, Object> weighIn) {
+		return with(with(with(weighIn, "after", unanswered), "unanswered", true), "movedFrom", december(20));
+	}
+
+	@Test
+	void aWeighInAfterALostOneIsSavedWhenTheMoveBeforeThatOneArrived() {
+		post(weighIn("w-1", december(20), 80)).isCreated();
+		post(with(with(weighIn("m-1", december(21), 80), "movedFrom", december(20)), "after", "w-1")).isCreated();
+
+		Map<String, Object> third = after("m-2", weighIn("m-3", december(21), 81));
+		changed(post(third), "2026-12-21..2026-12-29");
+		assertThat(listed()).containsExactly("2026-12-21 81.0", "2026-12-13 81.6");
+		post(third).isOk()
+			.expectBody()
+			.json("{\"id\": \"m-3\", \"changed\": [{\"from\": \"2026-12-21\", \"to\": \"2026-12-29\"}]}",
+					JsonCompareMode.STRICT);
+
+		post(after("m-3", weighIn("m-4", december(21), 82))).isCreated();
+		assertThat(listed()).containsExactly("2026-12-21 82.0", "2026-12-13 81.6");
+
+		delete(december(21), "r-1").isNoContent();
+		post(third).isOk();
+		refused(post(after("m-5", weighIn("m-6", december(21), 83))), "gone");
+		assertThat(listed()).containsExactly("2026-12-13 81.6");
+	}
+
+	@Test
+	void aWeighInAfterALostOneIsRefusedWhenItsWeighInWasRemovedMovedElsewhereOrErased() {
+		Map<String, Object> third = after("m-2", weighIn("m-3", december(21), 81));
+		refused(post(third), "gone");
+
+		post(weighIn("w-1", december(20), 80)).isCreated();
+		delete(december(20), "r-1").isNoContent();
+		refused(post(third), "gone");
+
+		post(weighIn("w-2", december(20), 80)).isCreated();
+		post(with(with(weighIn("w-3", december(25), 80), "movedFrom", december(20)), "after", "w-2")).isCreated();
+		refused(post(third), "gone");
+		assertThat(listed()).containsExactly("2026-12-25 80.0", "2026-12-13 81.6");
+	}
+
 	@Test
 	void theSameIdSentTwiceSavesOnceAndSaysTheSame() {
 		Map<String, Object> past = weighIn("w-1", december(20), 81);

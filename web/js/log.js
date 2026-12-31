@@ -520,22 +520,22 @@ async function keepCapture() {
   await refreshUnsent();
 }
 
-async function keepUnsent() {
+async function keepUnsent(before = '') {
   await keepCapture();
   const text = S.unsent.some(u => u.unstored) ? `No connection. ${keptWhere(S.unsent)}` : NO_CONNECTION;
   S.notice = {title: 'No connection.', text};
   if (S.capture.text === S.typed) S.typed = '';
-  go('capture', text);
+  go('capture', before + text);
 }
 
-async function send() {
+async function send(before = '') {
   const state = S, c = S.capture;
   S.notice = null;
-  if (!navigator.onLine) return keepUnsent();
+  if (!navigator.onLine) return keepUnsent(before);
   S.started = Date.now();
   clearInterval(ticker);
   ticker = setInterval(tick, 1000);
-  go('wait', c.kind === 'photo' ? 'Reading your photo.' : 'Reading your meal.');
+  go('wait', `${before}${c.kind === 'photo' ? 'Reading your photo.' : 'Reading your meal.'}`);
   let res;
   try {
     const init = {method: 'POST', timeout: LIMIT_MS};
@@ -707,11 +707,11 @@ async function pickPhoto(file) {
   send();
 }
 
-async function sendUnsent(id) {
+async function sendUnsent(id, before = '') {
   const rec = await pending.get(id).catch(() => null);
-  if (!rec) { await refreshUnsent(); render(); return; }
+  if (!rec) { await refreshUnsent(); render(); if (before) ctx.say(before); return; }
   S.capture = {kind: rec.kind, photo: rec.photo, text: rec.text, takenAt: rec.takenAt, pendingId: rec.id};
-  send();
+  send(before);
 }
 
 async function dropUnsent(id) {
@@ -816,6 +816,12 @@ export async function mount(el, shellCtx, {focus = false} = {}) {
   if (root !== el || S.stage !== 'capture') return;
   if (S.unsent.length !== had || !hadZone) render();
   loadSoFar();
+}
+
+// Sends a capture that another screen lists. before: what that screen said last, said again with the first words here.
+export function resend(id, before = '') {
+  if (root.querySelector(`[data-act="lg-send"][data-id="${CSS.escape(id)}"]`)) sendUnsent(id, before && `${before} `);
+  else if (before) ctx.say(before);
 }
 
 // A failed capture is under "Not sent yet" by now. A note on Log a meal belongs to the visit that caused it.

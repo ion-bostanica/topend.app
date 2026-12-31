@@ -886,3 +886,47 @@ test('a waiting weight sent from the list: that it was sent and the changed days
   await button(page, 'Send all 2').click();
   await expect(live(page)).toHaveText(new RegExp(`${both.source} Everything is sent\\.$`));
 });
+
+// A weight for 20 Dec waits, whose answer will name changed days.
+async function keepWeight(page) {
+  let answer = [503, {}];
+  await page.route('**/api/nutrition/weigh-ins', route => route.request().method() === 'GET' ? json(route, 200, []) : json(route, ...answer));
+  await openToday(page);
+  await button(page, 'Log weight').click();
+  await page.getByLabel('Weight in kg').fill('79.6');
+  await page.getByLabel('Day', {exact: true}).fill('2026-12-20');
+  await page.getByRole('dialog').getByRole('button', {name: 'Save', exact: true}).click();
+  await expect(unsent(page)).toContainText('Weight, 79.6 kg, Sun 20 Dec');
+  answer = [201, {id: 'x', changed: [{from: '2026-12-20', to: '2026-12-22'}]}];
+}
+const WEIGHT_SENT = 'Sent: Weight, 79.6 kg, Sun 20 Dec. Weight saved. Food targets from Sun 20 Dec to Tue 22 Dec changed with it.';
+
+test('Send all that stops at a line without an answer still says what was sent, what was refused and which days changed (R130)', async ({page}) => {
+  const service = await setup(page);
+  await keepWeight(page);
+  service.next = route => json(route, 503, {});
+  for (const [i, name] of ['Vitamin B12', 'Foot care', 'Magnesium, Tue 22 Dec'].entries()) {
+    await page.clock.setFixedTime(new Date(`2026-12-23T12:3${i}:00Z`));
+    await done(page, name).click();
+    await expect(unsent(page).locator('.s1-row')).toHaveCount(i + 2);
+  }
+  let sends = 0;
+  service.next = route => [() => 'save', () => json(route, 422, {code: 'notDue'}), () => json(route, 503, {})][sends++]();
+  await button(page, 'Send all 4').click();
+  await expect(live(page)).toHaveText(`${WEIGHT_SENT} Sent: Vitamin B12, done. Not accepted. Foot care is not due on that day any more. Not sent. ${AWAY}`);
+  await expect(unsent(page).locator('.s1-row')).toHaveCount(2);
+});
+
+test('Send all that opens a waiting meal still says what was sent and which days changed (R78, R130)', async ({page}) => {
+  const service = await setup(page);
+  await page.route('**/api/nutrition/proposals', () => {});
+  await keepWeight(page);
+  await page.clock.setFixedTime(new Date('2026-12-23T12:30:00Z'));
+  service.next = [503, {}];
+  await done(page, 'Vitamin B12').click();
+  await expect(unsent(page).locator('.s1-row')).toHaveCount(2);
+  await keepMeal(page);
+  await button(page, 'Send all 2').click();
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-view', 'log');
+  await expect(live(page)).toHaveText(`${WEIGHT_SENT} Sent: Vitamin B12, done. Reading your meal.`);
+});
