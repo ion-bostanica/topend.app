@@ -163,17 +163,37 @@ public final class WeighIns {
 		return find(id).isPresent() || this.profiles.stream().anyMatch(typed -> typed.id().equals(id));
 	}
 
-	/** Whether the record {@code id}, or one it came after, took its weight off {@code date} already. */
-	boolean hasFreed(String id, LocalDate date) {
+	/**
+	 * Whether the record {@code id}, or one it came after, took its weight off {@code date} already. When
+	 * one of them never arrived the rest can't be followed; then it did if what freed the date is a move
+	 * to {@code to}, where a weight still stands.
+	 */
+	boolean hasFreed(String id, LocalDate date, LocalDate to) {
+		if (date == null) {
+			return false;
+		}
 		Set<String> seen = new HashSet<>();
-		Optional<WeighIn> record = find(id);
-		while (date != null && record.isPresent() && seen.add(record.get().id())) {
+		String next = id;
+		Optional<WeighIn> record = find(next);
+		while (record.isPresent() && seen.add(next)) {
 			if (date.equals(record.get().movedFrom())) {
 				return true;
 			}
-			record = find(record.get().after());
+			next = record.get().after();
+			record = find(next);
 		}
-		return false;
+		boolean lost = next != null && !knows(next);
+		return lost && !stands(date) && stands(to) && wasMoved(date, to);
+	}
+
+	/** Whether the record that counts on {@code date} moved its weight to {@code to}. */
+	private boolean wasMoved(LocalDate date, LocalDate to) {
+		return DeviceRecord
+			.counting(this.records.stream()
+				.filter(weighIn -> date.equals(weighIn.date()) || date.equals(weighIn.movedFrom()))
+				.toList())
+			.filter(weighIn -> date.equals(weighIn.movedFrom()) && weighIn.weighs(to))
+			.isPresent();
 	}
 
 	/** Whether {@code after} names a weight of the date that was removed or moved away since. */

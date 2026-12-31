@@ -586,6 +586,18 @@ test('a goal past its target whose deadline was moved is full in the list and re
   await expect(part(page)).toContainText('It stands at 80.4 kg now. The new line starts today. The earlier version stays in view.');
 });
 
+for (const [what, id, name, result, more] of [
+  ['past its target whose deadline was moved', 'weight', 'Body weight', {now: 77, line: 78}, {start: 78, target: 78}],
+  ['to keep a number', 'sleep', 'Sleep', {}, {}],
+]) {
+  test(`a goal that says Reached shows a full level: one ${what}, past its last day (R42)`, async ({page}) => {
+    await setup(page, s => { goal(id, {...result, status: 'reached', reason: null}, {...more, end: YESTERDAY})(s); inList(s, id); });
+    await open(page);
+    await expect(band(page, name).locator('.te-tag')).toHaveText('Reached');
+    expect(await band(page, name).evaluate(el => el.style.getPropertyValue('--lv'))).toBe('1.000');
+  });
+}
+
 test('a typed number to keep is judged by the last entry, and says so', async ({page}) => {
   const keep = {type: 'keep', target: 85, start: null};
   const service = await setup(page, goal('bench', {status: 'on', now: 86, line: 85, margin: 2}, keep));
