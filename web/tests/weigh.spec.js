@@ -307,5 +307,7 @@ for (const [what, there, movedFrom] of [
     const [first, second] = service.sent;
     expect(second).toMatchObject({date: '2026-12-28', kg: 80.5, movedFrom, after: first.id, unanswered: true});
     expect(first).not.toHaveProperty('unanswered');
+    expect(first.moved).toBe('w-5');
+    expect(second.moved).toBe(movedFrom ? 'w-5' : undefined);
   });
 }

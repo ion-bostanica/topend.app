@@ -930,3 +930,29 @@ test('Send all that opens a waiting meal still says what was sent and which days
   await expect(page.locator('.s1-app')).toHaveAttribute('data-view', 'log');
   await expect(live(page)).toHaveText(`${WEIGHT_SENT} Sent: Vitamin B12, done. Reading your meal.`);
 });
+
+const KEPT_MEAL = 'No connection. Your meal is kept on this device until you send or discard it.';
+const FOUND = {id: 'p-1', source: 'typed', provider: 'Claude', model: 'claude-sonnet', durationMs: 3200, tokens: 9000, items: [{name: 'Eggs, whole, cooked', fdcId: 173424, quantity: 100, unit: 'g', liquid: false, kcal: 155, proteinG: 12.6, carbsG: 1.1, fatG: 10.6}]};
+for (const [what, answer, words] of [
+  ['gets a 503 at once', route => json(route, 503, {}), KEPT_MEAL],
+  ['gets a 503 after 300 ms', async route => { await new Promise(ok => setTimeout(ok, 300)); await json(route, 503, {}); }, KEPT_MEAL],
+  ['gets a 502', route => json(route, 502, {}), KEPT_MEAL],
+  ['gets no answer', route => route.abort('connectionreset'), KEPT_MEAL],
+  ['gets a 500', route => json(route, 500, {}), 'The AI could not read it.'],
+  ['gets a 504', route => json(route, 504, {}), 'The AI took too long.'],
+  ['has no food in it', route => json(route, 200, {...FOUND, items: []}), 'No food found.'],
+  ['is read at once', route => json(route, 200, FOUND), 'Check the proposal. 1 food found.'],
+]) {
+  test(`Send all that opens a waiting meal which ${what} still says what was sent and which days changed (R78, R130)`, async ({page}) => {
+    const service = await setup(page);
+    await page.route('**/api/nutrition/proposals', answer);
+    await keepWeight(page);
+    await page.clock.setFixedTime(new Date('2026-12-23T12:30:00Z'));
+    service.next = [503, {}];
+    await done(page, 'Vitamin B12').click();
+    await expect(unsent(page).locator('.s1-row')).toHaveCount(2);
+    await keepMeal(page);
+    await button(page, 'Send all 2').click();
+    await expect(live(page)).toHaveText(`${WEIGHT_SENT} Sent: Vitamin B12, done. ${words}`);
+  });
+}

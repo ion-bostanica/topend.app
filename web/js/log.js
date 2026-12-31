@@ -528,6 +528,7 @@ async function keepUnsent(before = '') {
   go('capture', before + text);
 }
 
+// before: what the screen that sends it said last. Each message replaces the one before it, so every one until the AI answered says it again.
 async function send(before = '') {
   const state = S, c = S.capture;
   S.notice = null;
@@ -552,29 +553,29 @@ async function send(before = '') {
   } catch (e) {
     clearInterval(ticker);
     if (e instanceof ctx.SignedOut) return;
-    if (e instanceof ctx.TimedOut) return fail('slow');
-    return keepUnsent();
+    if (e instanceof ctx.TimedOut) return fail('slow', before);
+    return keepUnsent(before);
   }
-  if (res.status === 502 || res.status === 503) return keepUnsent();
-  if (res.status === 504) return fail('slow');
-  if (!res.ok) return fail('error');
+  if (res.status === 502 || res.status === 503) return keepUnsent(before);
+  if (res.status === 504) return fail('slow', before);
+  if (!res.ok) return fail('error', before);
   const p = await res.json().catch(() => null);
-  if (!p || !Array.isArray(p.items)) return fail('error');
-  if (!p.items.length) return fail('empty');
+  if (!p || !Array.isArray(p.items)) return fail('error', before);
+  if (!p.items.length) return fail('empty', before);
   if (c.pendingId) { await pending.discard(c.pendingId).catch(() => {}); await refreshUnsent(); }
   S.proposal = p;
   S.items = p.items.map(it => toItem(it, 'ai'));
   S.time = toWall(Date.parse(c.takenAt) || Date.now(), tz());
   await loadDay(mealDate());
   if (S !== state) return;
-  go('proposal', `Check the proposal. ${p.items.length} ${p.items.length === 1 ? 'food' : 'foods'} found.`);
+  go('proposal', `${before}Check the proposal. ${p.items.length} ${p.items.length === 1 ? 'food' : 'foods'} found.`);
 }
 
-async function fail(kind) {
+async function fail(kind, before = '') {
   await keepCapture();
   S.error = kind;
   const [title] = FAIL[kind];
-  go('failed', title + '.');
+  go('failed', `${before}${title}.`);
 }
 
 const checking = () => {

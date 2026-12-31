@@ -476,6 +476,48 @@ class WeighInsControllerTest {
 	}
 
 	@Test
+	void aWeightLoggedOnTheOldDateAfterAMoveThatArrivedStaysWhenALaterOneWasLost() {
+		moveThenLogOnTheOldDate();
+
+		Map<String, Object> third = after("m-2", weighIn("m-3", december(21), 81));
+		changed(post(third), "2026-12-21..2026-12-29");
+		assertThat(listed()).containsExactly("2026-12-21 81.0", "2026-12-20 79.0", "2026-12-13 81.6");
+		post(third).isOk();
+		assertThat(listed()).containsExactly("2026-12-21 81.0", "2026-12-20 79.0", "2026-12-13 81.6");
+	}
+
+	@Test
+	void aWeightLoggedOnTheOldDateAfterTheMoveOfAnotherStays() {
+		moveThenLogOnTheOldDate();
+
+		post(with(after("m-2", weighIn("m-3", december(21), 81)), "moved", "w-1")).isCreated();
+		assertThat(listed()).containsExactly("2026-12-21 81.0", "2026-12-20 79.0", "2026-12-13 81.6");
+	}
+
+	@Test
+	void theDateOfASecondMoveThatNeverArrivedIsFreedThoughAnEarlierOneBetweenTheSameDatesDid() {
+		moveThenLogOnTheOldDate();
+
+		post(with(after("m-2", weighIn("m-3", december(21), 81)), "moved", "w-9")).isCreated();
+		assertThat(listed()).containsExactly("2026-12-21 81.0", "2026-12-13 81.6");
+	}
+
+	@Test
+	void aWeighInAfterALostOneIsRefusedWhenItsWeighInWasRemovedAndTheOldDateHasANewWeight() {
+		moveThenLogOnTheOldDate();
+		delete(december(21), "r-1").isNoContent();
+
+		refused(post(after("m-2", weighIn("m-3", december(21), 81))), "gone");
+		assertThat(listed()).containsExactly("2026-12-20 79.0", "2026-12-13 81.6");
+	}
+
+	private void moveThenLogOnTheOldDate() {
+		post(weighIn("w-1", december(20), 80)).isCreated();
+		post(with(with(weighIn("m-1", december(21), 80), "movedFrom", december(20)), "after", "w-1")).isCreated();
+		post(weighIn("w-9", december(20), 79)).isCreated();
+	}
+
+	@Test
 	void theSameIdSentTwiceSavesOnceAndSaysTheSame() {
 		Map<String, Object> past = weighIn("w-1", december(20), 81);
 		changed(post(past), "2026-12-20..2026-12-29");
