@@ -366,6 +366,75 @@ class WeighInsControllerTest {
 	}
 
 	@Test
+	void aChangeOfAWeighInThatWasErasedIsRefused() {
+		setUp("typed-2", 80, TODAY, TODAY);
+		this.profiles.versions.removeFirst();
+
+		refused(post(with(weighIn("w-2", december(20), 70), "after", "erased-1")), "gone");
+		refused(post(with(with(weighIn("w-2", december(21), 70), "after", "erased-1"), "movedFrom", TODAY)), "gone");
+
+		assertThat(this.weighIns.records).isEmpty();
+		assertThat(target(december(20))).isEqualTo("80.0 of 2026-12-30");
+	}
+
+	@Test
+	void aChangeOfAWeighInOnItsWayWithoutAnAnswerIsSavedWhetherItArrivedOrNot() {
+		post(with(with(weighIn("w-2", december(20), 81), "after", "lost-1"), "unanswered", true)).isCreated();
+		post(with(with(weighIn("w-3", december(20), 82), "after", "w-2"), "unanswered", true)).isCreated();
+
+		assertThat(listed()).containsExactly("2026-12-20 82.0", "2026-12-13 81.6");
+	}
+
+	@Test
+	void aWeighInMadeBeforeTheRemovalOfItsDateIsRefusedAndOneMadeAfterItCounts() {
+		post(weighIn("w-1", december(20), 81)).isCreated();
+		this.nutrition.now = this.nutrition.now.plus(Duration.ofHours(1));
+		delete(december(20), "r-1").isNoContent();
+
+		refused(post(with(weighIn("w-2", december(20), 82), "ageMs", Duration.ofMinutes(30).toMillis())), "gone");
+		assertThat(this.weighIns.records).containsOnlyKeys("w-1", "r-1");
+
+		post(weighIn("w-3", december(20), 83)).isCreated();
+		assertThat(listed()).containsExactly("2026-12-20 83.0", "2026-12-13 81.6");
+	}
+
+	@Test
+	void afterTheUndoOfAnEraseTheWeightMadeLastCounts() {
+		post(weighIn("w-1", TODAY, 80)).isCreated();
+		setUp("typed-2", 82, TODAY, TODAY);
+		this.profiles.versions.removeLast();
+		this.profiles.versions.add(new Profile("typed-2", 180, LocalDate.of(1996, 6, 1), Profile.Sex.male, 82, TODAY,
+				BERLIN.getId(), OWNER_SUB, this.nutrition.now.plusSeconds(60)));
+		this.nutrition.now = this.nutrition.now.plusSeconds(120);
+
+		assertThat(listed()).containsExactly("2026-12-30 82.0", "2026-12-13 81.6");
+		assertThat(target(TODAY)).isEqualTo("82.0 of 2026-12-30");
+		post(weighIn("w-2", TODAY, 79)).isCreated();
+		assertThat(target(TODAY)).isEqualTo("79.0 of 2026-12-30");
+		delete(TODAY, "r-1").isNoContent();
+		assertThat(listed()).containsExactly("2026-12-13 81.6");
+	}
+
+	@Test
+	void theDateOfAMoveWithoutAnAnswerIsFreedByTheNextWeighInWhetherTheMoveArrivedOrNot() {
+		post(weighIn("w-1", december(20), 80)).isCreated();
+		Map<String, Object> move = with(with(weighIn("m-1", december(21), 80), "movedFrom", december(20)), "after", "w-1");
+		Map<String, Object> next = with(with(with(weighIn("m-2", december(21), 80.5), "movedFrom", december(20)), "after",
+				"m-1"), "unanswered", true);
+		post(next).isCreated();
+		assertThat(listed()).containsExactly("2026-12-21 80.5", "2026-12-13 81.6");
+
+		this.weighIns.records.remove("m-2");
+		post(move).isCreated();
+		post(weighIn("w-9", december(20), 79)).isCreated();
+		post(next).isCreated();
+		post(next).isOk();
+		post(with(with(next, "id", "m-3"), "after", "m-2")).isCreated();
+		assertThat(listed()).as("the weigh-in made for the freed date since stays")
+			.containsExactly("2026-12-21 80.5", "2026-12-20 79.0", "2026-12-13 81.6");
+	}
+
+	@Test
 	void theSameIdSentTwiceSavesOnceAndSaysTheSame() {
 		Map<String, Object> past = weighIn("w-1", december(20), 81);
 		changed(post(past), "2026-12-20..2026-12-29");

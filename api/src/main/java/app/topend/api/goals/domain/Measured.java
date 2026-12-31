@@ -84,13 +84,22 @@ public record Measured(Measure measure, String kind, String plan, String unit) {
 			.orElse(null);
 	}
 
-	/** Refuses a change that names another measure; one that names none keeps it. */
+	/**
+	 * Refuses a change that names another measure; one that names none keeps it. As in a new one, a field
+	 * that does not belong to the measure is left out.
+	 */
 	void requireKeptBy(Draft change) {
 		requireSame(change.measure(), name(), "measure");
-		requireSame(change.kind(), this.kind, "kind");
-		requireSame(change.how(), how(), "how");
-		requireSame(change.plan(), this.plan, "plan");
-		requireSame(change.unit(), this.unit, "unit");
+		if (trains()) {
+			requireSame(change.kind(), this.kind, "kind");
+			requireSame(change.how(), how(), "how");
+		}
+		if (this.measure == Measure.plan) {
+			requireSame(change.plan(), this.plan, "plan");
+		}
+		if (this.measure == Measure.typed) {
+			requireSame(change.unit(), this.unit, "unit");
+		}
 	}
 
 	private static void requireSame(String sent, String saved, String code) {

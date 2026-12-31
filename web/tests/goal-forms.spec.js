@@ -608,3 +608,175 @@ test('nothing typed is offered again by the browser', async ({page}) => {
   await pick(page, 'What to measure', 'A number of my own');
   expect(await part(page).locator('input:not([type="radio"])').evaluateAll(els => els.filter(el => el.autocomplete !== 'off').map(el => el.id))).toEqual([]);
 });
+
+// ---------- the owner moves on while a save is under way ----------
+const view = page => page.locator('.s1-app');
+const tab = (page, name) => page.getByRole('navigation', {name: 'Main'}).filter({visible: true}).getByRole('button', {name, exact: true});
+// Presses Add with the answer held back, and leaves for Today.
+async function leaveWhileSaving(page, service) {
+  let release;
+  const held = new Promise(ok => { release = ok; });
+  service.next = async route => (await held)(route);
+  await fillGoal(page);
+  await button(page, 'Add the goal').click();
+  await expect.poll(() => service.sent.length).toBe(1);
+  await tab(page, 'Today').click();
+  await expect(view(page)).toHaveAttribute('data-view', 'today');
+  return release;
+}
+
+test('a goal saved after the owner moved to another tab does not pull them back', async ({page}) => {
+  const service = await setup(page), answer = await leaveWhileSaving(page, service);
+  answer(route => json(route, 201, {id: 'x', versionId: 'v'}));
+  await expect(toast(page)).toContainText('Goal added');
+  await expect(view(page)).toHaveAttribute('data-view', 'today');
+  await tab(page, 'Goals').click();
+  await expect(title(page)).toHaveText('Goals');
+});
+
+for (const [what, reply, message, shown] of [
+  ['a lost answer', route => route.abort(), 'TopEnd can’t reach its server. The goal was not saved.', page => expect(page.locator('#go-problem')).toContainText('Your entries stay here.')],
+  ['a refusal', route => json(route, 422, {code: 'end'}), 'The goal was not accepted.', page => expect(errors(page)).toHaveText(['Pick a day after today.'])],
+]) {
+  test(`${what} after the owner moved to another tab is told, and what was typed is there when they open Goals again`, async ({page}) => {
+    const service = await setup(page), answer = await leaveWhileSaving(page, service);
+    answer(reply);
+    await expect(toast(page)).toContainText(`Not saved${message} What you typed is still there under Goals.`);
+    await expect(view(page)).toHaveAttribute('data-view', 'today');
+    await tab(page, 'Goals').click();
+    await expect(title(page)).toHaveText('New goal');
+    await expect(box(page, 'Number to reach in kg')).toHaveValue('76');
+    await expect(box(page, 'By')).toHaveValue('2027-03-01');
+    await shown(page);
+    await button(page, 'Add the goal').click();
+    await expect(title(page)).toHaveText('Goals');
+    expect(service.sent).toHaveLength(2);
+  });
+}
+
+test('Goals opened again before the answer shows the form still saving, and its failure there', async ({page}) => {
+  const service = await setup(page), answer = await leaveWhileSaving(page, service);
+  await tab(page, 'Goals').click();
+  await expect(button(page, 'Saving')).toHaveAttribute('aria-disabled', 'true');
+  answer(route => route.abort());
+  await expect(page.locator('#go-problem')).toBeVisible();
+  await expect(box(page, 'Number to reach in kg')).toHaveValue('76');
+  await expect(toast(page)).toHaveCount(0);
+});
+
+for (const [what, opens] of [
+  ['New goal', page => form(page, 'New goal')],
+  ['New habit', page => form(page, 'New habit')],
+  ['a change of a goal', page => changeOf(page, 'Body weight')],
+  ['a change of a habit', page => changeOf(page, 'Protein of at least 120 g')],
+]) {
+  for (const [way, past] of [['', []], [' by way of Today', ['Today']]]) {
+    test(`Goals leads from a form that was never saved to the list${way}: ${what}`, async ({page}) => {
+      const service = await setup(page);
+      await opens(page);
+      await part(page).locator('.go-form input:not([type="radio"])').first().fill('77');
+      for (const name of [...past, 'Goals']) {
+        await tab(page, name).click();
+        await expect(view(page)).toHaveAttribute('data-view', name.toLowerCase());
+      }
+      await expect(title(page)).toHaveText('Goals');
+      await expect(part(page).locator('.go-grid')).toBeVisible();
+      expect(await page.evaluate(() => import('/js/goal-forms.js').then(f => f.isOpen()))).toBe(false);
+      expect(service.sent).toEqual([]);
+    });
+  }
+}
+
+for (const [name, label, was, first] of [['Body weight', 'Number to reach in kg', '78', '77'], ['Protein of at least 120 g', 'Number in g', '130', '140']]) {
+  test(`going back to the old values after a lost answer is sent: ${name}`, async ({page}) => {
+    const service = await setup(page);
+    await changeOf(page, name);
+    await box(page, label).fill(first);
+    service.next = route => route.abort();
+    await button(page, 'Save the change').click();
+    await expect(page.locator('#go-problem')).toBeVisible();
+    service.next = [422, {code: 'versionId'}];
+    await button(page, 'Save the change').click();
+    await expect(page.locator('#go-problem')).toContainText('TopEnd did not accept it.');
+    await box(page, label).fill(was);
+    await button(page, 'Save the change').click();
+    await expect(toast(page)).toContainText('changed');
+    await expect(toast(page)).not.toContainText('Nothing changed');
+    expect(service.sent.map(s => s.body.version.target ?? s.body.version.amount)).toEqual([+first, +first, +was]);
+    expect(service.sent[2].body.versionId).not.toBe(service.sent[0].body.versionId);
+  });
+}
+
+test('a change to come from a Monday the form does not offer moves to the one it shows (R143)', async ({page}) => {
+  const service = await setup(page, s => { s.habit.protein.next.from = '2027-02-15'; });
+  await changeOf(page, 'Protein of at least 120 g');
+  await expect(box(page, 'From Monday')).toHaveValue('2027-01-04');
+  await button(page, 'Save the change').click();
+  await expect(toast(page)).toContainText('Habit changedIt applies from Mon 4 Jan 2027.');
+  expect(service.sent[0].body.version).toMatchObject({amount: 130, from: '2027-01-04'});
+});
+
+// ---------- numbers as they are typed ----------
+test('in a measure without decimals "1,000" is 1000 in every number field (R131)', async ({page}) => {
+  const service = await setup(page, s => { s.start.energy = null; });
+  await form(page, 'New goal');
+  await pick(page, 'What to measure', 'Energy');
+  await radio(page, 'Keep a number').check();
+  await box(page, 'Number in kcal a day').fill('2,500');
+  await box(page, 'Give or take, in kcal').fill('1,000');
+  await box(page, 'Where it stands now, in kcal').fill('2,310');
+  await box(page, 'Until').fill('2027-03-01');
+  await button(page, 'Add the goal').click();
+  await expect(toast(page)).toContainText('Goal added');
+  expect(service.sent[0].body.version).toMatchObject({target: 2500, margin: 1000, start: 2310});
+  await part(page).locator('.go-band', {hasText: 'Yoga'}).click();
+  await button(page, 'Add a session').click();
+  await page.getByLabel('Minutes').fill('1,000');
+  await inSheet(page, 'Add').click();
+  await expect(errors(page)).toHaveText(['Enter 1 to 600 minutes.']);
+});
+
+for (const [text, value] of [['10,000', 10000], ['1,250,000', 1250000], ['1,250.5', 1250.5], ['-10,000', -10000], ['7,5', 7.5], ['0,500', 0.5], ['1000,500', 1000.5], ['10,00', 10], ['10.000', 10]]) {
+  test(`in a number of the owner’s own "${text}" is ${value} (R131)`, async ({page}) => {
+    const service = await setup(page);
+    await form(page, 'New goal');
+    await pick(page, 'What to measure', 'A number of my own');
+    await box(page, 'Its name').fill('Steps');
+    await box(page, 'Number to reach').fill(text);
+    await box(page, 'Where it stands now').fill('3');
+    await box(page, 'By').fill('2027-03-01');
+    await button(page, 'Add the goal').click();
+    await expect(toast(page)).toContainText('Goal added');
+    expect(service.sent[0].body.version.target).toBe(value);
+    await part(page).locator('.go-band', {hasText: 'Bench press'}).click();
+    await button(page, 'Log a number').click();
+    await page.getByLabel('Value in kg').fill(text);
+    await inSheet(page, 'Save').click();
+    await expect(toast(page)).toContainText('Saved');
+    expect(service.sent[1].body.value).toBe(value);
+  });
+}
+
+test('a number that can be negative has a keyboard with a minus key (R131)', async ({page}) => {
+  await setup(page);
+  await form(page, 'New goal');
+  await expect(box(page, 'Number to reach in kg')).toHaveAttribute('inputmode', 'decimal');
+  for (const measure of ['Energy over or under the target', 'A number of my own']) {
+    await pick(page, 'What to measure', measure);
+    await expect(part(page).locator('#target')).toHaveAttribute('inputmode', 'text');
+  }
+  await expect(part(page).locator('#start')).toHaveAttribute('inputmode', 'text');
+  await button(page, 'Cancel').click();
+  await part(page).locator('.go-band', {hasText: 'Bench press'}).click();
+  await button(page, 'Log a number').click();
+  await expect(page.getByLabel('Value in kg')).toHaveAttribute('inputmode', 'text');
+});
+
+test('the deadline of a goal that stands on its target can move alone (R135)', async ({page}) => {
+  const service = await setup(page, s => { Object.assign(s.goal.bench.goal.result, {status: 'early', now: s.goal.bench.goal.target}); });
+  await changeOf(page, 'Bench press');
+  await box(page, 'By').fill('2027-05-01');
+  await button(page, 'Save the change').click();
+  await expect(toast(page)).toContainText('Goal changed');
+  expect(service.sent[0].body.version).toMatchObject({start: 95, target: 95, end: '2027-05-01'});
+});

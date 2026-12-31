@@ -44,14 +44,17 @@ const aboutOf = date => `weigh ${date}`;
 export const whatOf = (l, today) => `Weight, ${kilos(l.state.kg)}, ${when(l.detail.date, today)}`;
 export const refusal = l => l.refused && (NO[l.refused] || 'Not accepted. TopEnd can’t save it as it is.');
 
-// A waiting weight was sent from a list: the days it changed are said as after a save (R130).
-export function sent(ctx, l, today) {
-  const {date} = l.detail;
-  tell(ctx, l.about, 'Weight saved', savedText(l.state, date, date === today, today));
+// A waiting weight was sent from a list: the days it changed are said as after a save (R130), in one piece with what the list says before it.
+// The answer is what was said.
+export function sent(ctx, l, today, before = '') {
+  const {date} = l.detail, text = savedText(l.state, date, date === today, today), all = `${before}Weight saved. ${text}`;
+  ctx.toast(l.about, 'Weight saved', text, true, OPENER);
+  ctx.say(all);
+  return all;
 }
 
 pending.sendsWith(['weigh'], {
-  request: l => [WEIGH_INS, {id: l.id, after: l.after, date: l.detail.date, kg: l.state.kg, movedFrom: l.state.movedFrom, ageMs: Math.max(0, Date.now() - Date.parse(l.takenAt))}],
+  request: l => [WEIGH_INS, {id: l.id, after: l.after, date: l.detail.date, kg: l.state.kg, movedFrom: l.state.movedFrom, ...(l.doubt && {unanswered: true}), ageMs: Math.max(0, Date.now() - Date.parse(l.takenAt))}],
   took: (l, answer, ctx) => {
     changed.set(l.detail.date, answer?.changed || []);
     ctx.wrote();
@@ -155,11 +158,12 @@ async function save() {
   f.busy = true;
   draw('#go-save');
   const there = f.list.find(w => w.date === date), was = (await pending.list(['weigh'])).find(l => l.about === about), latest = date === today || (f.list.length > 0 && isLatest(date));
-  // A weight that takes the place of an unsent move still frees the date that one moved from.
-  const movedFrom = f.edit && f.edit.date !== date ? f.edit.date : was && !was.sent && !was.refused ? was.state.movedFrom : null;
+  // A weight that takes the place of a move without an answer still frees the date that one moved from, unless that date has another weigh-in by now.
+  const moves = !!f.edit && f.edit.date !== date, before = !moves && was && !was.refused && was.state.movedFrom, old = before && f.list.find(w => w.date === before);
+  const moved = moves ? f.edit.id : before ? was.detail.moved : null, movedFrom = moves ? f.edit.date : before && (!old || !moved || old.id === moved) ? before : null;
   const state = {kg: Math.round(typed * 10) / 10, movedFrom};
   changed.delete(date);
-  await pending.keep({kind: 'weigh', about, state, before: there ? {kg: there.kg, movedFrom: null} : null, after: there?.id || (movedFrom && f.edit?.id) || null, takenAt: new Date().toISOString(), detail: {date, zone}});
+  await pending.keep({kind: 'weigh', about, state, before: there ? {kg: there.kg, movedFrom: null} : null, after: there?.id || (movedFrom && f.edit?.id) || null, takenAt: new Date().toISOString(), detail: {date, zone, moved}});
   if (online) await pending.send(about, ctx);
   const left = (await pending.list(['weigh'])).find(l => l.about === about);
   if (at !== drops) return;

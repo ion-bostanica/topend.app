@@ -66,7 +66,7 @@ public class WeighInsService implements WeighInsUseCase {
 
 	/** The answer to the first call may never have arrived, so this one says the same. */
 	private static Saved repeated(WeighIn there, WeighInDraft draft, Read read) {
-		if (!draft.repeats(there)) {
+		if (!draft.repeats(there, read.saved())) {
 			throw new Refused("id");
 		}
 		WeighIns before = read.saved().before(there);

@@ -19,7 +19,8 @@ const REDRAWS = ['m', 'kind', 'how', 'plan', 'type', 'way'];
 let host = null;
 // The open form: v what is typed, errs by field, edit the goal or habit to change, choices the kinds and plans to pick from,
 // now where a goal on this measure stands, sent the last body that went out without a clear answer,
-// due whether a change of the habit is still to come, base what the form held at first.
+// due the Monday of a change of the habit that is still to come, base what the form held at first, doubt whether a send got no clear answer,
+// kept whether a save failed while the owner was elsewhere, so the form waits for them.
 let F = null;
 // The open sheet for a number or a session.
 let E = null;
@@ -53,18 +54,23 @@ const timed = x => !!(measureOf(x).time || measureOf(x).clock);
 // These have no useful decimals, so in "2,310" the comma parts the thousands, as TopEnd writes them.
 const isWhole = x => x.measure === 'training' ? ['minutes', 'kcal', 'load'].includes(x.how) : !measureOf(x).dec;
 
-function numberIn(text, whole = false) {
-  const typed = String(text).trim().replace('−', '-'), plain = whole && /^-?\d{1,3}([.,]\d{3})+$/.test(typed) ? typed.replace(/[.,]/g, '') : typed.replace(',', '.');
+const WHOLE = {parts: /^-?\d{1,3}([.,]\d{3})+$/, marks: /[.,]/g};
+// In a number of the owner's own only a comma before exactly three digits parts the thousands; every other one parts the decimals.
+const OWN = {parts: /^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/, marks: /,/g};
+const ruleOf = x => x.measure === 'typed' ? OWN : isWhole(x) ? WHOLE : null;
+
+function numberIn(text, rule) {
+  const typed = String(text).trim().replace('−', '-'), plain = rule?.parts.test(typed) ? typed.replace(rule.marks, '') : typed.replace(',', '.');
   return plain && isFinite(plain) ? +plain : null;
 }
 // A time is minutes, for a time of day from the measure's own first hour.
 function valueIn(x, text) {
-  if (!timed(x)) return numberIn(text, isWhole(x));
+  if (!timed(x)) return numberIn(text, ruleOf(x));
   const m = /^(\d\d):(\d\d)/.exec(text);
   return m ? (+m[1] * 60 + +m[2] - (measureOf(x).from || 0) + 1440) % 1440 : null;
 }
 const typedAs = (x, v) => v == null ? '' : timed(x) ? host.words.val(x, v).padStart(5, '0') : String(v);
-const inputKind = x => timed(x) ? ' type="time"' : ` inputmode="${x.measure === 'energyBalance' ? 'text' : 'decimal'}"`;
+const inputKind = x => timed(x) ? ' type="time"' : ` inputmode="${mayBeNegative(x) ? 'text' : 'decimal'}"`;
 const mayBeNegative = x => ['energyBalance', 'typed'].includes(x.measure);
 function wrongValue(x, v) {
   if (v === null) return timed(x) ? 'Enter a time.' : 'Enter a number.';
@@ -143,7 +149,7 @@ function startHtml() {
   const {errs, edit, now} = F, x = subject(), {full, typedFull} = host.words;
   if (startKnown()) {
     const at = (x.measure === 'typed' ? typedFull : full)(x, now.value), per = measureOf(x).per ? ` ${measureOf(x).per}` : '';
-    const text = edit ? `The new line starts today at ${at}, where it stands now. The earlier version stays in view.` : `It starts today at ${at}${per}, the average of the last ${x.measure === 'training' ? '4 weeks' : '14 days'}.`;
+    const text = edit ? `${edit.result?.status === 'early' ? `It stands at ${at} now. The new line starts today.` : `The new line starts today at ${at}, where it stands now.`} The earlier version stays in view.` : `It starts today at ${at}${per}, the average of the last ${x.measure === 'training' ? '4 weeks' : '14 days'}.`;
     return small(esc(text)).replace('<p', '<p data-start');
   }
   if (!startAsked() && now.state !== 'failed') return '<p data-start hidden></p>';
@@ -256,7 +262,7 @@ export function drawn(root) {
 }
 
 function start(kind, edit, v) {
-  F = {kind, edit, v, errs: {}, busy: false, problem: '', now: {key: undefined, value: null, state: 'waiting', asking: null}, choices: null, choosing: null, newId: pending.newId(), versionId: '', sent: '', due: false, base: ''};
+  F = {kind, edit, v, errs: {}, busy: false, problem: '', now: {key: undefined, value: null, state: 'waiting', asking: null}, choices: null, choosing: null, newId: pending.newId(), versionId: '', sent: '', due: '', base: '', doubt: false, kept: false};
 }
 const NEW = {kind: '', plan: '', how: 'sessions'};
 export function newGoal() { start('goal', null, {...NEW, m: 'weight', type: 'reach', target: '', end: '', give: '', own: '', unit: ''}); }
@@ -270,14 +276,18 @@ export function newHabit() { start('habit', null, {...NEW, m: 'protein', op: 'le
 export function changeHabit(h, next) {
   const now = {...h, ...next};
   start('habit', h, {m: '', op: now.op || 'least', way: now.way, days: now.days || 3, handText: h.text || '', fromM: ''});
-  F.due = !!next;
+  F.due = next?.from || '';
   F.v.fromM = mondays().find(d => d === next?.from) || mondays()[0];
   F.v[slot('amount')] = typedAs(h, now.amount);
-  F.base = held();
+  F.base = JSON.stringify([habitChange(), F.due]);
 }
 
 // The form goes, with everything typed in it.
-export function leave() { F = null; }
+export function close() { F = null; }
+// The owner is on another screen. The form stays while it is being saved, and after a save that failed there.
+export function leave() { if (!F?.busy && !F?.kept) F = null; }
+// Where the form is that leave() would keep, as go() takes it; null without one.
+export const waiting = () => F?.busy || F?.kept ? [`${F.kind}-form`, F.edit?.id || null] : null;
 
 // The sign-in ended: the form and the sheets go, and so does what was typed in them.
 export function drop() {
@@ -330,12 +340,12 @@ const known = errs => Object.fromEntries(Object.entries(errs).filter(([, text]) 
 
 function goalErrors() {
   const {v, edit} = F, x = subject(), target = valueOf('target'), type = edit?.type || v.type, now = F.now.value, shown = now !== null && (x.measure === 'typed' ? now : +now.toFixed(host.words.decimals(x)));
-  const same = type === 'reach' && target !== null && (startKnown() ? target === now || target === shown : target === valueOf('start'));
+  const same = type === 'reach' && target !== null && target !== edit?.target && (startKnown() ? target === now || target === shown : target === valueOf('start'));
   return known({
     own: v.m === 'typed' && !v.own.trim() && NO.own,
     plan: planError(),
     target: wrongValue(x, target) || (same && NO.same),
-    give: type === 'keep' && !(numberIn(v.give) > 0) && NO.give,
+    give: type === 'keep' && !(numberIn(v.give, ruleOf(x)) > 0) && NO.give,
     end: !v.end || v.end > LAST_DAY ? NO.noEnd : v.end <= host.today && NO.end,
     start: (startAsked() || F.now.state === 'failed') && (valueOf('start') === null ? NO.start : wrongValue(x, valueOf('start'))),
   });
@@ -368,12 +378,12 @@ function attention() {
 // ---------- saving ----------
 function goalChange() {
   const {v, edit} = F;
-  return {name: edit.name, target: valueOf('target'), end: v.end, margin: edit.type === 'keep' ? numberIn(v.give) : null};
+  return {name: edit.name, target: valueOf('target'), end: v.end, margin: edit.type === 'keep' ? numberIn(v.give, ruleOf(edit)) : null};
 }
 function goalBody() {
   const {v, edit} = F, x = subject(), value = startValue();
   if (edit) return {...goalChange(), start: value};
-  return {measure: x.measure, kind: x.kind, how: x.how, plan: x.plan, unit: x.unit, name: v.m === 'typed' ? v.own.trim() : null, type: v.type, start: value, target: valueOf('target'), end: v.end, margin: v.type === 'keep' ? numberIn(v.give) : null};
+  return {measure: x.measure, kind: x.kind, how: x.how, plan: x.plan, unit: x.unit, name: v.m === 'typed' ? v.own.trim() : null, type: v.type, start: value, target: valueOf('target'), end: v.end, margin: v.type === 'keep' ? numberIn(v.give, ruleOf(x)) : null};
 }
 function habitChange() {
   const h = habitSoFar();
@@ -406,11 +416,18 @@ async function send(f, body) {
 const codeOf = async res => res?.status === 409 ? 'noZone' : res?.status === 422 ? (await res.json().catch(() => null))?.code || 'refused' : '';
 
 function done(f, title, text) {
-  if (F === f) {
-    F = null;
-    host.ctx.go(f.edit ? f.kind : 'goals', f.edit?.id || null);
-  } else host.changed();
+  const here = F === f && host.shown;
+  if (F === f) F = null;
+  if (here) host.ctx.go(f.edit ? f.kind : 'goals', f.edit?.id || null); else host.changed();
   tell(title, text);
+}
+
+// A save that failed after the owner went elsewhere is told where they are; the form waits for them under Goals.
+function toldAway(f, text) {
+  if (F === f && host.shown) return false;
+  f.kept = true;
+  tell('Not saved', F === f ? `${text} What you typed is still there under Goals.` : text);
+  return true;
 }
 
 export async function save() {
@@ -421,15 +438,15 @@ export async function save() {
   if (f.v.m === 'plan') f.v.plan = planNow()?.[0] || '';
   Object.assign(f, {problem: '', errs: check()});
   if (Object.keys(f.errs).length) { read(); attention(); return; }
-  if (f.edit && held() === f.base) { done(f, 'Nothing changed', `The ${f.kind} stays as it is.`); return; }
-  f.busy = true;
+  if (f.edit && !f.doubt && held() === f.base) { done(f, 'Nothing changed', `The ${f.kind} stays as it is.`); return; }
+  Object.assign(f, {busy: true, kept: false});
   host.ctx.toast('goals');
   host.redraw();
   host.ctx.say('Saving');
   if (f.kind === 'goal') await askStart();
   if (F !== f) return;
   f.errs = check();
-  if (Object.keys(f.errs).length) { f.busy = false; attention(); return; }
+  if (Object.keys(f.errs).length) { f.busy = false; if (!toldAway(f, 'Some fields need your attention.')) attention(); return; }
   const body = f.kind === 'goal' ? goalBody() : habitBody();
   let res = null;
   try {
@@ -447,11 +464,12 @@ export async function save() {
   const code = await codeOf(res);
   if (at !== drops) return;
   f.busy = false;
-  if (code) f.sent = '';
-  if (F !== f) { tell('Not saved', code ? `The ${f.kind} was not accepted.` : `${AWAY} The ${f.kind} was not saved.`); return; }
-  const wrong = refusedAt(code);
-  if (wrong) { f.errs = wrong; attention(); return; }
-  f.problem = !code ? 'away' : PROBLEM[code] ? code : 'refused';
+  // After a send without a clear answer the service may hold it, so the old values are a change too.
+  if (code) f.sent = ''; else f.doubt = true;
+  const wrong = F === f && refusedAt(code);
+  if (wrong) f.errs = wrong; else f.problem = !code ? 'away' : PROBLEM[code] ? code : 'refused';
+  if (toldAway(f, code ? `The ${f.kind} was not accepted.` : `${AWAY} The ${f.kind} was not saved.`)) return;
+  if (wrong) { attention(); return; }
   host.redraw();
   host.root.querySelector('#go-problem')?.scrollIntoView({block: 'nearest'});
 }
@@ -473,14 +491,14 @@ function sessionHint() {
 const ENTRY = {
   number: {
     title: () => `Log a number: ${host.words.nameOf(E.of)}`, value: 'num', date: 'nu-date',
-    fields: () => field('num', `Value${inUnit(E.of.unit)}`, input('num', E.v.value, ' inputmode="decimal"', '', E.errs.value), '', E.errs.value) + dayField('nu-date', E.errs.date) + foot('Save', E.busy, 'close'),
-    read: text => numberIn(text), error: v => v === null && 'Enter a number.', state: value => ({value}),
+    fields: () => field('num', `Value${inUnit(E.of.unit)}`, input('num', E.v.value, inputKind(E.of), '', E.errs.value), '', E.errs.value) + dayField('nu-date', E.errs.date) + foot('Save', E.busy, 'close'),
+    read: text => numberIn(text, OWN), error: v => v === null && 'Enter a number.', state: value => ({value}),
     done: (g, {value}, date) => ['Saved', `${host.words.typedFull(g, value)}, ${host.words.when(date)}.`],
   },
   session: {
     title: () => `Add a session: ${host.words.textOf(E.of)}`, value: 'min', date: 'se-date',
     fields: () => dayField('se-date', E.errs.date) + field('min', 'Minutes', input('min', E.v.value, ' inputmode="numeric"', true, E.errs.value), esc(sessionHint()), E.errs.value) + foot('Add', E.busy, 'close'),
-    read: text => numberIn(text), error: v => (v === null || v < 1 || v > 600) && 'Enter 1 to 600 minutes.', state: v => ({minutes: Math.round(v)}),
+    read: text => numberIn(text, WHOLE), error: v => (v === null || v < 1 || v > 600) && 'Enter 1 to 600 minutes.', state: v => ({minutes: Math.round(v)}),
     done: h => ['Session added', host.weekOf(h.id) || 'It counts for this habit.'],
   },
 };

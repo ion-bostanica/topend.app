@@ -184,12 +184,14 @@ function habitRow(h) {
   return `<li class="td-item">${box}<div><h3>${text}</h3><p>${h.reason ? 'No new data' : esc(goals.weekSub(h, w))}</p></div>${shellState === 'home' ? link('Open', 'td-habit', h.id, `Open ${goals.textOf(h)}`) : ''}</li>`;
 }
 
-function habitsHtml() {
+// A failed read is said only where the habits can be read, also beside those read before.
+const habitsNote = () => S.habitsFailed && shellState === 'home' ? `<section class="s1-note"><h2>Habits could not load.</h2><div class="te-row">${act('Load again', 'td-habits', ' te-btn--primary te-btn--small')}</div></section>` : '';
+function habitsHtml(note = habitsNote()) {
   if (S.sel && !isToday(S.sel)) return '';
-  if (!S.habits) return S.habitsFailed ? `<section class="s1-note"><h2>Habits could not load.</h2><div class="te-row">${act('Load again', 'td-habits', ' te-btn--primary te-btn--small')}</div></section>` : '';
+  if (!S.habits) return note;
   const {habits, today: date} = S.habits, away = shellState !== 'home', rows = habits.filter(h => !away || h.measure === 'tick').map(habitRow).join('');
-  if (!habits.length) return '';
-  return `<section class="te-stack" aria-labelledby="hb-h"><div class="td-head"><h2 class="heading" id="hb-h">Habits</h2><span class="te-small te-soft">${habitsOld() ? longDay(date) : 'This week'}</span></div>${rows ? `<ul class="td-items">${rows}</ul>` : ''}${away ? `<div class="te-pad"><p class="te-small te-soft">The habits TopEnd checks itself show when ${back()}.</p></div>` : ''}</section>`;
+  if (!habits.length) return note;
+  return `${note}<section class="te-stack" aria-labelledby="hb-h"><div class="td-head"><h2 class="heading" id="hb-h">Habits</h2><span class="te-small te-soft">${habitsOld() ? longDay(date) : 'This week'}</span></div>${rows ? `<ul class="td-items">${rows}</ul>` : ''}${away ? `<div class="te-pad"><p class="te-small te-soft">The habits TopEnd checks itself show when ${back()}.</p></div>` : ''}</section>`;
 }
 
 // ---------- log ----------
@@ -260,7 +262,7 @@ function waitingHtml() {
   }
   if (S.failed === 'noZone') return topHtml() + `<section class="s1-note" aria-labelledby="f-h"><h2 id="f-h">No body data or targets.</h2><p class="te-small">Set up TopEnd again to see your day.</p><div class="te-row">${act('Set up', 'td-setup', ' te-btn--primary te-btn--small')}</div></section>` + unsentHtml();
   // Load again reads the habits too, so a failure of theirs is not said beside it.
-  if (S.failed) return topHtml() + `<section class="s1-note" aria-labelledby="f-h"><h2 id="f-h">${S.sel ? 'This' : 'Your'} day could not load.</h2><div class="te-row">${act('Load again', 'td-reload', ' te-btn--primary te-btn--small')}</div></section>` + unsentHtml() + (S.habits ? habitsHtml() : '') + logHtml();
+  if (S.failed) return topHtml() + `<section class="s1-note" aria-labelledby="f-h"><h2 id="f-h">${S.sel ? 'This' : 'Your'} day could not load.</h2><div class="te-row">${act('Load again', 'td-reload', ' te-btn--primary te-btn--small')}</div></section>` + unsentHtml() + habitsHtml('') + logHtml();
   return topHtml() + SKEL;
 }
 
@@ -366,13 +368,13 @@ async function load({whole = true} = {}) {
   if (got.day) s.older[got.day.date] = got.day;
 }
 
-// What an opening without a connection needs of the habits ticked by hand: the days wanted, and this week's ticks by date (R159).
-const storeHabits = () => pending.keepList({date: S.habits.today, zone: S.habits.zone, list: S.habits.habits.filter(h => h.measure === 'tick').map(h => ({id: h.id, text: h.text, days: h.week.want, ticks: h.week.days.flatMap((d, i) => d === 'held' ? [shift(h.week.from, i)] : [])}))}, pending.HABITS);
+// What an opening without a connection needs of the habits ticked by hand: the days wanted, how the week stands, and this week's ticks by date (R159).
+const storeHabits = () => pending.keepList({date: S.habits.today, zone: S.habits.zone, list: S.habits.habits.filter(h => h.measure === 'tick').map(h => ({id: h.id, text: h.text, days: h.week.want, state: h.week.state, ticks: h.week.days.flatMap((d, i) => d === 'held' ? [shift(h.week.from, i)] : [])}))}, pending.HABITS);
 
 function fromKept({date, zone: tz, list}) {
   const from = shift(date, -weekday(date));
-  return {today: date, zone: tz, seen: date, habits: list.map(({id, text, days, ticks}) => ({id, text, measure: 'tick', way: 'days', days, reason: null, tick: null,
-    week: {from, state: 'run', want: days, days: Array.from({length: WEEK}, (_, i) => shift(from, i)).map(d => ticks.includes(d) ? 'held' : d < date ? 'not' : 'open')}}))};
+  return {today: date, zone: tz, seen: date, habits: list.map(({id, text, days, state, ticks}) => ({id, text, measure: 'tick', way: 'days', days, reason: null, tick: null,
+    week: {from, state: state || 'run', want: days, days: Array.from({length: WEEK}, (_, i) => shift(from, i)).map(d => ticks.includes(d) ? 'held' : d < date ? 'not' : 'open')}}))};
 }
 
 // Read beside the days and drawn by itself, so neither waits for the other or fails with it.
@@ -548,14 +550,18 @@ function useSheet(e, use) {
 }
 
 // ---------- the list of what is not sent ----------
-async function sendLine(l) {
+// told collects what was said, so that the last words of several do not take the place of it.
+async function sendLine(l, told = []) {
   const s = S;
   await pending.send(l.about, ctx);
   await settle();
   if (S !== s) return false;
   const left = lineOf(l.about);
   if (left && !left.refused) return false;
-  if (!left) { if (l.kind === 'weigh') weigh.sent(ctx, l, deviceDay()); ctx.say(`Sent: ${whatOf(l)}.`); } else ctx.say(entryLine(left).no);
+  const sent = `Sent: ${whatOf(l)}.`;
+  if (left) ctx.say(entryLine(left).no);
+  else if (l.kind === 'weigh') told.push(weigh.sent(ctx, l, deviceDay(), `${sent} `));
+  else ctx.say(sent);
   return true;
 }
 
@@ -571,16 +577,16 @@ async function sendOne(id) {
 
 // Entries first. A meal needs its proposal checked, so the first one opens in the log screen.
 async function sendAll() {
-  const s = S;
+  const s = S, told = [];
   for (const l of entryLines().filter(x => !x.refused)) {
-    const answered = await sendLine(l);
+    const answered = await sendLine(l, told);
     if (S !== s) return;
     if (!answered) { render(); ctx.say(`Not sent. ${AWAY}`); return; }
   }
   const meal = S.lines.find(l => pending.MEALS.includes(l.kind)), no = entryLines().some(l => l.refused);
   if (meal && root.isConnected) { ctx.resend(meal.id); return; }
   render({focus: root.contains(document.activeElement)});
-  ctx.say(no ? 'Sent. Some were not accepted.' : 'Everything is sent.');
+  ctx.say([...told, no ? 'Sent. Some were not accepted.' : 'Everything is sent.'].join(' '));
   await refresh();
 }
 

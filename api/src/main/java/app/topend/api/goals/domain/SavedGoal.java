@@ -90,6 +90,12 @@ public record SavedGoal(String id, List<GoalVersion> versions, GoalVersion end) 
 		return List.copyOf(earlier);
 	}
 
+	/** The value its line starts at, of a number to keep the one that was sent, or null. */
+	public Double lineStart() {
+		Line line = rules().lines().getLast();
+		return line.keeps() ? latest().start() : (Double) line.on(line.from());
+	}
+
 	/** The goal as the rules of its status read it. */
 	public Goal rules() {
 		return new Goal(measured().measure(), this.versions.stream().map(GoalVersion::line).toList());

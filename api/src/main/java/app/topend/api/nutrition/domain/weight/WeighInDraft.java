@@ -12,8 +12,11 @@ import app.topend.api.device.Refused;
  *
  * @param movedFrom the date it had before, when the owner changed the date
  * @param ageMs how long ago it was made
+ * @param unanswered whether {@code after} names a record of this device that never got an answer, so it
+ * may not have arrived
  */
-public record WeighInDraft(String id, String after, LocalDate date, Double kg, LocalDate movedFrom, Long ageMs) {
+public record WeighInDraft(String id, String after, LocalDate date, Double kg, LocalDate movedFrom, Long ageMs,
+		Boolean unanswered) {
 
 	static final double MIN_KG = 30;
 
@@ -25,15 +28,17 @@ public record WeighInDraft(String id, String after, LocalDate date, Double kg, L
 		movedFrom = Objects.equals(movedFrom, date) ? null : movedFrom;
 	}
 
-	/** Whether {@code saved}, found under this id, is this weigh-in, sent before. */
-	public boolean repeats(WeighIn saved) {
-		return !saved.removed() && saved.date().equals(this.date) && saved.kg().equals(this.kg)
-				&& Objects.equals(saved.movedFrom(), this.movedFrom);
+	/** Whether {@code there}, found under this id, is this weigh-in, sent before. */
+	public boolean repeats(WeighIn there, WeighIns saved) {
+		return !there.removed() && there.date().equals(this.date) && there.kg().equals(this.kg)
+				&& (Objects.equals(there.movedFrom(), this.movedFrom)
+						|| there.movedFrom() == null && saved.hasFreed(this.after, this.movedFrom));
 	}
 
 	/**
-	 * The record to save. One kept on a device through an erase, or about a weigh-in that was removed or
-	 * moved since, is refused with {@link Refused#GONE} (R152).
+	 * The record to save. One kept on a device through an erase, one about a weigh-in that was erased,
+	 * removed or moved since, and one made before its date was freed, is refused with
+	 * {@link Refused#GONE} (R152).
 	 */
 	public WeighIn weighIn(WeighIns saved, LocalDate today, Instant now, String author) {
 		if (this.date == null || this.date.getYear() < FIRST_YEAR) {
@@ -46,12 +51,18 @@ public record WeighInDraft(String id, String after, LocalDate date, Double kg, L
 			throw new Refused("ahead");
 		}
 		Instant madeAt = DeviceRecord.made(now, this.ageMs);
-		if (madeAt.isBefore(saved.firstProfileSavedAt()) || saved.isFreed(this.date, this.after)
-				|| (this.movedFrom != null && !saved.stands(this.movedFrom))) {
+		LocalDate freed = saved.hasFreed(this.after, this.movedFrom) ? null : this.movedFrom;
+		boolean erased = this.after != null && !saved.knows(this.after) && !Boolean.TRUE.equals(this.unanswered);
+		if (madeAt.isBefore(saved.firstProfileSavedAt()) || erased || saved.isFreed(this.date, this.after)
+				|| (freed != null && !saved.stands(freed))) {
 			throw new Refused(Refused.GONE);
 		}
-		return new WeighIn(this.id, this.after, this.date, this.kg, this.movedFrom, false, madeAt, author,
+		WeighIn next = new WeighIn(this.id, this.after, this.date, this.kg, freed, false, madeAt, author,
 				saved.nextSavedAt(now));
+		if (!saved.with(next).stands(this.date)) {
+			throw new Refused(Refused.GONE);
+		}
+		return next;
 	}
 
 }

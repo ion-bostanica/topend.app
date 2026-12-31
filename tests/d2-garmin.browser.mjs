@@ -125,6 +125,8 @@ async function shot(browser, state, width, scheme, side) {
   }
 }
 
+// Step 5 renamed the tab Sleep & training to Body after this was drawn; only that one sentence reads differently.
+const RENAMED = new Map([['As Garmin shows it. TopEnd reminds you in Settings and on Sleep & training.', 'As Garmin shows it. TopEnd reminds you in Settings and under Body.']]);
 const PX = /^-?\d+(\.\d+)?px$/;
 const equal = (k, a) => k === a || (PX.test(k) && PX.test(a) && Math.abs(parseFloat(k) - parseFloat(a)) <= 0.5);
 
@@ -134,7 +136,8 @@ function diff(drawn, built, sized, where) {
   if (at >= 0 || drawn.length !== built.length) return [`${where}: ${drawn.length} elements drawn, ${built.length} built, apart from #${at}: drawn ${drawn[at]?.name} "${drawn[at]?.text}", built ${built[at]?.name} "${built[at]?.text}"`];
   return drawn.flatMap((k, i) => {
     const a = built[i], out = [];
-    for (const f of ['text', 'value', 'state']) if (k[f] !== a[f]) out.push(`${f} drawn="${k[f]}" built="${a[f]}"`);
+    const words = {...k, text: RENAMED.get(k.text) ?? k.text};
+    for (const f of ['text', 'value', 'state']) if (words[f] !== a[f]) out.push(`${f} drawn="${words[f]}" built="${a[f]}"`);
     for (const p of PROPS) if (!equal(k.style[p], a.style[p])) out.push(`${p} drawn=${k.style[p]} built=${a.style[p]}`);
     if (sized) for (const p of ['width', 'height']) if (Math.abs(k.box[p] - a.box[p]) > 1) out.push(`${p} drawn=${k.box[p]} built=${a.box[p]}`);
     return out.map(text => `${where} #${i} ${k.name}: ${text}`);

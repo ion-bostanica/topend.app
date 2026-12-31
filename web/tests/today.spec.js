@@ -607,7 +607,7 @@ test('today-offline: opened without a connection the hand habits come from the k
   service.habits.at(-1).week.days[2] = 'open';
   service.habits.at(-1).week.count = 2;
   await openHabitsOffline(page);
-  expect((await keptHabits(page)).list).toEqual([{id: 'phone', text: PHONE, days: 6, ticks: ['2026-12-21', '2026-12-22']}]);
+  expect((await keptHabits(page)).list).toEqual([{id: 'phone', text: PHONE, days: 6, state: 'run', ticks: ['2026-12-21', '2026-12-22']}]);
   await page.reload();
   await expect(habits(page).locator('h3')).toHaveText([PHONE]);
   await expect(habits(page)).toContainText('The habits TopEnd checks itself show when you’re back online.');
@@ -819,4 +819,70 @@ test('signed out while a mark is being sent: the day goes, the mark stays on the
   await expect(page.locator('.s1-in')).toBeVisible();
   expect(await held(page)).toHaveLength(1);
   expect(await keptList(page)).toBeNull();
+});
+
+test('habits that could not be read again say so beside those from before; without a connection they do not (R157)', async ({page}) => {
+  const service = await setup(page, {habits: HABITS.habits}), failure = part(page).getByRole('heading', {name: 'Habits could not load.'});
+  await openToday(page);
+  await expect(habits(page)).toBeVisible();
+  await expect(failure).toHaveCount(0);
+  service.readHabits = route => json(route, 503, {});
+  await tab(page, 'More').click();
+  await tab(page, 'Today').click();
+  await expect(failure).toBeVisible();
+  await expect(phone(page)).toBeVisible();
+  await offline(page);
+  await expect(page.locator('.s1-off')).toBeVisible();
+  await expect(phone(page)).toBeVisible();
+  await expect(failure).toHaveCount(0);
+  await expect(button(page, 'Load again')).toHaveCount(0);
+  const {habitReads} = service;
+  await offline(page, false);
+  await expect(failure).toBeVisible();
+  await expect.poll(() => service.habitReads).toBeGreaterThan(habitReads);
+  service.readHabits = null;
+  await button(page, 'Load again').click();
+  await expect(failure).toHaveCount(0);
+  await expect(phone(page)).toBeVisible();
+});
+
+for (const [state, words] of [['missed', '1 of 6 days, this week can’t be kept any more'], ['none', '1 of 6 days in this first week']]) {
+  test(`a week that is lost reads the same from the kept list: ${state} (R159)`, async ({page}) => {
+    const service = await setup(page, {habits: HABITS.habits, now: '2026-12-27T12:20:00Z', change: a => { a.today = '2026-12-27'; }});
+    Object.assign(service.habits.at(-1).week, {state, count: 1, left: 1, days: ['held', 'not', 'not', 'not', 'not', 'not', 'open']});
+    await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'onLine', {get: () => !window.name.includes('off'), configurable: true}));
+    await openToday(page);
+    await expect(row(page, PHONE)).toContainText(words);
+    await expect.poll(async () => (await keptHabits(page))?.date).toBe('2026-12-27');
+    await page.evaluate(() => { window.name = 'off'; });
+    await page.reload();
+    await expect(row(page, PHONE)).toContainText(words);
+  });
+}
+
+test('a waiting weight sent from the list: that it was sent and the changed days are both said (R130)', async ({page}) => {
+  const service = await setup(page);
+  let answer = [503, {}];
+  await page.route('**/api/nutrition/weigh-ins', route => route.request().method() === 'GET' ? json(route, 200, []) : json(route, ...answer));
+  await openToday(page);
+  const keep = async () => {
+    answer = [503, {}];
+    await button(page, 'Log weight').click();
+    await page.getByLabel('Weight in kg').fill('79.6');
+    await page.getByLabel('Day', {exact: true}).fill('2026-12-20');
+    await page.getByRole('dialog').getByRole('button', {name: 'Save', exact: true}).click();
+    await expect(unsent(page)).toContainText('Weight, 79.6 kg, Sun 20 Dec');
+    answer = [201, {id: 'x', changed: [{from: '2026-12-20', to: '2026-12-22'}]}];
+  };
+  const both = /Sent: Weight, 79\.6 kg, Sun 20 Dec\. Weight saved\. Food targets from Sun 20 Dec to Tue 22 Dec changed with it\./;
+  await keep();
+  await button(page, 'Send Weight, 79.6 kg, Sun 20 Dec').click();
+  await expect(live(page)).toHaveText(both);
+  await keep();
+  service.next = route => json(route, 503, {});
+  await done(page, 'Vitamin B12').click();
+  await expect(unsent(page).locator('.s1-row')).toHaveCount(2);
+  service.next = null;
+  await button(page, 'Send all 2').click();
+  await expect(live(page)).toHaveText(new RegExp(`${both.source} Everything is sent\\.$`));
 });
