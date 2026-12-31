@@ -57,7 +57,7 @@ class MongoWeighInStoreTest {
 	}
 
 	private static WeighInDraft draft(String id, LocalDate date, double kg, LocalDate movedFrom) {
-		return new WeighInDraft(id, null, date, kg, movedFrom, 0L, null);
+		return new WeighInDraft(id, null, date, kg, movedFrom, 0L, null, null);
 	}
 
 	@Test

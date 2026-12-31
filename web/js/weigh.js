@@ -54,7 +54,7 @@ export function sent(ctx, l, today, before = '') {
 }
 
 pending.sendsWith(['weigh'], {
-  request: l => [WEIGH_INS, {id: l.id, after: l.after, date: l.detail.date, kg: l.state.kg, movedFrom: l.state.movedFrom, ...(l.doubt && {unanswered: true}), ageMs: Math.max(0, Date.now() - Date.parse(l.takenAt))}],
+  request: l => [WEIGH_INS, {id: l.id, after: l.after, date: l.detail.date, kg: l.state.kg, movedFrom: l.state.movedFrom, ...(l.state.movedFrom && l.detail.moved && {moved: l.detail.moved}), ...(l.doubt && {unanswered: true}), ageMs: Math.max(0, Date.now() - Date.parse(l.takenAt))}],
   took: (l, answer, ctx) => {
     changed.set(l.detail.date, answer?.changed || []);
     ctx.wrote();

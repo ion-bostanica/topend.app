@@ -14,9 +14,11 @@ import app.topend.api.device.Refused;
  * @param ageMs how long ago it was made
  * @param unanswered whether {@code after} names a record of this device that never got an answer, so it
  * may not have arrived
+ * @param moved the id of the weigh-in that stood on {@code movedFrom} when the owner moved it; null when
+ * the app does not say
  */
 public record WeighInDraft(String id, String after, LocalDate date, Double kg, LocalDate movedFrom, Long ageMs,
-		Boolean unanswered) {
+		Boolean unanswered, String moved) {
 
 	static final double MIN_KG = 30;
 
@@ -36,7 +38,7 @@ public record WeighInDraft(String id, String after, LocalDate date, Double kg, L
 		return !there.removed() && there.date().equals(this.date) && there.kg().equals(this.kg)
 				&& (Objects.equals(there.movedFrom(), this.movedFrom)
 						|| there.movedFrom() == null
-								&& saved.before(there).hasFreed(this.after, this.movedFrom, this.date));
+								&& saved.before(there).hasFreed(this.after, this.movedFrom, this.date, this.moved));
 	}
 
 	/**
@@ -55,10 +57,12 @@ public record WeighInDraft(String id, String after, LocalDate date, Double kg, L
 			throw new Refused("ahead");
 		}
 		Instant madeAt = DeviceRecord.made(now, this.ageMs);
-		LocalDate freed = saved.hasFreed(this.after, this.movedFrom, this.date) ? null : this.movedFrom;
+		boolean hasFreed = saved.hasFreed(this.after, this.movedFrom, this.date, this.moved);
+		LocalDate freed = hasFreed ? null : this.movedFrom;
+		boolean goneSince = hasFreed && !saved.knows(this.after) && !saved.stands(this.date);
 		boolean erased = this.after != null && !saved.knows(this.after) && !Boolean.TRUE.equals(this.unanswered);
-		if (madeAt.isBefore(saved.firstProfileSavedAt()) || erased || saved.isFreed(this.date, this.after)
-				|| (freed != null && !saved.stands(freed))) {
+		if (madeAt.isBefore(saved.firstProfileSavedAt()) || erased || goneSince
+				|| saved.isFreed(this.date, this.after) || (freed != null && !saved.stands(freed))) {
 			throw new Refused(Refused.GONE);
 		}
 		WeighIn next = new WeighIn(this.id, this.after, this.date, this.kg, freed, false, madeAt, author,

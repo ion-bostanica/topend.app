@@ -165,10 +165,12 @@ public final class WeighIns {
 
 	/**
 	 * Whether the record {@code id}, or one it came after, took its weight off {@code date} already. When
-	 * one of them never arrived the rest can't be followed; then it did if what freed the date is a move
-	 * to {@code to}, where a weight still stands.
+	 * one of them never arrived the rest can't be followed; then it did if a move from {@code date} to
+	 * {@code to} arrived and the date is still free because of it, or has another weight than {@code moved}.
+	 *
+	 * @param moved the weigh-in that stood on {@code date} when the device moved it; null when not told
 	 */
-	boolean hasFreed(String id, LocalDate date, LocalDate to) {
+	boolean hasFreed(String id, LocalDate date, LocalDate to, String moved) {
 		if (date == null) {
 			return false;
 		}
@@ -183,7 +185,14 @@ public final class WeighIns {
 			record = find(next);
 		}
 		boolean lost = next != null && !knows(next);
-		return lost && !stands(date) && stands(to) && wasMoved(date, to);
+		if (!lost) {
+			return false;
+		}
+		if (stands(date)) {
+			return !this.standing.get(date).id().equals(moved)
+					&& this.records.stream().anyMatch(weighIn -> moves(weighIn, date, to));
+		}
+		return wasMoved(date, to);
 	}
 
 	/** Whether the record that counts on {@code date} moved its weight to {@code to}. */
@@ -192,8 +201,12 @@ public final class WeighIns {
 			.counting(this.records.stream()
 				.filter(weighIn -> date.equals(weighIn.date()) || date.equals(weighIn.movedFrom()))
 				.toList())
-			.filter(weighIn -> date.equals(weighIn.movedFrom()) && weighIn.weighs(to))
+			.filter(weighIn -> moves(weighIn, date, to))
 			.isPresent();
+	}
+
+	private static boolean moves(WeighIn weighIn, LocalDate date, LocalDate to) {
+		return date.equals(weighIn.movedFrom()) && weighIn.weighs(to);
 	}
 
 	/** Whether {@code after} names a weight of the date that was removed or moved away since. */
