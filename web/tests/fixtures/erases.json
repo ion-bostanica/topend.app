@@ -5,7 +5,7 @@
     "erasedAt": "2026-12-21T18:40:00Z",
     "deleteAt": "2026-12-28T18:40:00Z",
     "state": "waiting",
-    "added": { "plans": [], "bodyData": false, "meals": 2, "days": 0, "goals": [], "habits": [] }
+    "added": { "plans": [], "bodyData": false, "meals": 2, "days": 0, "goals": [], "habits": [], "privateEntries": 0 }
   },
   {
     "id": "c1f4a7d2-3f0b-4b3e-8d5c-2b9e61c0a4d8",
@@ -13,7 +13,7 @@
     "erasedAt": "2026-12-22T07:15:00Z",
     "deleteAt": "2026-12-29T07:15:00Z",
     "state": "waiting",
-    "added": { "plans": ["Vitamin D", "Evening care"], "bodyData": true, "meals": 2, "days": 0, "goals": [], "habits": [] }
+    "added": { "plans": ["Vitamin D", "Evening care"], "bodyData": true, "meals": 2, "days": 0, "goals": [], "habits": [], "privateEntries": 0 }
   },
   {
     "id": "e7d2b9a4-51c8-4f6d-a0be-93c47f1d2e60",
@@ -21,6 +21,14 @@
     "erasedAt": "2026-12-23T08:15:00Z",
     "deleteAt": "2026-12-30T08:15:00Z",
     "state": "waiting",
-    "added": { "plans": [], "bodyData": false, "meals": 0, "days": 0, "goals": ["Body weight"], "habits": ["Yoga"] }
+    "added": { "plans": [], "bodyData": false, "meals": 0, "days": 0, "goals": ["Body weight"], "habits": ["Yoga"], "privateEntries": 0 }
+  },
+  {
+    "id": "0c9e4d17-83fa-4b26-9d70-5a1be8c3f264",
+    "part": "dependency",
+    "erasedAt": "2026-12-23T09:15:00Z",
+    "deleteAt": "2026-12-30T09:15:00Z",
+    "state": "waiting",
+    "added": { "plans": [], "bodyData": false, "meals": 0, "days": 0, "goals": [], "habits": [], "privateEntries": 3 }
   }
 ]

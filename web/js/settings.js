@@ -195,7 +195,7 @@ function waitHtml() {
 }
 
 function privacyHtml() {
-  return `<section class="blk" aria-labelledby="pd-h"><h2 class="heading" id="pd-h">Your data</h2><p class="te-small te-soft">Export every record and photo in one zip, or erase meals, targets, medication and care, sleep and training, goals and habits, or everything. You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} Medication, care, sleep, training, goals, habits and weigh-ins are not sent to them. Your Garmin key is not in the export.</p><p class="te-small te-soft">The export shows everything in readable form. Keep the file safe.</p>`
+  return `<section class="blk" aria-labelledby="pd-h"><h2 class="heading" id="pd-h">Your data</h2><p class="te-small te-soft">Export every record and photo in one zip, or erase meals, targets, medication and care, sleep and training, goals and habits, dependency tracking, or everything. You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} Medication, care, sleep, training, goals, habits, weigh-ins and dependency tracking are not sent to them. Your Garmin key is not in the export.</p><p class="te-small te-soft">The export shows everything in readable form, what you track under Dependency tracking too. Keep the file safe.</p>`
     + `<div class="te-row">${btn('Export my data', 'se-export')}${btn('Erase my data', 'se-erase', ' te-btn--danger')}</div></section>` + lateHtml() + waitHtml();
 }
 
@@ -381,11 +381,12 @@ const SLEEP_GO = 'every night with its recovery measures and every activity from
 const GOALS_GO = 'every goal and habit with its earlier versions, the numbers you logged, your ticks and the sessions you added';
 const PART = {
   meals: {name: 'Meals', ask: 'Erase your meals?', go: 'Erase meals', gone: MEALS_GO, stay: 'Your targets, medication, care, sleep and training stay.'},
-  targets: {name: 'Targets', ask: 'Erase your targets?', go: 'Erase targets', gone: TARGETS_GO, stay: 'Your meals, medication, care, sleep, training, goals and habits stay. TopEnd asks for your body data and your weight again before it opens, and syncs with Garmin only after that.'},
+  targets: {name: 'Targets', ask: 'Erase your targets?', go: 'Erase targets', gone: TARGETS_GO, stay: 'Your meals, medication, care, sleep, training, goals, habits and dependency tracking stay. TopEnd asks for your body data and your weight again before it opens, and syncs with Garmin only after that.'},
   care: {name: 'Medication and care', ask: 'Erase medication and care?', go: 'Erase medication and care', gone: CARE_GO, stay: 'Your meals, targets, sleep and training stay.'},
   sleep: {name: 'Sleep and training', ask: 'Erase sleep and training?', go: 'Erase sleep and training', gone: SLEEP_GO, stay: 'The sync stops until you start it again. Past calorie targets use the planned training again. Garmin keeps its own copy. Your meals, targets, medication and care stay.'},
   goals: {name: 'Goals and habits', ask: 'Erase your goals and habits?', go: 'Erase goals and habits', gone: GOALS_GO, stay: 'Your meals, targets, medication, care, sleep and training stay. Your weigh-ins belong to your targets and stay too.'},
-  all: {name: 'Everything', ask: 'Erase all your data?', go: 'Erase everything', gone: 'every meal, AI proposal and meal photo, your body data, weigh-ins and settings, every plan, routine and mark, every night and activity, and every goal and habit', stay: 'The sync stops, and your Garmin key is deleted at once: an undo does not bring it back. Encrypted backups keep the key, normally for seven days. Garmin keeps its own copy of your data.'},
+  dependency: {name: 'Dependency tracking', ask: 'Erase dependency tracking?', go: 'Erase dependency tracking', gone: 'everything you track there, with every use you logged', stay: 'Your meals, targets, medication, care, sleep and training stay. Your goals and habits stay too.'},
+  all: {name: 'Everything', ask: 'Erase all your data?', go: 'Erase everything', gone: 'every meal, AI proposal and meal photo, your body data, weigh-ins and settings, every plan, routine and mark, every night and activity, every goal and habit, and everything under Dependency tracking', stay: 'The sync stops, and your Garmin key is deleted at once: an undo does not bring it back. Encrypted backups keep the key, normally for seven days. Garmin keeps its own copy of your data.'},
 };
 const PARTS = Object.entries(PART).map(([part, {name}]) => [part, name]);
 const SEVEN_DAYS = 7 * 86400000;
@@ -396,6 +397,7 @@ const DISCARDED = 'Entries of this kind that are not sent yet are discarded on t
 const UNSENT = {
   targets: DISCARDED,
   goals: DISCARDED,
+  dependency: DISCARDED,
   care: `Marks not sent yet are deleted from this device at once, and an undo does not bring them back. ${MEAL_STAYS}`,
   all: `${DISCARDED} An undo does not bring them back. ${MEAL_STAYS}`,
 };
@@ -403,7 +405,8 @@ const unsentText = part => UNSENT[part] || 'What is not sent yet stays on this d
 const KINDS = {meals: ['meal', 'meals'], mealVersions: ['meal version', 'meal versions'], proposals: ['AI proposal', 'AI proposals'], photos: ['photo', 'photos'], profile: ['body data version', 'body data versions'], settings: ['settings version', 'settings versions'], weighIns: ['weigh-in', 'weigh-ins'],
   planVersions: ['plan version', 'plan versions'], careMarks: ['mark', 'marks'], careUses: ['logged use', 'logged uses'],
   watchDays: ['day', 'days'], activities: ['activity', 'activities'],
-  goalVersions: ['goal version', 'goal versions'], goalNumbers: ['typed number', 'typed numbers'], goalOrders: ['saved order', 'saved orders'], habitVersions: ['habit version', 'habit versions'], habitTicks: ['tick', 'ticks'], habitSessions: ['added session', 'added sessions']};
+  goalVersions: ['goal version', 'goal versions'], goalNumbers: ['typed number', 'typed numbers'], goalOrders: ['saved order', 'saved orders'], habitVersions: ['habit version', 'habit versions'], habitTicks: ['tick', 'ticks'], habitSessions: ['added session', 'added sessions'],
+  trackVersions: ['track version', 'track versions'], trackUses: ['private entry', 'private entries']};
 const running = {export: false, erase: false};
 let dialog = null;
 
@@ -568,7 +571,7 @@ async function undo(erase) {
   if (done) {
     const still = (list || erases.list || []).filter(e => e.id !== erase.id).map(e => PART[e.part].name.toLowerCase());
     ctx.undone(erase.part);
-    const back = await garmin.undoneText(erase.part) || `${erase.part === 'all' ? 'Everything is' : `${PART[erase.part].name} are`} back.`;
+    const back = await garmin.undoneText(erase.part) || `${PART[erase.part].name} ${['all', 'dependency'].includes(erase.part) ? 'is' : 'are'} back.`;
     tell('erase', 'Undone', `${back}${still.length ? ` Still erased: ${and([...new Set(still)])}.` : ''}`, true);
   } else if (now && now.state === 'waiting') tell('erase', 'Not undone', 'The records are still erased. Try again.', true);
   else if (now || status === 202) tell('erase', ...STUCK[now ? now.state : 'undoing'], true);
@@ -593,13 +596,14 @@ const deleteNow = erase => moving(async () => {
 
 const daysText = days => `Since the erase TopEnd has fetched ${n(days)} ${days === 1 ? 'day' : 'days'} from Garmin again. For ${days === 1 ? 'that day' : 'those days'} the newer record stays.`;
 
-function addedText({plans = [], bodyData = false, meals = 0, days = 0, goals = [], habits = []}) {
+function addedText({plans = [], bodyData = false, meals = 0, days = 0, goals = [], habits = [], privateEntries = 0}) {
   const own = [...goals, ...habits], what = [goals.length && 'goals', habits.length && 'habits'].filter(Boolean).join(' and ');
   return [
     bodyData ? 'Your newer body data keeps counting for your targets. The earlier values come back in the history.' : '',
     plans.length ? `The erased plans come back beside ${and(plans.map(esc))}. If one of them is the same medication or supplement, Today lists it twice: stop or remove one.` : '',
     own.length ? `The erased ${what} come back beside ${and(own.map(esc))}. If one of them is the same, Goals lists it twice: end or remove one.` : '',
     meals ? `${n(meals)} ${meals === 1 ? 'meal was' : 'meals were'} logged since, and ${meals === 1 ? 'it stays' : 'they stay'}.` : '',
+    privateEntries ? `${n(privateEntries)} private ${privateEntries === 1 ? 'entry was' : 'entries were'} added since, and ${privateEntries === 1 ? 'it stays' : 'they stay'}.` : '',
     days ? daysText(days) : '',
   ].filter(Boolean);
 }

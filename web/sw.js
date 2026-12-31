@@ -11,6 +11,8 @@ const SHELL = [
   '/js/sleep.js',
   '/js/goals.js',
   '/js/goal-forms.js',
+  '/js/dependency.js',
+  '/js/track-form.js',
   '/js/care.js',
   '/js/log.js',
   '/js/nutrition.js',

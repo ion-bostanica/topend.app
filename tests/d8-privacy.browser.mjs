@@ -22,6 +22,12 @@ const STATES = {
   toast: ['.te-toast--done', '.te-toast--done strong', '.te-toast--done .te-small', '.te-toast--done .te-link'],
 };
 
+// The parts of step 5: the state of the kit, the part the app erases, and what it answers.
+const ERASES = [
+  ['erase-goals', 'goals', {goalVersions: 2, habitVersions: 3}],
+  ['erase-track', 'dependency', {trackVersions: 2, trackUses: 5}],
+];
+
 const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: 'Europe/Berlin', author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
 const CURRENT = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: {plannedActivityKcal: 600, proteinGPerKg: 2, fatGPerKg: 1}, easy: {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 1},
   rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 1}, week: ['hard', 'easy', 'hard', 'easy', 'rest', 'hard', 'rest'], goalPhase: 'staySteady', phaseShares: {loseFat: -0.2, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
@@ -51,10 +57,10 @@ function signature([parts, props, swap]) {
 
 const grab = (page, state, swap = ['', '']) => page.evaluate(signature, [STATES[state], PROPS, swap]);
 
-async function kitStates(browser, width, scheme) {
+async function kitStates(browser, width, scheme, [drawn]) {
   const page = await browser.newPage({viewport: {width, height: 900}, colorScheme: scheme, reducedMotion: 'reduce'});
   const sig = {};
-  await page.goto(`${KIT}#erase-goals.${scheme}`);
+  await page.goto(`${KIT}#${drawn}.${scheme}`);
   await page.waitForSelector('html[data-ready="1"]');
   await page.evaluate(() => document.fonts.ready);
   sig.data = await grab(page, 'data', [DATA, KIT_DATA]);
@@ -68,7 +74,7 @@ async function kitStates(browser, width, scheme) {
   return sig;
 }
 
-async function appStates(browser, width, scheme) {
+async function appStates(browser, width, scheme, [, part, erased]) {
   const context = await browser.newContext({viewport: {width, height: 900}, colorScheme: scheme, reducedMotion: 'reduce', serviceWorkers: 'block'});
   const page = await context.newPage();
   const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
@@ -79,8 +85,9 @@ async function appStates(browser, width, scheme) {
   await page.route('**/api/nutrition/targets?*', route => json(route, 200, []));
   await page.route('**/api/nutrition/days?*', route => json(route, 200, []));
   await page.route('**/api/habits/today', route => json(route, 200, {today: '2026-12-23', zone: 'Europe/Berlin', habits: []}));
+  await page.route('**/api/dependency/places', route => json(route, 200, []));
   await page.route('**/api/nutrition/ai-error', route => json(route, 200, {photo: {count: 0}, typed: {count: 0}}));
-  await page.route('**/api/nutrition/data/**', route => json(route, 200, {erased: {goalVersions: 2, habitVersions: 3}}));
+  await page.route('**/api/nutrition/data/**', route => json(route, 200, {erased}));
   const sig = {};
   await page.goto(APP + '/');
   await page.locator('nav[aria-label="Main"]').filter({visible: true}).getByRole('button', {name: 'More'}).click();
@@ -89,7 +96,7 @@ async function appStates(browser, width, scheme) {
   await page.evaluate(() => document.fonts.ready);
   sig.data = await grab(page, 'data');
   await page.locator('[data-act="se-erase"]').click();
-  await page.locator('#er-part-goals').check();
+  await page.locator(`#er-part-${part}`).check();
   await page.locator('[data-act="er-next"]').click();
   await page.waitForSelector('[data-act="er-go"]');
   sig.sheet = await grab(page, 'sheet');
@@ -117,10 +124,10 @@ let failures = [];
 const browser = await chromium.launch();
 try {
   await Promise.all([waitFor(APP + '/index.html'), waitFor(KIT)]);
-  for (const width of WIDTHS) for (const scheme of SCHEMES) {
-    const [kit, app] = [await kitStates(browser, width, scheme), await appStates(browser, width, scheme)];
+  for (const width of WIDTHS) for (const scheme of SCHEMES) for (const erase of ERASES) {
+    const [kit, app] = [await kitStates(browser, width, scheme, erase), await appStates(browser, width, scheme, erase)];
     for (const state of Object.keys(STATES)) {
-      const where = `${state} @${width} ${scheme}`;
+      const where = `${state} ${erase[0]} @${width} ${scheme}`;
       const d = diff(kit[state], app[state], state, where);
       console.log(`${d.length ? 'FAIL' : 'ok  '} ${where}`);
       failures = failures.concat(d);

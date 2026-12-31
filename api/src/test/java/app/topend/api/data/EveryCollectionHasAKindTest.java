@@ -16,6 +16,10 @@ import app.topend.api.data.application.port.in.DataUseCase.Part;
 import app.topend.api.data.application.port.in.EraseUseCase;
 import app.topend.api.data.application.port.out.Records;
 import app.topend.api.data.application.port.out.Records.Kind;
+import app.topend.api.dependency.adapter.out.profile.DependencyOwnerZone;
+import app.topend.api.dependency.application.DependencyService;
+import app.topend.api.dependency.domain.TrackDraft;
+import app.topend.api.dependency.domain.UseDraft;
 import app.topend.api.goals.adapter.out.profile.GoalsOwnerZone;
 import app.topend.api.goals.application.GoalsService;
 import app.topend.api.goals.application.HabitsService;
@@ -66,7 +70,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DataMongoTest(includeFilters = @Filter(type = FilterType.ASSIGNABLE_TYPE, classes = Records.class))
 @Import({ MongoContainerConfig.class, ConsumptionService.class, TargetsService.class, SavedBodyWeight.class,
 		WeighInsService.class, RecordedTraining.class, MongoSyncStateStore.class, SyncGate.class, SyncControl.class,
-		WatchRecords.class, SyncEraseSteps.class, GoalsService.class, HabitsService.class, GoalsOwnerZone.class })
+		WatchRecords.class, SyncEraseSteps.class, GoalsService.class, HabitsService.class, GoalsOwnerZone.class,
+		DependencyService.class, DependencyOwnerZone.class })
 class EveryCollectionHasAKindTest {
 
 	static final String OWNER = "owner-sub";
@@ -96,6 +101,9 @@ class EveryCollectionHasAKindTest {
 	HabitsService habits;
 
 	@Autowired
+	DependencyService dependency;
+
+	@Autowired
 	SyncGate gate;
 
 	@Autowired
@@ -119,7 +127,8 @@ class EveryCollectionHasAKindTest {
 
 		assertThat(collections()).contains("meals", "meal_versions", "proposals", "photos", "profile_versions",
 				"target_settings", "weigh_ins", "wearable_days", "wearable_activities", "goal_versions", "goal_orders",
-				"goal_numbers", "habit_versions", "habit_ticks", "habit_sessions", WITHOUT_KIND);
+				"goal_numbers", "habit_versions", "habit_ticks", "habit_sessions", "track_versions",
+				"track_uses", WITHOUT_KIND);
 		everyCollectionHasOneKind();
 		EraseService erases = new EraseService(this.stores, List.of(this.syncSteps),
 				new MongoEraseLedger(this.mongo), new MongoErasedRecords(this.mongo), new MarkerBackupEraser(""));
@@ -196,6 +205,7 @@ class EveryCollectionHasAKindTest {
 		this.weighIns.save(new WeighInDraft("w-1", null, yesterday, 79.0, null, 0L, null), OWNER).block();
 		this.weighIns.remove(yesterday, "w-2", OWNER).block();
 		saveGoalsAndHabits(yesterday);
+		saveTrack();
 		LocalDate day = LocalDate.of(2026, 12, 27);
 		Instant start = Instant.parse("2026-12-27T08:00:00Z");
 		this.sync.connect(new WatchKey("key"), day.plusYears(1), day).block();
@@ -225,6 +235,13 @@ class EveryCollectionHasAKindTest {
 			.block();
 		this.habits.session("y", new EntryDraft("s-1", null, null, yesterday, null, 45.0, null, null, 0L), OWNER)
 			.block();
+	}
+
+	private void saveTrack() {
+		this.dependency
+			.create("a", "a-1", new TrackDraft("stop", "Cigarettes", null, null, null, null, null), OWNER)
+			.block();
+		this.dependency.use("a", new UseDraft("a-u", null, null, 0L, Instant.now(), null, null), OWNER).block();
 	}
 
 }

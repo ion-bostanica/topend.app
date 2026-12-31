@@ -25,12 +25,13 @@ const NOTE = '.s1-main > .s1-note, .s1-main > .s1-note *';
 // Since 2026-12-23 (docs/design/2026-12-23-laptop-layouts) the second button in a note stands on the ground colour.
 const changed = (name, prop) => name === 'button.te-btn.te-btn--small' && prop === 'background-color';
 const SHEET = '.te-sheet h2, .te-sheet .s1-mail, .te-sheet button';
-// tab: the part of the app that is open; drawn: the state of the step 5 kit, or of the step 1 kit for a note or the sheet.
+// tab: the part of the app that is open; band: the screen opened from More; drawn: the state of the step 5 kit, or of the step 1 kit for a note or the sheet.
 const STATES = {
   nutrition: {drawn: 'nutrition', tab: 'Nutrition', parts: MENU, sized: true},
   body: {drawn: 'body', tab: 'Body', parts: MENU, sized: true},
   goals: {drawn: 'goals', tab: 'Goals', parts: MENU, sized: true},
   more: {drawn: 'more', tab: 'More', parts: MENU, sized: true},
+  track: {drawn: 'track', tab: 'More', band: 'dependency', parts: MENU, sized: true},
   offline: {drawn: 'offline', tab: 'Goals', parts: MENU, sized: true},
   unreachable: {note: 'unreachable', parts: NOTE},
   install: {note: 'install', parts: NOTE},
@@ -79,7 +80,7 @@ async function openKit(page, {drawn, note}, width, scheme, state) {
   if (state === 'account') await page.locator('.s1-who').filter({visible: true}).first().click();
 }
 
-async function openApp(page, {tab}, state) {
+async function openApp(page, {tab, band}, state) {
   const json = (route, body, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
   await page.addInitScript(email => { localStorage.setItem('topend.signedIn', '1'); localStorage.setItem('topend.email', email); }, OWNER);
   await page.route('**/api/**', route => json(route, {}, 404));
@@ -92,6 +93,10 @@ async function openApp(page, {tab}, state) {
     const button = page.locator('nav[aria-label="Main"]').filter({visible: true}).getByRole('button', {name: tab, exact: true});
     await button.click();
     await page.locator('nav [aria-current="page"]', {hasText: tab}).filter({visible: true}).waitFor();
+  }
+  if (band) {
+    await page.locator(`.mo-grid [data-id="${band}"]`).click();
+    await page.waitForSelector('#dp-part');
   }
   if (state === 'install') await page.evaluate(() => { const e = new Event('beforeinstallprompt', {cancelable: true}); e.prompt = async () => {}; e.userChoice = Promise.resolve({outcome: 'dismissed'}); dispatchEvent(e); });
   if (state === 'account') await page.locator('.s1-who').filter({visible: true}).first().click();

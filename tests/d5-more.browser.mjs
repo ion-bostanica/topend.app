@@ -36,19 +36,11 @@ async function waitFor(url) {
   throw new Error(`no server at ${url}`);
 }
 
-// Dependency tracking comes with a plan of its own, and step 5 is live only with it: until then its band is absent and four of seven steps are live (R157).
+// The drawing writes the count of the plans shorter than the app does (SPEC-23, R104).
 function asBuilt() {
-  document.querySelector('.mo-grid [data-to="track"]').remove();
   // The line break between the two columns is not drawn, but it would count as text.
   for (const x of [...document.querySelector('.mo-grid').childNodes]) if (x.nodeType === 3 && !x.data.trim()) x.remove();
-  const put = (el, text) => { el.textContent = text; };
-  put(document.querySelector('.mo-grid nav small'), '5 plans and 2 routines');
-  put(document.querySelector('.mo-grid .blk p'), '4 of 7 steps are live. Goals, habits and dependencies come next.');
-  for (const [i, word, lv] of [[4, 'Next', 0.12], [5, 'Ahead', 0]]) {
-    const step = document.querySelectorAll('.mo-grid ul .te-band')[i];
-    step.style.setProperty('--lv', lv);
-    put(step.querySelector('small'), word);
-  }
+  document.querySelector('.mo-grid nav small').textContent = '5 plans and 2 routines';
 }
 
 function signature([parts, props]) {
