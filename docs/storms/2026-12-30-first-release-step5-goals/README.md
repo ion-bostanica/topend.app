@@ -4,7 +4,7 @@ reason:
 approved_by: Ion Bostanica
 approved_on: 2026-12-30
 approval_digest: sha256:713bae52016e0758953c69eaa348ae5d81cb84622b8e6e21be4a75ce1667c45e
-state: open
+state: closed
 design_manifest: docs/design/2026-12-30-first-release-step5/README.md
 ---
 # Storm: First release step 5, goals, habits and dependency tracking
@@ -136,7 +136,11 @@ None.
 | Plan | IDs | State |
 |---|---|---|
 | `docs/plans/2026-12-30-001-feat-weigh-ins-goals-habits-plan.md` | R43, R80, R129, R130, R41, R42, R131, R132, R133, R134, R135, R136, R137, R44, R45, R138, R139, R140, R141, R142, R143, R150, R151, R152, R153, R154, R155, R156, R157, R159, AD1, AD2, D1, D2, D4 | shipped |
-| `docs/plans/2026-12-30-002-feat-dependency-tracking-plan.md` | R46, R47, R144, R145, R146, R147, R148, R149, R158, R150, R151, R152, R153, R154, R155, R156, R157, R159, AD2, D3, D4 | open |
+| `docs/plans/2026-12-30-002-feat-dependency-tracking-plan.md` | R46, R47, R144, R145, R146, R147, R148, R149, R158, R150, R151, R152, R153, R154, R155, R156, R157, R159, AD2, D3, D4 | shipped |
 
 ## Permanent documents
 
+- Functional spec: [docs/specs/topend.md](../../specs/topend.md)
+- AD1: [docs/adr/0023-weigh-ins-are-saved-one-per-date-in-nutrition.md](../../adr/0023-weigh-ins-are-saved-one-per-date-in-nutrition.md)
+- AD2: [docs/adr/0024-goals-read-the-other-features-dependency-tracking-stands-alone.md](../../adr/0024-goals-read-the-other-features-dependency-tracking-stands-alone.md)
+- Designs: [docs/design/2026-12-30-first-release-step5/README.md](../../design/2026-12-30-first-release-step5/README.md)
