@@ -5,6 +5,7 @@ Approved by the owner on 2026-12-30 (`docs/storms/2026-12-30-first-release-step5
 The drawing is the round "Step 5: goals, habits and dependency tracking" in `docs/design/kit/step5/`, run by `docs/design/kit/build.sh`. Its states for this screen:
 
 - `#goals` Weight, goals and habits
+- `#goals-over` Goals past their last day
 - `#empty` No goals or habits yet
 - `#ended` With ended goals and habits
 - `#order` Change the order
@@ -26,6 +27,11 @@ The drawing is the round "Step 5: goals, habits and dependency tracking" in `doc
 - `#goal-own-old` A number you type, last entry too old
 - `#goal-reached` Reached
 - `#goal-notreached` Not reached
+- `#goal-keep-reached` Keep a number, reached
+- `#goal-keep-notreached` Keep a number, not reached
+- `#goal-own-over` A number you type, too old at the end
+- `#goal-nodata-over` Not enough data at the end
+- `#goal-source-over` Its source stopped before the end
 - `#goal-source` Its source stopped
 - `#goal-changed` Changed on the way
 - `#habit` Checked from meals

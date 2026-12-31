@@ -34,17 +34,16 @@ const refusedTick = page => page.evaluate(async at => {
 const sendIt = async page => { await page.locator('#go-part').getByRole('button', {name: /^Send/}).click(); await page.locator('#go-part .ca-err').waitFor(); };
 const goalAt = {open: ['goal', '.go-two']}, habitAt = {open: ['habit', '.go-two']};
 const STATES = {
-  goals: {}, empty: {}, ended: {}, 'ended-open': {drawn: 'ended', both: opened},
+  goals: {}, 'goals-over': {}, empty: {}, ended: {}, 'ended-open': {drawn: 'ended', both: opened},
   order: {part: SHEET, act: page => press(page, 'Change the order of goals')},
   weighins: {part: SHEET, act: page => press(page, 'All weigh-ins')},
-  // The start state of the drawing names the weight without its day; the drawing's own form, and the app, name the day.
-  unsent: {act: async page => { await offline(page); await logged(page); }, dayed: true},
-  offline: {before: offline, ready: '.go-sec', act: logged, dayed: true},
+  unsent: {act: async page => { await offline(page); await logged(page); }},
+  offline: {before: offline, ready: '.go-sec', act: logged},
   refused: {before: refusedTick, act: sendIt},
   loading: {answer: () => {}, ready: '[aria-busy="true"]'},
   failed: {answer: route => route.fulfill({status: 500, contentType: 'application/json', body: '{}'}), ready: '.s1-note'},
   erased: {none: true, ready: '.te-empty'},
-  ...Object.fromEntries(['goal', 'goal-ahead', 'goal-risk', 'goal-off', 'goal-stalled', 'goal-nodata', 'goal-keep', 'goal-own', 'goal-own-old', 'goal-reached', 'goal-notreached', 'goal-source', 'goal-changed'].map(s => [s, goalAt])),
+  ...Object.fromEntries(['goal', 'goal-ahead', 'goal-risk', 'goal-off', 'goal-stalled', 'goal-nodata', 'goal-keep', 'goal-own', 'goal-own-old', 'goal-reached', 'goal-notreached', 'goal-keep-reached', 'goal-keep-notreached', 'goal-own-over', 'goal-nodata-over', 'goal-source-over', 'goal-source', 'goal-changed'].map(s => [s, goalAt])),
   'goal-changed-open': {...goalAt, drawn: 'goal-changed', both: opened},
   ...Object.fromEntries(['habit', 'habit-hand', 'habit-training', 'habit-double', 'habit-nodata', 'habit-source', 'habit-changed'].map(s => [s, habitAt])),
 };
@@ -106,12 +105,6 @@ function signature([selector, props]) {
   });
 }
 
-function nameTheDay() {
-  const from = 'Weight, 79.6 kg', to = `${from}, today`, box = document.querySelector('[aria-labelledby="us-h"]');
-  for (const el of box.querySelectorAll('strong')) if (el.textContent === from) el.textContent = to;
-  for (const el of box.querySelectorAll('[aria-label]')) if (el.getAttribute('aria-label').endsWith(from)) el.setAttribute('aria-label', el.getAttribute('aria-label') + ', today');
-}
-
 async function openApp(page, how, data) {
   const json = (route, body) => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
   const all = how.none ? {...data.all, goals: [], habits: []} : data.all, last = route => new URL(route.request().url()).pathname.split('/').pop();
@@ -147,7 +140,6 @@ async function shot(browser, state, width, scheme, side, data) {
       await page.goto(`${KIT}#${how.drawn || state}.${scheme}`);
       await page.waitForSelector('html[data-ready="1"]');
       answers = await page.evaluate(answersOf, ZONE);
-      if (how.dayed) await page.evaluate(nameTheDay);
     } else await openApp(page, how, data);
     await how.both?.(page);
     await page.waitForSelector(part);

@@ -58,7 +58,7 @@ const WORD = {ahead: 'Ahead', on: 'On track', risk: 'At risk', off: 'Off track',
 
 // The status and everything it rests on.
 export function judge(g, all) {
-  const data = all[g.key || g.m] || {}, dates = Object.keys(data).filter(x => x >= g.from).sort(), last = Object.keys(data).sort().at(-1), over = g.end < TODAY, until = over ? g.end : TODAY;
+  const data = all[g.key || g.m] || {}, dates = Object.keys(data).filter(x => x >= g.from && x <= g.end).sort(), last = Object.keys(data).filter(x => x <= g.end).sort().at(-1), over = g.end < TODAY, until = over ? g.end : TODAY;
   const own = g.m === 'own', days = Array.from({length: 14}, (_, i) => shift(until, i - 13)), used = own ? (last ? [last] : []) : days.filter(x => data[x] != null);
   const need = own ? 1 : g.m === 'weight' ? 3 : 7, fresh = !own || (last && apart(last, until) <= 30);
   const now = used.length ? mean(used.map(x => data[x])) : null, line = used.length ? mean(used.map(x => lineAt(g, x))) : lineAt(g, until), step = MEASURES[g.m].step, change = Math.abs(g.target - g.start), margin = g.keep || Math.max(change / 10, step);
@@ -68,7 +68,7 @@ export function judge(g, all) {
   const near = x => +x.toFixed(MEASURES[g.m].dec || 0), end = now != null && (g.keep || own ? there : (near(now) - near(line)) * dir >= 0);
   let s = used.length < need || !fresh ? 'none' : over ? (end ? 'reached' : 'not') : there && !g.keep ? 'early' : gap >= margin && !g.keep ? 'ahead' : gap >= -margin ? 'on' : gap >= -2 * margin ? 'risk' : 'off';
   if (['risk', 'off'].includes(s) && !g.keep && moved != null && moved < asked / 4) s = 'stalled';
-  if (g.stop) s = 'stop';
+  if (g.stop && !(over && s !== 'none')) s = 'stop';
   return {s, word: WORD[s], now, line, gap, margin, days, used, need, last, moved, asked, dir, data, dates, over, done: now == null || g.keep ? 0 : Math.max(0, Math.min(1, (now - g.start) / (g.target - g.start))), due: g.keep ? 0 : (line - g.start) / (g.target - g.start)};
 }
 
