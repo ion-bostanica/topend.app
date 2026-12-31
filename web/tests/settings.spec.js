@@ -549,7 +549,7 @@ test('"Your data" names the parts, and says which records go to no AI provider a
   await setup(page);
   await openSettings(page);
   const data = page.getByRole('region', {name: 'Your data', exact: true});
-  await expect(data).toContainText('or erase meals, targets, medication and care, sleep and training, goals and habits, or everything.');
-  await expect(data).toContainText('Medication, care, sleep, training, goals, habits and weigh-ins are not sent to them. Your Garmin key is not in the export.');
-  await expect(data).toContainText('The export shows everything in readable form. Keep the file safe.');
+  await expect(data).toContainText('or erase meals, targets, medication and care, sleep and training, goals and habits, dependency tracking, or everything.');
+  await expect(data).toContainText('Medication, care, sleep, training, goals, habits, weigh-ins and dependency tracking are not sent to them. Your Garmin key is not in the export.');
+  await expect(data).toContainText('The export shows everything in readable form, what you track under Dependency tracking too. Keep the file safe.');
 });

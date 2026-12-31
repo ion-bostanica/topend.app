@@ -18,9 +18,9 @@ const markOf = (it, state, madeAt) => ({id: `seed-${it.plan}-${it.part}`, state,
 // A fake service over the fixture's days. Marks and uses count by the service's rule: never one that another names,
 // else the one made last. `next` answers the next write; as a function it answers every write, and 'save' from it
 // means: save it after all.
-async function setup(page, {change = () => {}, now = NOW, habits = []} = {}) {
+async function setup(page, {change = () => {}, now = NOW, habits = [], places = []} = {}) {
   await page.clock.setFixedTime(new Date(now));
-  const service = {answer: structuredClone(ANSWER), now: Date.parse(now), read: null, next: null, calls: [], reads: [], records: [], older: {}, habits: structuredClone(habits), habitReads: 0, readHabits: null, tick: null, ticks: []};
+  const service = {answer: structuredClone(ANSWER), now: Date.parse(now), read: null, next: null, calls: [], reads: [], records: [], older: {}, habits: structuredClone(habits), habitReads: 0, readHabits: null, tick: null, ticks: [], places, readPlaces: null, use: null, used: []};
   change(service.answer);
   const dayOn = date => service.answer.days.find(d => d.date === date) || (service.older[date] ||= {...structuredClone(ANSWER.days[0]), date});
   service.day = dayOn;
@@ -51,6 +51,11 @@ async function setup(page, {change = () => {}, now = NOW, habits = []} = {}) {
     return json(route, 200, {...service.answer, days});
   });
   await page.route('**/api/habits/today', route => { service.habitReads++; return service.readHabits ? service.readHabits(route) : json(route, 200, {today: service.answer.today, zone: 'Europe/Berlin', habits: service.habits}); });
+  await page.route('**/api/dependency/places', route => service.readPlaces ? service.readPlaces(route) : json(route, 200, service.places));
+  await page.route('**/api/dependency/tracks/*/uses', async route => {
+    service.used.push([new URL(route.request().url()).pathname.split('/')[4], route.request().postDataJSON()]);
+    return service.use ? service.use(route) : json(route, 201, {id: 'x'});
+  });
   service.saveTick = (id, body) => {
     const h = service.habits.find(x => x.id === id), i = (Date.parse(body.date) - Date.parse(h.week.from)) / 86400000;
     h.week.days[i] = body.removed ? 'open' : 'held';
@@ -95,6 +100,9 @@ const habits = page => part(page).getByRole('region', {name: 'Habits'});
 const phone = page => habits(page).getByRole('button', {name: /^Done.*Phone out of the bedroom/});
 const keptHabits = page => device(page, 'readList', 'habits');
 const keptTicks = page => device(page, 'list', ['tick']);
+const keptPlaces = page => device(page, 'readList', 'places');
+const sheet = page => page.getByRole('dialog');
+const PLACE = {id: 't1', place: 1, takesAmount: false}, TWO = [PLACE, {id: 't2', place: 2, takesAmount: true}];
 const keptList = page => device(page, 'readList');
 
 async function open(page) {
@@ -142,14 +150,16 @@ const STATES = {
   'today-habits': {habits: HABITS.habits, act: async page => { await openToday(page); await expect(habits(page).locator('.td-item')).toHaveCount(4); }},
   'today-offline': {habits: HABITS.habits, act: async page => { await openHabitsOffline(page); await page.reload(); await expect(phone(page)).toBeVisible(); await phone(page).click(); await expect(unsent(page)).toBeVisible(); }},
   'today-failed': {act: async (page, service) => { service.readHabits = route => json(route, 503, {}); await openToday(page); await expect(part(page).getByRole('heading', {level: 2, name: 'Habits could not load.'})).toBeVisible(); }},
+  'today-private': {places: [PLACE], act: async page => { await openToday(page); await button(page, 'Private entry').click(); await expect(sheet(page)).toHaveAccessibleName('Private entry'); }},
+  'today-two': {places: TWO, act: async page => { await openToday(page); await button(page, 'Private entry').click(); await sheet(page).getByRole('radio', {name: 'Second'}).check(); await sheet(page).getByRole('button', {name: 'Save'}).click(); await expect(sheet(page).getByLabel('How much')).toBeFocused(); }},
   failed: {act: async (page, service) => { service.read = route => json(route, 503, {}); await open(page); await expect(part(page).getByRole('heading', {level: 2, name: 'Your day could not load.'})).toBeVisible(); }},
 };
 
-for (const [state, {change, habits: list, act}] of Object.entries(STATES)) for (const width of [375, 1440]) for (const colorScheme of ['dark', 'light']) {
+for (const [state, {change, habits: list, places, act}] of Object.entries(STATES)) for (const width of [375, 1440]) for (const colorScheme of ['dark', 'light']) {
   test(`drawn state ${state} at ${width}, ${colorScheme}: WCAG 2.2 AA, 44 px targets, no sideways scroll, no violation of the production header`, async ({page}) => {
     await page.setViewportSize({width, height: 900});
     await page.emulateMedia({colorScheme, reducedMotion: 'reduce'});
-    const violations = await withPolicy(page), service = await setup(page, {change, habits: list});
+    const violations = await withPolicy(page), service = await setup(page, {change, habits: list, places});
     await act(page, service);
     const small = await page.locator('#td-part button:visible, dialog button:visible, #td-part input:visible, dialog input:visible, #td-part summary:visible').evaluateAll(els => els.map(el => [el.getAttribute('aria-label') || el.id || el.textContent, el.getBoundingClientRect()]).filter(([, r]) => r.height < 44 || r.width < 40).map(([name, r]) => `${name} ${r.width}x${r.height}`));
     expect(small).toEqual([]);
@@ -550,7 +560,7 @@ test('Log weight stands under today only, also when nothing is planned and when 
 
 // ---------- habits ----------
 const PHONE = 'Phone out of the bedroom';
-test('today: a habit ticked by hand is ticked and cleared, one TopEnd checks says so with its count, and no private entry is offered yet (R140, R157)', async ({page}) => {
+test('today: a habit ticked by hand is ticked and cleared, one TopEnd checks says so with its count, and without a track no private entry is offered (R140, R157)', async ({page}) => {
   const service = await setup(page, {habits: HABITS.habits});
   await openToday(page);
   await expect(habits(page).locator('h3')).toHaveText(['Protein of at least 120 g', 'Yoga', 'Creatine', PHONE]);
@@ -625,6 +635,130 @@ test('today-offline: opened without a connection the hand habits come from the k
   await page.reload();
   await expect(phone(page)).toHaveAttribute('aria-pressed', 'true');
   expect(service.ticks).toEqual([]);
+});
+
+// ---------- the private entry ----------
+test('today-private: one press opens the sheet, which names nothing, and the entry goes out for the track (R149, R157)', async ({page}) => {
+  const service = await setup(page, {places: [PLACE]});
+  await openToday(page);
+  await button(page, 'Private entry').click();
+  await expect(sheet(page)).toHaveAccessibleName('Private entry');
+  await expect(sheet(page).getByRole('radio')).toHaveCount(0);
+  await expect(sheet(page).getByLabel('Day')).toHaveValue(TODAY);
+  await expect(sheet(page).getByLabel('Time')).toHaveValue('13:20');
+  await expect(sheet(page).getByLabel('How much')).toHaveCount(0);
+  await expect(sheet(page)).toContainText('If it counts the time since the last use, a new run starts at this time. The runs before it stay.');
+  await sheet(page).getByLabel('Time').fill('13:21');
+  await sheet(page).getByRole('button', {name: 'Save'}).click();
+  await expect(sheet(page).getByRole('alert')).toHaveText('That time is still ahead.');
+  await sheet(page).getByLabel('Time').fill('09:15');
+  await sheet(page).getByRole('button', {name: 'Save'}).dblclick();
+  await expect(page.locator('.te-toast')).toContainText('SavedOne private entry.');
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(button(page, 'Private entry')).toBeFocused();
+  await expect(unsent(page)).toHaveCount(0);
+  expect(service.used).toEqual([['t1', {id: expect.any(String), after: null, about: null, at: '2026-12-23T08:15:00.000Z', amount: null, removed: false, ageMs: 0}]]);
+});
+
+test('today-two: two tracks are named by their place, and an amount is asked without its unit (R149)', async ({page}) => {
+  const service = await setup(page, {places: TWO});
+  await openToday(page);
+  await button(page, 'Private entry').click();
+  const which = sheet(page).getByRole('radiogroup', {name: 'Which one'});
+  await expect(which.locator('span')).toHaveText(['First', 'Second']);
+  await expect(which.getByRole('radio', {name: 'First'})).toBeChecked();
+  await expect(sheet(page).getByLabel('How much')).toHaveCount(0);
+  await sheet(page).getByLabel('Time').fill('10:00');
+  await which.getByRole('radio', {name: 'Second'}).check();
+  await expect(which.getByRole('radio', {name: 'Second'})).toBeFocused();
+  await expect(sheet(page).getByLabel('Time')).toHaveValue('10:00');
+  await sheet(page).getByRole('button', {name: 'Save'}).click();
+  await expect(sheet(page).getByLabel('How much')).toHaveAccessibleDescription(/Enter more than 0\.$/);
+  await sheet(page).getByLabel('How much').fill('1,5');
+  await sheet(page).getByRole('button', {name: 'Save'}).click();
+  await expect(sheet(page)).toHaveCount(0);
+  expect(service.used).toEqual([['t2', expect.objectContaining({at: '2026-12-23T09:00:00.000Z', amount: 1.5})]]);
+});
+
+test('today-offline: a private entry is kept without name and unit, listed once, and Dependency tracking then names it (R149, R150, R159, AE18)', async ({page}) => {
+  const service = await setup(page, {places: TWO});
+  await openOffline(page);
+  await expect.poll(async () => (await keptPlaces(page))).toEqual({date: TODAY, zone: 'Europe/Berlin', list: TWO});
+  await page.reload();
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'offline');
+  await button(page, 'Private entry').click();
+  await sheet(page).getByRole('radio', {name: 'Second'}).check();
+  await sheet(page).getByLabel('How much').fill('7.25');
+  await sheet(page).getByRole('button', {name: 'Save'}).click();
+  await expect(page.locator('.te-toast')).toContainText('Kept on this deviceIt counts once it is sent.');
+  await expect(unsent(page).locator('.s1-row')).toHaveCount(1);
+  await expect(unsent(page).locator('.s1-row')).toContainText('Private entryMade at 13:20');
+  await expect(unsent(page)).not.toContainText('7.25');
+  await expect(button(page, 'Send Private entry')).toBeDisabled();
+  const [line] = await device(page, 'list', ['private']);
+  expect(line.state).toEqual({at: '2026-12-23T12:20:00.000Z', amount: 7.25});
+  expect(line.detail).toEqual({of: 't2', place: 2, use: null, zone: 'Europe/Berlin'});
+  expect(service.used).toEqual([]);
+  const {tracks, uses} = JSON.parse(fs.readFileSync(new URL('./fixtures/dependency.json', import.meta.url), 'utf8'));
+  await page.route('**/api/dependency/tracks', route => json(route, 200, tracks));
+  await page.route('**/api/dependency/tracks/*/uses', route => json(route, 200, uses.t2));
+  await page.evaluate(() => { window.name = ''; });
+  await page.reload();
+  await expect(button(page, 'Send Private entry')).toBeEnabled();
+  await tab(page, 'More').click();
+  await page.getByRole('button', {name: /^Dependency tracking/}).click();
+  await expect(page.locator('#dp-part').getByRole('region', {name: 'Not sent yet'})).toContainText('Alcohol, 7.25 drinks, today at 13:20');
+});
+
+test('without a track there is no private entry, an earlier day offers none, and one that ended meanwhile takes it away (R157)', async ({page}) => {
+  const service = await setup(page, {places: [PLACE]});
+  await openToday(page);
+  await expect(button(page, 'Private entry')).toBeVisible();
+  await bar(page, '2026-12-20').click();
+  await expect(button(page, 'Private entry')).toHaveCount(0);
+  service.places = [];
+  await tab(page, 'More').click();
+  await tab(page, 'Today').click();
+  await expect(button(page, 'Log weight')).toBeVisible();
+  await expect(button(page, 'Private entry')).toHaveCount(0);
+  await expect.poll(() => keptPlaces(page)).toBeNull();
+});
+
+test('when the places cannot be read the kept ones stand in, and on the second day after they are gone (R96, R159)', async ({page}) => {
+  const service = await setup(page, {places: [PLACE]});
+  await openToday(page);
+  await expect.poll(async () => (await keptPlaces(page))?.date).toBe(TODAY);
+  service.readPlaces = route => json(route, 503, {});
+  await page.reload();
+  await expect(button(page, 'Private entry')).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-12-24T23:00:01Z'));
+  await page.reload();
+  await expect(button(page, 'Log weight')).toBeVisible();
+  await expect(button(page, 'Private entry')).toHaveCount(0);
+});
+
+test('a private entry the service refuses says why without a name, and has only Discard (R149, R152)', async ({page}) => {
+  const service = await setup(page, {places: [PLACE]});
+  service.use = route => json(route, 422, {code: 'gone'});
+  await openToday(page);
+  await button(page, 'Private entry').click();
+  await sheet(page).getByRole('button', {name: 'Save'}).click();
+  await expect(page.locator('.te-toast')).toContainText('Not savedOne private entry was not accepted.');
+  await expect(unsent(page).locator('.ca-err')).toHaveText('This track was removed on another device. The entry was not saved.');
+  await expect(unsent(page).getByRole('button')).toHaveText(['Discard']);
+  await button(page, 'Discard Private entry').click();
+  await expect(unsent(page)).toHaveCount(0);
+});
+
+test('a 401 with the sheet of a private entry open closes it; the entry stays on the device', async ({page}) => {
+  const service = await setup(page, {places: [PLACE]});
+  service.use = route => json(route, 401, {});
+  await openToday(page);
+  await button(page, 'Private entry').click();
+  await sheet(page).getByRole('button', {name: 'Save'}).click();
+  await expect(page.locator('.s1-in')).toBeVisible();
+  await expect(sheet(page)).toHaveCount(0);
+  expect(await device(page, 'list', ['private'])).toHaveLength(1);
 });
 
 test('two ticks in a row on one day leave one line or none (R150)', async ({page}) => {

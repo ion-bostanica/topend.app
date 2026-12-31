@@ -1,0 +1,56 @@
+// TopEnd — Dependency data model (private tracks and their uses)
+// Canonical source. ER diagram rendered via dbdiagram.io.
+// Stored in MongoDB (ADR 0007): one collection per table with a primary key; both are append-only (ADR 0017).
+// Ids are made on the device, so a repeated send meets the record that is there.
+// The author of every record is the signed-in owner's Google sub, never the request body (R7).
+// Runs, milestones, the share of clear days, periods and averages are worked out on read and never stored (R155, ADR 0024).
+// Of the records of one use the one made last counts, never one that another names in after.
+// All of it is the part dependency of export and erase (R151). No other feature reads it, and no name,
+// unit or amount goes into a log or to an AI provider (R149, R153).
+
+Enum track_action {
+  version
+  end
+  resume
+  removal
+}
+
+Enum track_kind {
+  stop
+  cut
+}
+
+Enum track_per {
+  day
+  week
+}
+
+// One record per version, end, new start and removal of a track, in the order of saved_at; the last version counts.
+Table track_versions {
+  id varchar [pk, note: '_id = the versionId of the device']
+  track_id varchar [not null, note: 'made on the device with the first version; there is no table of tracks']
+  action track_action [not null, note: 'all but version = no field below but author and saved_at; the last end or resume tells whether it is active']
+  kind track_kind [null, note: 'stop = abstinence, cut = reduction; never changes (R46)']
+  name varchar [null, note: 'at most 60 characters; shown on the dependency screen only (R149)']
+  unit varchar [null, note: 'at most 20 characters; null = its uses take no amount']
+  from_at timestamp [null, note: 'stored as from; the moment it is counted from, the same in every version, never ahead of the save']
+  own "int[]" [null, note: 'stop only: the milestones of the owner in days, 1 to 9999, none of 1, 7, 30, 90 and 365 (R146)']
+  max decimal [null, note: 'cut only: above 0; it counts from the period it was saved in (R147)']
+  per track_per [null, note: 'cut only: a week runs from Monday; another one starts new periods']
+  author varchar [not null]
+  saved_at timestamp [not null, note: 'later than every earlier record of the track that the save read']
+}
+
+// A logged use (R144); one record per change of it.
+Table track_uses {
+  id varchar [pk, note: '_id, made on the device']
+  after varchar [null, ref: - track_uses.id, note: 'this device\'s previous record of the use, which never counts again']
+  entry_id varchar [not null, note: 'the id of the use\'s first record; the same for every change of it']
+  track_id varchar [not null]
+  at timestamp [not null, note: 'an instant, so a change of clocks or zone moves nothing; not before the track\'s from, never ahead (R154)']
+  amount decimal [null, note: 'above 0; null where the track had no unit, which counts as 1, and for a removal']
+  removed boolean [not null]
+  made_at timestamp [not null, note: 'the service\'s clock minus the age the device sent; the latest counts']
+  author varchar [not null]
+  saved_at timestamp [not null, note: 'later than every earlier use of the track that the save read']
+}

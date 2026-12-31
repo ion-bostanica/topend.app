@@ -16,25 +16,18 @@ const PROPS = ['display', 'font-size', 'font-weight', 'line-height', 'letter-spa
 // Pieces with a size of their own; the rest takes the width of its column, which the drawing of Today does not have.
 const FIXED = /\.(td-check|go-auto|te-btn)\b/;
 
-// ---------- what the drawing shows that this app does not have, or says beside it ----------
-// Dependency tracking comes with a plan of its own (R157), so its words, its part of an erase and its entries leave the drawing.
+// ---------- what the app says beside the drawing ----------
 // Your data names the records of the earlier steps too (R99, R123). A list that waits names its day, as step 3 draws it.
 const WORDS = [
-  [', dependency tracking, or everything', ', or everything'],
-  ['Goals, habits, weigh-ins and dependency tracking are not sent to them.', 'Medication, care, sleep, training, goals, habits and weigh-ins are not sent to them. Your Garmin key is not in the export.'],
-  ['readable form, what you track under Dependency tracking too.', 'readable form.'],
-  ['training, goals, habits and dependency tracking stay.', 'training, goals and habits stay.'],
-  [', every goal and habit, and everything under Dependency tracking', ', and every goal and habit'],
+  ['Goals, habits, weigh-ins and dependency tracking are not sent to them.', 'Medication, care, sleep, training, goals, habits, weigh-ins and dependency tracking are not sent to them. Your Garmin key is not in the export.'],
   ['Erased today.', 'Erased Thu 31 Dec.'],
-  ['Undo erasing: Dependency tracking', 'Undo erasing: Goals and habits, Thu 31 Dec'],
-  ['Delete now: Dependency tracking', 'Delete now: Goals and habits, Thu 31 Dec'],
+  ['Undo erasing: Dependency tracking', 'Undo erasing: Dependency tracking, Thu 31 Dec'],
+  ['Delete now: Dependency tracking', 'Delete now: Dependency tracking, Thu 31 Dec'],
 ];
-// The part that waits in the drawing is the one this app does not have; an erase of everything also says what an undo leaves out.
+// An erase of everything also says what an undo leaves out.
 const ALSO = {
-  waiting: [['Dependency tracking', 'Goals and habits']],
   'erase-all': [['discarded on this device.', 'discarded on this device. An undo does not bring them back. A meal not sent yet stays on this device until you send or discard it.']],
 };
-const GONE = ['.go-today [data-act="use"]', '.s1-row:has([aria-label$="Private entry"])', '.ca-seg label:has([value="track"])'];
 
 // ---------- the drawn states: the owner's steps in the app, and the parts to compare ----------
 const HABITS = {kit: 'section[aria-labelledby="hb-h"]', app: '#td-part section[aria-labelledby="hb-h"]'};
@@ -47,6 +40,9 @@ const WAITING = {kit: '.blk article.te-meal', app: 'section[aria-labelledby="w-h
 const SHEET = {kit: 'dialog .sheet', app: 'dialog .sheet', sized: true};
 const PHONE = 'Phone out of the bedroom';
 
+// What Today may know of the tracks of the drawing: Cigarettes without a unit, and Alcohol in drinks beside it.
+const ONE = [{id: 't1', place: 1, takesAmount: false}], TWO = [...ONE, {id: 't2', place: 2, takesAmount: true}];
+const openPrivate = page => page.locator('#td-part').getByRole('button', {name: 'Private entry', exact: true}).click();
 const lose = async page => {
   await page.context().setOffline(true);
   await page.waitForSelector('.s1-off');
@@ -58,6 +54,10 @@ const lose = async page => {
   await page.clock.setFixedTime(new Date(`${TODAY}T06:12:00Z`));
   await page.locator('#td-part').getByRole('button', {name: `Done today: ${PHONE}`}).click();
   await page.locator('#td-part .s1-row', {hasText: PHONE}).waitFor();
+  await page.clock.setFixedTime(new Date(`${TODAY}T12:05:00Z`));
+  await openPrivate(page);
+  await page.locator('dialog').getByRole('button', {name: 'Save', exact: true}).click();
+  await page.locator('#td-part .s1-row', {hasText: 'Private entry'}).waitFor();
 };
 const choose = part => async page => { await page.locator('[data-act="se-erase"]').click(); await page.locator(`#er-part-${part}`).check(); };
 const second = page => page.locator('dialog .te-btn--danger').click();
@@ -66,9 +66,13 @@ const STATES = {
   'today-bare': {none: true, parts: [LOG], absent: HABITS},
   'today-offline': {act: lose, parts: [UNSENT, HABITS, LOG]},
   'today-failed': {down: true, parts: [FAILED, LOG], absent: HABITS},
+  'today-private': {act: openPrivate, parts: [SHEET]},
+  'today-two': {places: TWO, act: openPrivate, parts: [SHEET]},
   settings: {settings: true, parts: [WEIGHT, DATA], absent: {kit: '.blk input', app: '.se-body input'}},
   'erase-goals': {settings: true, act: choose('goals'), parts: [SHEET]},
   'erase-goals-ask': {settings: true, drawn: 'erase-goals', act: choose('goals'), both: second, parts: [SHEET]},
+  'erase-track': {settings: true, act: choose('dependency'), parts: [SHEET]},
+  'erase-track-ask': {settings: true, drawn: 'erase-track', act: choose('dependency'), both: second, parts: [SHEET]},
   'erase-targets': {settings: true, act: choose('targets'), parts: [SHEET]},
   'erase-targets-ask': {settings: true, drawn: 'erase-targets', act: choose('targets'), both: second, parts: [SHEET]},
   'erase-all': {settings: true, act: choose('all'), parts: [SHEET]},
@@ -87,8 +91,7 @@ async function habitsOf(zone) {
   })};
 }
 
-function asBuilt([words, gone]) {
-  for (const el of document.querySelectorAll(gone.join(','))) el.remove();
+function asBuilt(words) {
   const put = text => words.reduce((t, [from, to]) => t.replace(from, to), text);
   for (const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); walk.nextNode();) if (put(walk.currentNode.data) !== walk.currentNode.data) walk.currentNode.data = put(walk.currentNode.data);
   for (const el of document.querySelectorAll('[aria-label]')) el.setAttribute('aria-label', put(el.getAttribute('aria-label')));
@@ -99,7 +102,7 @@ const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', 
 const CURRENT = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: {plannedActivityKcal: 600, proteinGPerKg: 2, fatGPerKg: 1}, easy: {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 1},
   rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 1}, week: ['hard', 'easy', 'hard', 'easy', 'rest', 'hard', 'rest'], goalPhase: 'staySteady', phaseShares: {loseFat: -0.2, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], savedAt: '2026-12-20T08:00:00Z'};
 const TARGET = {date: TODAY, dayType: 'easy', fast: false, kcal: 2450, proteinG: 144, carbsG: 300, fatG: 80, activityKcal: 300, activitySource: 'planned', plannedActivityKcal: 300, recordedActivityKcal: 0, dayComplete: false, weightKg: 79.9, weightDate: '2026-12-30'};
-const WAITS = {id: 'w1', part: 'goals', erasedAt: NOW, deleteAt: '2027-01-07T12:20:00Z', state: 'waiting', added: {plans: [], bodyData: false, meals: 0, days: 0, goals: [], habits: []}};
+const WAITS = {id: 'w1', part: 'dependency', erasedAt: NOW, deleteAt: '2027-01-07T12:20:00Z', state: 'waiting', added: {plans: [], bodyData: false, meals: 0, days: 0, goals: [], habits: [], privateEntries: 0}};
 
 const kit = fs.mkdtempSync(path.join(os.tmpdir(), 'topend-kit-'));
 execFileSync('sh', [path.join(repo, 'docs/design/kit/build.sh'), kit], {stdio: 'ignore'});
@@ -125,7 +128,7 @@ function signature([selector, props]) {
     return {
       name: `${el.tagName.toLowerCase()}.${[...el.classList].filter(c => !['se-body', 'te-pad'].includes(c)).sort().join('.')}`,
       text: [...el.childNodes].filter(x => x.nodeType === 3).map(x => x.data).join('').replace(/\s+/g, ' ').trim(),
-      state: [attr('aria-label'), attr('aria-pressed'), attr('role'), el.disabled ? 'disabled' : '', el.matches('input') ? String(el.checked) : ''].join('|'),
+      state: [attr('aria-label'), attr('aria-pressed'), attr('role'), el.disabled ? 'disabled' : '', el.matches('input[type="radio"]') ? String(el.checked) : el.matches('input') ? el.value : ''].join('|'),
       box: {width: r.width, height: r.height},
       style: Object.fromEntries(props.map(p => [p, cs.getPropertyValue(p).trim()])),
     };
@@ -145,13 +148,18 @@ async function openApp(page, how, answer) {
     return json(route, {today: TODAY, zone: ZONE, firstDay: null, next: null, days});
   });
   await page.route('**/api/habits/today', route => how.down ? json(route, {}, 503) : json(route, how.none ? {...answer, habits: []} : answer));
+  const places = how.none ? [] : how.places || ONE;
+  await page.route('**/api/dependency/places', route => json(route, places));
   await page.goto(APP + '/');
   await page.waitForSelector('#td-part section[aria-labelledby="lo-h"]');
   if (how.settings) {
     await page.locator('nav[aria-label="Main"]').filter({visible: true}).getByRole('button', {name: 'More'}).click();
     await page.getByRole('button', {name: /^Settings/}).click();
     await page.waitForSelector('.se-grid');
-  } else if (!how.none && !how.down) await page.waitForSelector(HABITS.app);
+  } else {
+    if (!how.none && !how.down) await page.waitForSelector(HABITS.app);
+    if (places.length) await page.waitForSelector('#td-part [data-act="private"]');
+  }
   await how.act?.(page);
 }
 
@@ -165,7 +173,7 @@ async function shot(browser, state, width, scheme, side, answer) {
       await page.waitForSelector('html[data-ready="1"]');
     } else await openApp(page, how, answer);
     await how.both?.(page);
-    if (side === 'kit') await page.evaluate(asBuilt, [[...WORDS, ...(ALSO[state] || [])], GONE]);
+    if (side === 'kit') await page.evaluate(asBuilt, [...WORDS, ...(ALSO[state] || [])]);
     for (const part of how.parts) await page.locator(part[side]).filter({visible: true}).first().waitFor();
     await page.evaluate(() => document.fonts.ready);
     await page.mouse.move(0, 0);

@@ -12,6 +12,7 @@ const {connected: GARMIN} = JSON.parse(fs.readFileSync(new URL('./fixtures/garmi
 const {week: NIGHTS} = JSON.parse(fs.readFileSync(new URL('./fixtures/sleep-days.json', import.meta.url), 'utf8'));
 const GOALS = JSON.parse(fs.readFileSync(new URL('./fixtures/goals.json', import.meta.url), 'utf8'));
 const {weighIns: WEIGH_INS} = JSON.parse(fs.readFileSync(new URL('./fixtures/weigh-ins.json', import.meta.url), 'utf8'));
+const DEPENDENCY = JSON.parse(fs.readFileSync(new URL('./fixtures/dependency.json', import.meta.url), 'utf8'));
 const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
 const food = (name, kcal, quantity) => ({name, fdcId: 170000, quantity, unit: 'g', liquid: false, kcal, macros: {proteinG: kcal / 15, carbs: {totalG: kcal / 9}, fat: {totalG: kcal / 40}}, micros: [], confidence: 0.9});
 const meal = (id, utc, name, kcal) => ({id, source: 'photo', eatenAt: `${TODAY}T${utc}:00Z`, version: 1, items: [food(name, kcal, 100)], totals: {kcal, proteinG: kcal / 15, carbsG: kcal / 9, fatG: kcal / 40}, aiError: {kcal: 38}, changedAt: null});
@@ -43,6 +44,8 @@ async function setup(page, {target = true} = {}) {
   await page.route('**/api/goals', route => json(route, 200, GOALS.goals));
   await page.route('**/api/goals/now?*', route => json(route, 200, GOALS.nowWeight));
   await page.route('**/api/nutrition/weigh-ins', route => json(route, 200, WEIGH_INS));
+  await page.route('**/api/dependency/tracks', route => json(route, 200, DEPENDENCY.tracks));
+  await page.route('**/api/dependency/tracks/*/uses', route => json(route, 200, DEPENDENCY.uses[new URL(route.request().url()).pathname.split('/').at(-2)]));
   await page.route('**/api/nutrition/export', route => json(route, 500, {}));
   await page.goto('/');
   await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeVisible();
@@ -54,6 +57,7 @@ const openNutrition = async page => { await go(page, 'Nutrition'); await expect(
 const openSleep = async page => { await go(page, 'Body'); await expect(page.locator('.sl-grid')).toBeVisible(); };
 const openGoals = async page => { await go(page, 'Goals'); await expect(page.locator('.go-grid')).toBeVisible(); };
 const openMore = async page => { await go(page, 'More'); await heading(page, 'More'); };
+const openDependency = async page => { await openMore(page); await page.getByRole('button', {name: /^Dependency tracking/}).click(); await expect(page.locator('.go-cuts')).toBeVisible(); };
 const openLog = async page => { await page.locator('.tab-log').filter({visible: true}).click(); await heading(page, 'Log a meal'); };
 const openProposal = async page => {
   await openLog(page);
@@ -85,6 +89,7 @@ const SCREENS = {
   More: {open: openMore, grid: '.mo-grid'},
   'Log a meal': {open: openLog, grid: '.lg-grid'},
   'Check the proposal': {open: openProposal, grid: '.lg-grid'},
+  'Dependency tracking': {open: openDependency, grid: '#dp-part'},
   Settings: {open: openSettings, grid: '.se-grid'},
 };
 for (const [name, {open, grid}] of Object.entries(SCREENS)) {

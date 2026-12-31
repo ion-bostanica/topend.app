@@ -13,7 +13,7 @@ const UNREACHABLE = 'TopEnd can’t reach its server.';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 const STEPS = [
   ['Foundation', 'Live'], ['Meals and targets', 'Live'], ['Medication, supplements and care', 'Live'], ['Sleep and training', 'Live'],
-  ['Goals, habits and dependencies', 'Next'], ['Training and day plans', 'Ahead'], ['Dashboards', 'Ahead'],
+  ['Goals, habits and dependencies', 'Live'], ['Training and day plans', 'Next'], ['Dashboards', 'Ahead'],
 ];
 
 const pause = ms => new Promise(r => setTimeout(r, ms));
@@ -70,20 +70,20 @@ const dispatchInstall = page => page.evaluate(() => {
 });
 
 for (const width of [375, 1440]) {
-  test(`More at ${width}: Plans and care with its count, Settings, and the release step by step (R104)`, async ({page}) => {
+  test(`More at ${width}: Plans and care with its count, Dependency tracking, Settings, and the release step by step (R104)`, async ({page}) => {
     await page.setViewportSize({width, height: 900});
     await plansAnswer(page, 200, PLANS);
     await openMore(page);
     const screens = page.getByRole('navigation', {name: 'More screens'}).locator('.te-band');
-    await expect(screens.locator('b')).toHaveText(['Plans and care', 'Settings']);
-    await expect(screens.locator('small')).toHaveText(['8 plans and 3 routines', 'Targets, body weight, fasting windows, Garmin, your data']);
+    await expect(screens.locator('b')).toHaveText(['Plans and care', 'Dependency tracking', 'Settings']);
+    await expect(screens.locator('small')).toHaveText(['8 plans and 3 routines', 'Private: its names show in there only', 'Targets, body weight, fasting windows, Garmin, your data']);
     const release = page.getByRole('region', {name: 'The first release'});
-    await expect(release.getByText('4 of 7 steps are live. Goals, habits and dependencies come next.')).toBeVisible();
+    await expect(release.getByText('5 of 7 steps are live. Training and day plans come next.')).toBeVisible();
     const steps = release.getByRole('listitem');
     await expect(steps.locator('b')).toHaveText(STEPS.map(([name]) => name));
     await expect(steps.locator('span:first-child small')).toHaveText(STEPS.map(([, sub]) => sub));
     await expect(steps.locator('span:last-child small')).toHaveText(STEPS.map((_, i) => `Step ${i + 1}`));
-    expect(await steps.evaluateAll(els => els.map(el => el.style.getPropertyValue('--lv')))).toEqual(['1', '1', '1', '1', '0.12', '0', '0']);
+    expect(await steps.evaluateAll(els => els.map(el => el.style.getPropertyValue('--lv')))).toEqual(['1', '1', '1', '1', '1', '0.12', '0']);
     const [nav, list] = await Promise.all([page.locator('.mo-grid > nav').boundingBox(), release.boundingBox()]);
     if (width >= 1200) expect(list.x).toBeGreaterThan(nav.x + nav.width);
     else expect(list.y).toBeGreaterThan(nav.y + nav.height);
@@ -112,6 +112,20 @@ test('Plans and care opens from More, stands under it, and leads back', async ({
   await expect(page.locator('#live')).toHaveText('Plans and care');
   await expect(tab(page, 'More')).toHaveAttribute('aria-current', 'page');
   await page.locator('#ca-part').getByRole('button', {name: 'More'}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'More'})).toBeFocused();
+});
+
+test('Dependency tracking opens from More, which names and counts nothing of it, stands under it, and leads back (R156)', async ({page}) => {
+  await page.route('**/api/dependency/tracks', route => json(route, 200, {today: '2026-12-22', zone: 'Europe/Berlin', tracks: []}));
+  await page.route('**/api/data/erases', route => json(route, 200, []));
+  await openMore(page);
+  const band = page.getByRole('navigation', {name: 'More screens'}).getByRole('button', {name: /^Dependency tracking/});
+  await expect(band.locator('small')).toHaveText('Private: its names show in there only');
+  await band.click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Dependency tracking'})).toBeFocused();
+  await expect(page.locator('#live')).toHaveText('Dependency tracking');
+  await expect(tab(page, 'More')).toHaveAttribute('aria-current', 'page');
+  await page.locator('#dp-part').getByRole('button', {name: 'More'}).click();
   await expect(page.getByRole('heading', {level: 1, name: 'More'})).toBeFocused();
 });
 
@@ -587,18 +601,18 @@ for (const how of ['Sign out', 'a 401 in the middle']) {
   });
 }
 
-test('Sign out ends the kept habit list as it ends the list of the plans; a waiting tick stays (R159)', async ({page}) => {
+test('Sign out ends the kept lists of habits and of places as it ends the list of the plans; a waiting tick stays (R159)', async ({page}) => {
   await withRecords(page);
   await openApp(page);
   const device = (name, ...args) => page.evaluate(([fn, given]) => import('/js/pending.js').then(p => p[fn](...given)), [name, args]);
   const kept = {date: new Date().toISOString().slice(0, 10), zone: 'UTC', list: []};
-  for (const list of ['last', 'habits']) expect(await device('keepList', kept, list)).toBe(true);
+  for (const list of ['last', 'habits', 'places']) expect(await device('keepList', kept, list)).toBe(true);
   await device('keep', {kind: 'tick', about: `tick phone ${kept.date}`, state: {done: true}, takenAt: new Date().toISOString(), detail: {of: 'phone', name: 'Phone', day: kept.date, zone: 'UTC'}});
   await page.route('**/logout', route => route.fulfill({status: 204}));
   await page.locator('.s1-who').filter({visible: true}).click();
   await page.getByRole('button', {name: 'Sign out'}).click();
   await expect(page.locator('.s1-in')).toBeVisible();
-  for (const list of ['last', 'habits']) {
+  for (const list of ['last', 'habits', 'places']) {
     expect(await device('readList', list)).toBeNull();
     expect(await device('keepList', kept, list)).toBe(false);
   }
@@ -664,7 +678,7 @@ test('served with the production header every view draws without a violation, it
   await tab(page, 'More').click();
   const steps = page.getByRole('region', {name: 'The first release'}).getByRole('listitem');
   await expect.poll(() => width(steps.first())).toBeCloseTo(1, 2);
-  await expect.poll(() => width(steps.nth(4))).toBeCloseTo(0.12, 2);
+  await expect.poll(() => width(steps.nth(5))).toBeCloseTo(0.12, 2);
   await page.getByRole('button', {name: /^Plans and care/}).click();
   await expect(page.getByRole('heading', {level: 1, name: 'Plans and care'})).toBeFocused();
   await tab(page, 'More').click();
@@ -710,6 +724,22 @@ test('a link stored under the name the tab had before still opens Body (R156)', 
 test('every module of the app is kept for a start without a connection', () => {
   const root = new URL('../', import.meta.url), kept = fs.readFileSync(new URL('sw.js', root), 'utf8');
   for (const name of fs.readdirSync(new URL('js/', root))) expect(kept).toContain(`'/js/${name}'`);
+});
+
+test('the form for a track stands under More, starts at the top and is read out by its heading, which leaves with it (R149)', async ({page}) => {
+  await page.setViewportSize({width: 375, height: 500});
+  await page.route('**/api/data/erases', route => json(route, 200, []));
+  await page.route('**/api/dependency/tracks', route => json(route, 200, {today: '2026-12-30', zone: 'Europe/Berlin', tracks: []}));
+  await openApp(page);
+  await openMore(page);
+  await page.getByRole('button', {name: /^Dependency tracking/}).click();
+  await page.getByRole('button', {name: 'Start tracking', exact: true}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Track something'})).toBeFocused();
+  await expect(page.locator('#live')).toHaveText('Track something');
+  await expect(tab(page, 'More')).toHaveAttribute('aria-current', 'page');
+  expect(await page.locator('.s1-main').evaluate(el => el.scrollTop)).toBe(0);
+  await page.locator('#dp-part').getByRole('button', {name: 'Dependency tracking', exact: true}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Dependency tracking'})).toBeFocused();
 });
 
 for (const kind of ['goal', 'habit']) {

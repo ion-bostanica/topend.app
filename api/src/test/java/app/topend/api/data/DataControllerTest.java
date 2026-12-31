@@ -116,7 +116,7 @@ class DataControllerTest {
 	}
 
 	@ParameterizedTest
-	@EnumSource(names = { "care", "sleep" })
+	@EnumSource(names = { "care", "sleep", "dependency" })
 	void aPartWithoutRecordsIsErasedToo(Part part) {
 		BDDMockito.given(this.erases.erase(part, OWNER_SUB))
 			.willReturn(Mono.just(erased(part, Map.of(), Progress.done)));
@@ -164,7 +164,8 @@ class DataControllerTest {
 			.json("""
 					[{"id": "erase-1", "part": "meals", "erasedAt": "2026-12-22T12:00:00Z",
 					  "deleteAt": "2026-12-29T12:00:00Z", "state": "waiting",
-					  "added": {"plans": [], "bodyData": false, "meals": 2, "days": 0, "goals": [], "habits": []}}]""",
+					  "added": {"plans": [], "bodyData": false, "meals": 2, "days": 0, "goals": [], "habits": [],
+					            "privateEntries": 0}}]""",
 					JsonCompareMode.STRICT);
 	}
 

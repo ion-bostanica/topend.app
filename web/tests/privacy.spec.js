@@ -10,7 +10,7 @@ test.use({serviceWorkers: 'block', timezoneId: 'UTC'});
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const AI_COPIES = 'Copies already sent to the AI providers, Anthropic or OpenAI, are outside TopEnd’s reach.';
-const NOT_SENT = 'Medication, care, sleep, training, goals, habits and weigh-ins';
+const NOT_SENT = 'Medication, care, sleep, training, goals, habits, weigh-ins and dependency tracking';
 const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: 'UTC', author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
 const CURRENT = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: {plannedActivityKcal: 600, proteinGPerKg: 2, fatGPerKg: 1}, easy: {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 0.9},
   rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 0.8}, week: ['hard', 'easy', 'hard', 'easy', 'rest', 'hard', 'rest'], goalPhase: 'staySteady', phaseShares: {loseFat: -0.15, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
@@ -113,9 +113,9 @@ test('the part chosen changes what is named; Everything erases both, and Setting
   await page.getByRole('button', {name: 'Erase my data'}).click();
   await sheet(page).getByRole('radio', {name: 'Targets'}).check();
   await expect(page.locator('#er-what')).toContainText('This erases your body data, every weigh-in and every settings version.');
-  await expect(page.locator('#er-stay')).toContainText('Your meals, medication, care, sleep, training, goals and habits stay. TopEnd asks for your body data and your weight again before it opens, and syncs with Garmin only after that.');
+  await expect(page.locator('#er-stay')).toContainText('Your meals, medication, care, sleep, training, goals, habits and dependency tracking stay. TopEnd asks for your body data and your weight again before it opens, and syncs with Garmin only after that.');
   await sheet(page).getByRole('radio', {name: 'Everything'}).check();
-  await expect(page.locator('#er-what')).toContainText('every meal, AI proposal and meal photo, your body data, weigh-ins and settings, every plan, routine and mark, every night and activity, and every goal and habit.');
+  await expect(page.locator('#er-what')).toContainText('every meal, AI proposal and meal photo, your body data, weigh-ins and settings, every plan, routine and mark, every night and activity, every goal and habit, and everything under Dependency tracking.');
   await sheet(page).getByRole('button', {name: 'Erase everything'}).click();
   await expect(sheet(page).getByRole('heading', {name: 'Erase all your data?'})).toBeVisible();
   await sheet(page).getByRole('button', {name: 'Erase everything'}).click();
@@ -157,6 +157,7 @@ for (const colorScheme of ['dark', 'light']) {
         'The key is in the encrypted database, and so in its encrypted backups.',
         'No night, recovery measure or activity is sent to an AI provider.',
         `${NOT_SENT} are not sent to an AI provider.`,
+        'The names, units and uses show on one screen of the app only.',
         'TopEnd is a single-owner service',
         'No data is sold or shared with third parties.',
         "in an encrypted database that is backed up daily. Encrypted copies of the backups lie in the owner's own Oracle storage.",

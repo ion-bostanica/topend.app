@@ -6,6 +6,7 @@ const ZONE = 'Europe/Berlin';
 const MONDAY = {date: '2026-12-21', zone: ZONE, list: {items: [{name: 'Magnesium'}]}};
 const MARK = {kind: 'mark', about: 'magnesium 2026-12-21', takenAt: '2026-12-21T08:00:00Z', detail: {planId: 'pl1', versionId: 'v1'}};
 const USE = {kind: 'use', about: 'use-1', state: {amount: 1}, takenAt: '2026-12-21T08:05:00Z'};
+const PRIVATE = {kind: 'private', about: 'private u-1', state: {at: '2026-12-21T08:00:00.000Z', amount: 2}, takenAt: '2026-12-21T08:05:00Z', detail: {of: 't2', place: 1, name: 'Alcohol', unit: 'drinks', use: null, zone: ZONE}};
 const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
 
 async function setup(page, now = '2026-12-21T09:00:00Z') {
@@ -152,6 +153,16 @@ test('a refused line keeps its reason and is not sent again; a new mark takes it
   expect(await lines(page)).toHaveLength(0);
 });
 
+test('until Today lists private entries, one that waits puts nothing of itself there (R149)', async ({page}) => {
+  await setup(page);
+  await open(page);
+  await device(page, 'keep', PRIVATE);
+  await page.reload();
+  await expect(page.locator('#s1-h')).toHaveText('Today');
+  await expect(page.locator('#td-part')).toContainText('Log weight');
+  await expect(page.locator('body')).not.toContainText(/Alcohol|drinks/);
+});
+
 test('two weights for one date leave one line, and a new one after a refusal names what the service holds now (R150)', async ({page}) => {
   await setup(page);
   await open(page);
@@ -166,13 +177,14 @@ test('two weights for one date leave one line, and a new one after a refusal nam
   expect(await lines(page)).toHaveLength(1);
 });
 
-for (const [part, left] of [['targets', ['mark', 'typed', 'use']], ['care', ['typed', 'weigh']], ['all', ['typed']], ['meals', ['mark', 'typed', 'use', 'weigh']], ['sleep', ['mark', 'typed', 'use', 'weigh']]]) {
+for (const [part, left] of [['targets', ['mark', 'private', 'typed', 'use']], ['care', ['private', 'typed', 'weigh']], ['dependency', ['mark', 'typed', 'use', 'weigh']], ['goals', ['mark', 'private', 'typed', 'use', 'weigh']], ['all', ['typed']], ['meals', ['mark', 'private', 'typed', 'use', 'weigh']], ['sleep', ['mark', 'private', 'typed', 'use', 'weigh']]]) {
   test(`an erase of ${part} takes only its own waiting entries (R151)`, async ({page}) => {
     await setup(page);
     await open(page);
     await mark(page, 'done');
     await device(page, 'keep', USE);
     await weight(page, 79.6);
+    await device(page, 'keep', PRIVATE);
     await device(page, 'keep', {kind: 'typed', text: 'an apple', takenAt: '2026-12-21T08:10:00Z'});
     await device(page, 'dropPart', part);
     expect((await device(page, 'list')).map(r => r.kind).sort()).toEqual(left);

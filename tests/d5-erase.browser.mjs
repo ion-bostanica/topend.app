@@ -21,16 +21,18 @@ const erase = (id, part, erasedAt, more = {}) => ({id, part, erasedAt, deleteAt:
 const care = more => erase('w1', 'care', '2026-12-21T17:40:00Z', more), meals = erase('w2', 'meals', '2026-12-23T08:15:00Z');
 const fetched = erase('w1', 'sleep', '2026-12-26T12:20:00Z', {added: {plans: [], bodyData: false, meals: 0, days: 3}});
 
-// Step 5 draws Your data, the erase of targets, of goals and habits and of everything (tests/d4-today-goals.browser.mjs). It also writes
-// "erases" for "removes" and has one part more, so the sheets of step 4 are compared with both.
+// Step 5 draws Your data, the erase of targets, of goals and habits, of dependency tracking and of everything (tests/d4-today-goals.browser.mjs). It also writes
+// "erases" for "removes" and has two parts more, so the sheets of step 4 are compared with both.
 function asStep5() {
   const words = document.querySelector('dialog .sheet > p'), all = document.querySelector('dialog .ca-seg label:last-child');
   words.textContent = words.textContent.replace('This removes ', 'This erases ');
   if (!all) return;
-  const own = all.cloneNode(true);
-  own.querySelector('span').textContent = 'Goals and habits';
-  own.querySelector('input').removeAttribute('name');
-  all.before(own);
+  for (const name of ['Goals and habits', 'Dependency tracking']) {
+    const own = all.cloneNode(true);
+    own.querySelector('span').textContent = name;
+    own.querySelector('input').removeAttribute('name');
+    all.before(own);
+  }
 }
 
 // ---------- the drawn states: what waits, the steps that lead there, and the parts to compare ----------
@@ -100,7 +102,7 @@ async function openApp(page, how, data) {
   let erases = structuredClone(how.erases || []);
   await page.clock.setFixedTime(new Date(now));
   const answers = {me: {email: 'owner@example.com'}, 'nutrition/settings': {current: CURRENT, defaults: []}, 'nutrition/settings/history': [CURRENT], 'nutrition/targets?*': [], 'nutrition/days?*': [],
-    'nutrition/ai-error': {photo: {count: 0}, typed: {count: 0}}, 'data/backup-copy': {lastCopy: now, late: false}, 'care/plans': {today: now.slice(0, 10), zone: ZONE, plans: data.plans}, 'habits/today': {today: now.slice(0, 10), zone: ZONE, habits: []}};
+    'nutrition/ai-error': {photo: {count: 0}, typed: {count: 0}}, 'data/backup-copy': {lastCopy: now, late: false}, 'care/plans': {today: now.slice(0, 10), zone: ZONE, plans: data.plans}, 'habits/today': {today: now.slice(0, 10), zone: ZONE, habits: []}, 'dependency/places': []};
   for (const [at, body] of Object.entries(answers)) await page.route(`**/api/${at}`, route => json(route, body));
   await page.route('**/api/nutrition/profile', route => how.setup ? json(route, {}, 404) : json(route, PROFILE));
   await page.route('**/api/data/erases', route => json(route, erases));

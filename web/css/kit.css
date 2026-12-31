@@ -569,7 +569,7 @@ a.te-link { color: inherit; }
   .sl-night .te-level { border-radius: 0 0 var(--radius-glass) var(--radius-glass); }
 }
 
-/* Step 5: the Goals tab (docs/design/kit/step5/goals.css). Phone first; columns from 1200 px. */
+/* Step 5: the Goals tab and dependency tracking (docs/design/kit/step5/goals.css). Phone first; columns from 1200 px. */
 .go-grid, .go-two { display: grid; gap: var(--space-5); align-content: start; min-width: 0; }
 .go-grid > *, .go-two > * { min-width: 0; align-content: start; align-self: start; }
 .go-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-3); padding-inline: var(--gutter); }
@@ -610,6 +610,12 @@ a.te-link { color: inherit; }
 .go-day.is-ahead { background: none; color: var(--ink-soft); }
 .go-day.is-today { box-shadow: inset 0 0 0 2px var(--ink); }
 button.go-day { cursor: pointer; }
+.go-track > .te-level { border-radius: 0; }
+/* The periods before: each a bar, with the owner's maximum as a line across them. */
+.go-cuts { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; padding-inline: var(--inset); position: relative; height: 128px; }
+.go-cuts::after { content: ""; position: absolute; left: var(--inset); right: var(--inset); bottom: 60%; height: 1px; background: var(--ink); box-shadow: var(--glow-line); }
+.go-cut { display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--rim); font-size: 15px; line-height: 18px; font-weight: 600;
+  background: linear-gradient(to top, var(--glow-1), var(--glow-3) calc(min(var(--lv), 1) * 60%), var(--over) 0 calc(min(var(--lv), 1.66) * 60%), var(--well) 0); }
 .go-rows { display: grid; } .go-rows > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 56px; padding: var(--space-2) var(--gutter); font-size: 15px; line-height: 22px; }
 .go-rows > li + li { box-shadow: inset 0 1px 0 var(--well); } .go-rows b { display: block; font-weight: 600; } .go-rows small { display: block; font-size: 13px; line-height: 17px; color: var(--ink-soft); } .go-rows .te-row { flex-wrap: nowrap; }
 .sheet .go-rows > li { padding-inline: 0; }
@@ -618,6 +624,7 @@ button.go-day { cursor: pointer; }
   .go-two { grid-template-columns: minmax(360px, 1.2fr) minmax(320px, 1fr); column-gap: var(--space-6); max-width: 1240px; }
   .go-grid .te-band, .go-two .te-band, .go-grid .go-chart, .go-two .go-chart, .go-grid .s1-note, .go-two .s1-note { margin-inline: 0; }
   .go-two > .go-track { grid-row: span 3; }
+  .go-track > .te-level { border-radius: 0 0 var(--radius-glass) var(--radius-glass); }
   .go-days { margin-inline: 0; }
 }
 @container app (min-width: 1200px) { .go-grid > .go-sec:first-child > .heading { display: flex; align-items: center; min-height: 44px; } }

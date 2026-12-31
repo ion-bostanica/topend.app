@@ -3,6 +3,7 @@ import * as today from './today.js';
 import * as nutrition from './nutrition.js';
 import * as sleep from './sleep.js';
 import * as goals from './goals.js';
+import * as dependency from './dependency.js';
 import * as care from './care.js';
 import * as onboarding from './onboarding.js';
 import * as settings from './settings.js';
@@ -10,14 +11,14 @@ import * as pending from './pending.js';
 import {keyOf, applyVars, plural} from './log.js';
 
 export const STEPS = ['Foundation', 'Meals and targets', 'Medication, supplements and care', 'Sleep and training', 'Goals, habits and dependencies', 'Training and day plans', 'Dashboards'];
-const LIVE_STEPS = 4;
+const LIVE_STEPS = 5;
 export const PARTS = [['today', 'Today'], ['nutrition', 'Nutrition'], ['sleep', 'Body'], ['goals', 'Goals'], ['more', 'More']];
 // The + of the tab bar stands after this many parts.
 const BEFORE_PLUS = 2;
-const UNDER = {goal: 'goals', habit: 'goals', 'goal-form': 'goals', 'habit-form': 'goals', care: 'more', form: 'more', settings: 'more'};
+const UNDER = {goal: 'goals', habit: 'goals', 'goal-form': 'goals', 'habit-form': 'goals', care: 'more', form: 'more', dependency: 'more', 'track-form': 'more', settings: 'more'};
 export const OPENS_ON = 'today';
-// The element each view is drawn in, and the module that draws it. The plan form is care's second view; one goal, one habit and their forms are views of goals.
-const SCREENS = {today: ['td-part', today], nutrition: ['nu-part', nutrition], sleep: ['sl-part', sleep], goals: ['go-part', goals], goal: ['go-part', goals], habit: ['go-part', goals], 'goal-form': ['go-part', goals], 'habit-form': ['go-part', goals], care: ['ca-part', care], form: ['ca-part', care], settings: ['se-part', settings]};
+// The element each view is drawn in, and the module that draws it. The plan form is care's second view; one goal, one habit and their forms are views of goals, the form for a track one of dependency.
+const SCREENS = {today: ['td-part', today], nutrition: ['nu-part', nutrition], sleep: ['sl-part', sleep], goals: ['go-part', goals], goal: ['go-part', goals], habit: ['go-part', goals], 'goal-form': ['go-part', goals], 'habit-form': ['go-part', goals], care: ['ca-part', care], form: ['ca-part', care], dependency: ['dp-part', dependency], 'track-form': ['dp-part', dependency], settings: ['se-part', settings]};
 export const OFFLINE = 'No connection. Nothing is sent until you’re back online.';
 export const UNREACHABLE = 'TopEnd can’t reach its server.';
 const EMAIL = 'topend.email';
@@ -85,7 +86,7 @@ function moreHtml() {
   const at = i => i < LIVE_STEPS ? ['Live', 1] : i === LIVE_STEPS ? ['Next', 0.12] : ['Ahead', 0];
   const steps = STEPS.map((t, i) => `<li class="te-band" data-v="--lv:${at(i)[1]}"><span><b>${t}</b><small>${at(i)[0]}</small></span><span><small>Step ${i + 1}</small></span></li>`).join('');
   return '<header class="top"><h1 class="title" id="s1-h" tabindex="-1">More</h1><p class="te-small te-soft">Everything else, each at its level.</p></header>'
-    + `<div class="mo-grid"><nav class="te-bands" aria-label="More screens">${band('care', 'Plans and care', countHtml())}${band('settings', 'Settings', '<small>Targets, body weight, fasting windows, Garmin, your data</small>')}</nav>`
+    + `<div class="mo-grid"><nav class="te-bands" aria-label="More screens">${band('care', 'Plans and care', countHtml())}${band('dependency', 'Dependency tracking', '<small>Private: its names show in there only</small>')}${band('settings', 'Settings', '<small>Targets, body weight, fasting windows, Garmin, your data</small>')}</nav>`
     + `<section class="te-stack" aria-labelledby="st-h"><div class="blk"><h2 class="heading" id="st-h">The first release</h2><p class="te-small te-soft">${LIVE_STEPS} of ${STEPS.length} steps are live. ${STEPS[LIVE_STEPS]} come next.</p></div><ul class="te-bands">${steps}</ul></section></div>`;
 }
 
@@ -126,7 +127,7 @@ function frameHtml() {
     + `<nav class="te-nav s1-tabs" aria-label="Main">${tabs.join('')}</nav>`;
 }
 
-const SAY = {today: 'Today', nutrition: 'Nutrition', sleep: 'Body', goals: 'Goals', more: 'More', care: 'Plans and care', settings: 'Settings', onboarding: 'Set up TopEnd'};
+const SAY = {today: 'Today', nutrition: 'Nutrition', sleep: 'Body', goals: 'Goals', more: 'More', care: 'Plans and care', dependency: 'Dependency tracking', settings: 'Settings', onboarding: 'Set up TopEnd'};
 const ANNOUNCE = {offline: OFFLINE, unreachable: UNREACHABLE, loading: 'Loading'};
 
 function onboarded() {
@@ -138,9 +139,14 @@ function onboarded() {
 // Onboarding scrolls as a whole; the other views scroll inside the frame.
 const paneOf = app => app.querySelector('.s1-main') || app;
 
+// The views that may show the names of what is tracked (R149).
+const isPrivate = name => SCREENS[name]?.[1] === dependency;
+
 function render({focus = false, opened = false, reload = false} = {}) {
   const setup = view === 'onboarding', was = document.activeElement, key = keyOf(was);
-  const old = live(), scroll = !focus && old && old.dataset.view === view ? paneOf(old).scrollTop : 0;
+  const old = live();
+  if (isPrivate(old?.dataset.view) && !isPrivate(view)) dependency.leave();
+  const scroll = !focus && old && old.dataset.view === view ? paneOf(old).scrollTop : 0;
   const app = document.createElement('div');
   app.className = `s1 s1-app${setup ? ' s1-app--ob' : ''}`;
   app.dataset.state = state;
@@ -189,7 +195,7 @@ function contextOf(app) {
 }
 
 function forget(part) {
-  for (const screen of [today, nutrition, sleep, goals, care, settings]) screen.forget(part);
+  for (const screen of [today, nutrition, sleep, goals, dependency, care, settings]) screen.forget(part);
   counts = '';
   countsAsked++;
   if (view === 'more' && state === 'home') readCounts();
@@ -213,7 +219,7 @@ export function listDropped() {
 
 function dropAll() {
   closeAccount({restore: false});
-  for (const screen of [today, nutrition, sleep, goals, care, onboarding, settings]) screen.reset();
+  for (const screen of [today, nutrition, sleep, goals, dependency, care, onboarding, settings]) screen.reset();
   if (log) (log.reset || log.forget)();
   document.getElementById('toasts')?.remove();
   measure();

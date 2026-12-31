@@ -1,6 +1,7 @@
 import * as pending from './pending.js';
 import * as weigh from './weigh.js';
 import * as goals from './goals.js';
+import * as dependency from './dependency.js';
 import {toWall, deviceZone, btn, plural, keyOf, applyVars, keptWhere, dialogs, day as dayOn, longDay as longDayOn, esc as escaped} from './log.js';
 
 const PARTS = [['morning', 'Morning', 'in the morning'], ['midday', 'Midday', 'at midday'], ['evening', 'Evening', 'in the evening'], ['bedtime', 'Bedtime', 'at bedtime']];
@@ -21,9 +22,10 @@ const sheet = dialogs(() => root);
 let writes = 0;
 
 // sel: the day the owner chose, '' for today. shown: what was just set, by item or use, until it is settled; tapped: the last of them.
+// places: the private tracks by place alone, no name and no unit (R149); readAt is missing for those from this device's own list.
 // foldedFor: the day the folded parts were chosen for; they are chosen when the day is opened, never under the finger.
 function fresh() {
-  return {week: null, older: {}, failed: '', looked: false, habits: null, habitsFailed: false, habitsAsked: 0, sel: '', lines: [], shown: new Map(), tapped: new Map(), last: {}, open: {}, late: {}, folds: {}, folded: {}, foldedFor: '', asked: 0, listed: 0, whole: false};
+  return {week: null, older: {}, failed: '', looked: false, habits: null, habitsFailed: false, habitsAsked: 0, places: null, placesAsked: 0, sel: '', lines: [], shown: new Map(), tapped: new Map(), last: {}, open: {}, late: {}, folds: {}, folded: {}, foldedFor: '', asked: 0, listed: 0, whole: false};
 }
 
 // ---------- words and days ----------
@@ -50,8 +52,8 @@ const dayOf = date => S.week?.days.find(d => d.date === date) || S.older[date] |
 const isToday = date => !!S.week && !stale() && date === S.week.today;
 const habitsOld = () => !!S.habits && S.habits.seen !== deviceDay();
 
-// The entries of a goal or habit name their day differently (goals.js).
-const dated = l => !!(l.detail?.date || l.detail?.day);
+// The entries of a goal or habit name their day differently (goals.js); a private one names a moment.
+const dated = l => l.kind === 'private' || !!(l.detail?.date || l.detail?.day);
 const entryLines = () => S.lines.filter(l => pending.ENTRIES.includes(l.kind) && dated(l));
 const waiting = () => entryLines().filter(l => !l.refused && !S.shown.has(l.about)).map(l => ({...l, kept: true}));
 const held = () => [...waiting(), ...S.shown.values()];
@@ -145,9 +147,10 @@ const NO = {
   ahead: () => 'Not accepted. That time is still ahead.',
 };
 const OF_GOALS = ['weigh', 'tick', 'number', 'session'];
-const whatOf = l => OF_GOALS.includes(l.kind) ? goals.whatOf(l, deviceDay()) : l.kind === 'mark' ? `${l.detail.name}, ${sayMark(l.state)}` : `${l.detail.name}, ${l.state ? l.state.time : `${l.before?.time || l.detail.time} removed`}`;
+const whatOf = l => l.kind === 'private' ? dependency.hidden(l).what : OF_GOALS.includes(l.kind) ? goals.whatOf(l, deviceDay()) : l.kind === 'mark' ? `${l.detail.name}, ${sayMark(l.state)}` : `${l.detail.name}, ${l.state ? l.state.time : `${l.before?.time || l.detail.time} removed`}`;
 
 function entryLine(l) {
+  if (l.kind === 'private') return {id: l.id, sub: madeOn(l.takenAt), ...dependency.hidden(l)};
   if (OF_GOALS.includes(l.kind)) return {id: l.id, what: whatOf(l), sub: madeOn(l.takenAt), no: goals.refusalOf(l)};
   const {date} = l.detail, at = wall(Date.parse(l.takenAt)), on = at.slice(0, 10), day = date === deviceDay() ? 'today' : longDay(date);
   const sub = l.kind === 'use' ? `As needed, ${day}` : `For ${day}, made ${on === date || on === deviceDay() ? '' : `on ${longDay(on)} `}at ${at.slice(11)}`;
@@ -195,8 +198,7 @@ function habitsHtml(note = habitsNote()) {
 }
 
 // ---------- log ----------
-const LOG = `<section class="go-sec" aria-labelledby="lo-h"><h2 class="heading" id="lo-h">Log</h2><div class="te-row">${btn('Log weight', 'weigh', ' te-btn--small')}</div></section>`;
-const logHtml = () => S.sel && !isToday(S.sel) ? '' : LOG;
+const logHtml = () => S.sel && !isToday(S.sel) ? '' : `<section class="go-sec" aria-labelledby="lo-h"><h2 class="heading" id="lo-h">Log</h2><div class="te-row">${btn('Log weight', 'weigh', ' te-btn--small')}${S.places?.list.length ? btn('Private entry', 'private', ' te-btn--small') : ''}</div></section>`;
 
 // ---------- as needed ----------
 function needRow(e, date) {
@@ -258,7 +260,7 @@ const topHtml = (tag = '') => {
 function waitingHtml() {
   if (shellState !== 'home') {
     if (S.sel) return topHtml() + `<section class="blk"><p class="te-small te-soft">This day shows when ${back()}.</p></section>` + unsentHtml();
-    return topHtml() + (S.looked ? alone(`<section class="s1-note"><h2>No list on this device</h2><p class="te-small te-soft">TopEnd keeps the last list until the end of the next day. Today’s list shows when ${back()}.</p></section>${unsentHtml()}${habitsHtml()}${LOG}`) : '');
+    return topHtml() + (S.looked ? alone(`<section class="s1-note"><h2>No list on this device</h2><p class="te-small te-soft">TopEnd keeps the last list until the end of the next day. Today’s list shows when ${back()}.</p></section>${unsentHtml()}${habitsHtml()}${logHtml()}`) : '');
   }
   if (S.failed === 'noZone') return topHtml() + `<section class="s1-note" aria-labelledby="f-h"><h2 id="f-h">No body data or targets.</h2><p class="te-small">Set up TopEnd again to see your day.</p><div class="te-row">${act('Set up', 'td-setup', ' te-btn--primary te-btn--small')}</div></section>` + unsentHtml();
   // Load again reads the habits too, so a failure of theirs is not said beside it.
@@ -342,7 +344,7 @@ async function readWeek() {
 const store = () => pending.keepList({date: S.week.today, zone: S.week.zone, list: S.week});
 
 function adopt(answer) {
-  zone = answer.zone;
+  setZone(answer.zone);
   S.week = {...answer, seen: deviceDay()};
   if (S.sel === answer.today) S.sel = '';
   store();
@@ -387,7 +389,7 @@ async function readHabits() {
     if (res.status === 409) Object.assign(s, {habits: null, habitsFailed: false});
     else if (!Array.isArray(answer?.habits)) throw new Error('habits');
     else {
-      zone = answer.zone;
+      setZone(answer.zone);
       Object.assign(s, {habits: {...answer, seen: deviceDay()}, habitsFailed: false});
       storeHabits();
     }
@@ -398,9 +400,45 @@ async function readHabits() {
   if (s.week || s.failed) render();
 }
 
+// ---------- the places of the private tracks ----------
+// They have no zone of their own in the answer, so their list is kept again once the owner's zone is known.
+function setZone(tz) {
+  const other = tz !== zone;
+  zone = tz;
+  if (other) storePlaces();
+}
+function storePlaces() {
+  if (!S.places?.readAt) return;
+  const {list, readAt} = S.places;
+  if (list.length) pending.keepList({date: wall(readAt).slice(0, 10), zone: zone || deviceZone(), list}, pending.PLACES);
+  else pending.dropList('dependency');
+}
+
+// Read by itself like the habits. Without an answer the button stands for those read before, or kept on this device.
+async function readPlaces() {
+  const s = S, asked = ++s.placesAsked, old = () => S !== s || s.placesAsked !== asked, drawn = JSON.stringify(s.places?.list || []);
+  let list = null;
+  try {
+    const res = await ctx.api('/api/dependency/places');
+    if (res.ok) list = await res.json(); else if (res.status === 409) list = [];
+  } catch (e) {
+    if (e instanceof ctx.SignedOut) return;
+  }
+  if (old()) return;
+  if (Array.isArray(list)) {
+    s.places = {list: list.map(({id, place, takesAmount}) => ({id, place, takesAmount})), readAt: Date.now()};
+    storePlaces();
+  } else if (!s.places) {
+    const kept = await pending.readList(pending.PLACES);
+    if (old() || !Array.isArray(kept?.list)) return;
+    s.places = {list: kept.list};
+  }
+  if (JSON.stringify(s.places.list) !== drawn && (s.week || s.failed)) render();
+}
+
 async function refresh(options) {
   const s = S;
-  if (!options) readHabits();
+  if (!options) { readHabits(); readPlaces(); }
   await load(options);
   if (S === s) render();
 }
@@ -422,12 +460,14 @@ async function fill({opened = false} = {}) {
   if (opened && s.week) { s.foldedFor = ''; render(); }
   if (shellState === 'home') {
     readHabits();
+    readPlaces();
     await load();
-  } else if (!s.week || !s.habits) {
-    const [kept, habits] = await Promise.all([pending.readList(), pending.readList(pending.HABITS)]);
+  } else if (!s.week || !s.habits || !s.places) {
+    const [kept, habits, places] = await Promise.all([pending.readList(), pending.readList(pending.HABITS), pending.readList(pending.PLACES)]);
     if (S !== s) return;
     if (kept?.list?.days && !s.week) { s.week = kept.list; zone = kept.zone; }
     if (Array.isArray(habits?.list) && !s.habits) { zone ||= habits.zone; s.habits = fromKept(habits); }
+    if (Array.isArray(places?.list) && !s.places) { zone ||= places.zone; s.places = {list: places.list}; }
     s.looked = true;
   }
   if (S === s) render();
@@ -621,6 +661,10 @@ const WEIGHING = {
   get ctx() { return ctx; }, get root() { return root; }, get online() { return shellState === 'home'; }, get today() { return deviceDay(); }, get zone() { return zone; },
   changed: async () => { await settle(); render(); },
 };
+const PRIVATELY = {
+  get ctx() { return ctx; }, get root() { return root; }, get online() { return shellState === 'home'; }, get zone() { return zone; }, get places() { return S.places?.list || []; },
+  changed: WEIGHING.changed,
+};
 const entryOf = plan => dayOf(shownDay())?.asNeeded.find(e => e.plan === plan);
 const ACTS = {
   'td-done': id => { const {it, step} = pick(id); mark(id, (step ? it?.now?.steps[step] : it?.word) === 'done' ? 'open' : 'done'); },
@@ -637,6 +681,7 @@ const ACTS = {
   'td-habit': id => ctx.go('habit', id),
   'td-habits': () => { S.habitsFailed = false; render(); readHabits(); },
   weigh: () => weigh.open(WEIGHING),
+  private: () => dependency.logPrivate(PRIVATELY),
   'td-new': kind => ctx.go('form', {kind}),
   'td-reload': () => { S.failed = ''; render({focus: true}); fill(); },
   'td-setup': () => location.reload(),

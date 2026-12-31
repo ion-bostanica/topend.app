@@ -86,13 +86,29 @@ test('opened without a connection the habits ticked by hand come from the list k
   await expect(page.getByRole('region', {name: 'Not sent yet'})).toContainText('Phone out of the bedroom, today: done');
 });
 
+test('opened without a connection a private entry is kept from the places on this device, and named by nothing (R149, R150, R159, AE18)', async ({page, context}) => {
+  await context.route('**/api/nutrition/profile', route => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({zone: 'UTC'})}));
+  await context.route('**/api/dependency/places', route => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify([{id: 't1', place: 1, takesAmount: false}])}));
+  await visitOnce(page, context);
+  await expect.poll(() => page.evaluate(() => import('/js/pending.js').then(p => p.readList('places')).then(l => l?.list))).toEqual([{id: 't1', place: 1, takesAmount: false}]);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'offline');
+  await page.getByRole('button', {name: 'Private entry', exact: true}).click();
+  await page.getByRole('button', {name: 'Save', exact: true}).click();
+  const rows = page.getByRole('region', {name: 'Not sent yet'}).locator('.s1-row');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.locator('strong')).toHaveText('Private entry');
+  await expect(rows.getByRole('button', {name: /^Send/})).toBeDisabled();
+});
+
 test('the service worker serves the shell files and navigations to / from its cache', async ({page, context}) => {
   await visitOnce(page, context);
   const fromWorker = {};
   page.on('response', r => { fromWorker[new URL(r.url()).pathname] = r.fromServiceWorker(); });
   await page.reload();
   await expect(page.locator('.s1-app')).toBeVisible();
-  for (const path of ['/', '/css/kit.css', '/js/app.js', '/js/shell.js', '/js/today.js', '/js/weigh.js', '/js/sleep.js', '/js/care.js', '/js/settings.js', '/js/garmin.js']) expect(fromWorker[path], path).toBe(true);
+  for (const path of ['/', '/css/kit.css', '/js/app.js', '/js/shell.js', '/js/today.js', '/js/weigh.js', '/js/sleep.js', '/js/care.js', '/js/track-form.js', '/js/settings.js', '/js/garmin.js']) expect(fromWorker[path], path).toBe(true);
   expect(fromWorker['/api/me']).not.toBe(true);
 });
 

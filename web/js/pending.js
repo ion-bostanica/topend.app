@@ -1,13 +1,13 @@
 const DB = 'topend';
 const STORE = 'unsent';
 const LISTS = 'lists';
-// The two lists kept for an opening without a connection: what is due by plan, and the habits ticked by hand. Each goes with the erase of its part.
+// The lists kept for an opening without a connection: what is due by plan, the habits ticked by hand, and the places of the private tracks, without a name or a unit. Each goes with the erase of its part.
 const LAST = 'last';
-export const HABITS = 'habits';
-const LISTS_OF = {care: [LAST], goals: [HABITS], all: [LAST, HABITS]};
+export const HABITS = 'habits', PLACES = 'places';
+const LISTS_OF = {care: [LAST], goals: [HABITS], dependency: [PLACES], all: [LAST, HABITS, PLACES]};
 export const MEALS = ['photo', 'typed'];
 // Entries: one line per thing, sent again under the same id. Each kind belongs to a part of the owner's data and goes with its erase.
-const PART_OF = {mark: 'care', use: 'care', weigh: 'targets', tick: 'goals', number: 'goals', session: 'goals'};
+const PART_OF = {mark: 'care', use: 'care', weigh: 'targets', tick: 'goals', number: 'goals', session: 'goals', private: 'dependency'};
 export const ENTRIES = Object.keys(PART_OF);
 // With device storage off a capture is kept here, until the app closes.
 const unstored = new Map();
@@ -132,7 +132,7 @@ function amend(match, next) {
   });
 }
 
-// about: the item on its day, the use, the date weighed, the habit's day, the number or the session. state: what the owner set; before: what the service holds; null for nothing.
+// about: the item on its day, the use, the date weighed, the habit's day, the number, the session or the private use. state: what the owner set; before: what the service holds; null for nothing.
 // after: the id of this device's last record the service took for it. detail: what else the send and the list need.
 // A line that was sent without an answer may be held by the service, so the next state gets an id of its own and names it.
 function keepEntry({kind, about, state = null, before = null, after = null, takenAt, detail = null}) {
@@ -294,7 +294,7 @@ export function dropDueList() {
   }).catch(() => ({dropped: false, due: null}));
 }
 
-// The lists of one part, or both.
+// The lists of one part, or all of them.
 export function dropList(part = 'all') {
   return inTurn(() => dropStored(LISTS_OF[part] || [])).catch(() => {});
 }
