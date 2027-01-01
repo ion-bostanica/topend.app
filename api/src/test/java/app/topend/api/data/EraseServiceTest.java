@@ -668,7 +668,7 @@ class EraseServiceTest {
 		withCare.erase(Part.all, OWNER).block();
 		eat("meal-5", "rice", 260, null);
 		assertThat(withCare.open().filter(open -> open.part() == Part.all).single().block().added())
-			.isEqualTo(new Live(List.of("Vitamin D"), false, 1, 0, List.of(), List.of(), 0));
+			.isEqualTo(new Live(List.of("Vitamin D"), false, 1, 0, List.of(), List.of(), 0, 0));
 	}
 
 	private Live added(String id) {

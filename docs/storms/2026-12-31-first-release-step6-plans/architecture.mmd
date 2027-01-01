@@ -1,0 +1,32 @@
+flowchart LR
+  subgraph Web["Web app"]
+    B["Body: week, rules (changed)"]
+    T["Today: day plan (changed)"]
+    X["Nutrition, Settings, privacy (changed)"]
+  end
+  subgraph Api["API"]
+    P["planning (new)"]
+    R["Rule check (new)"]
+    S["goals, wearable (unchanged)"]
+    N["nutrition: targets (changed)"]
+    C["care (unchanged)"]
+    D["data: export, erase (changed)"]
+  end
+  subgraph Out["Server and AI"]
+    M[("Encrypted database (changed)")]
+    K["Encrypted backups (unchanged)"]
+    AI["Claude or OpenAI (changed)"]
+  end
+  B --> P
+  T --> P
+  T -->|medication, routines| C
+  X --> N
+  X --> D
+  P --> R
+  P -->|reads| S
+  P -->|reads| N
+  P -->|no medication sent| AI
+  N -->|asks the day type| P
+  P --> M
+  D --> M
+  M --> K

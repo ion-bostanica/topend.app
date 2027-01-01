@@ -1,0 +1,19 @@
+flowchart LR
+  subgraph Ask["You ask"]
+    A[Set your rules] --> B[Plan my week]
+    C[Plan my day]
+  end
+  subgraph Write["TopEnd writes"]
+    D[AI writes a plan] --> E{Keeps your rules?}
+    E -->|no, up to 3 times| D
+  end
+  subgraph Decide["You decide"]
+    F[Read the proposal] --> G{Your answer}
+    G -->|confirm| H[Plan and food targets set]
+    G -->|edit| F
+    G -->|reject| I[Nothing changes]
+    H --> J[See what was recorded]
+  end
+  B --> D
+  C --> D
+  E -->|yes| F

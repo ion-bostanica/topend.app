@@ -98,13 +98,13 @@ class ExtractionAgentTextTest {
 	void openAiTurnsTypedWordsIntoAProposal() {
 		OpenAiChatModel model = Mockito.mock(OpenAiChatModel.class);
 		BDDMockito.given(model.getOptions()).willReturn(OpenAiChatOptions.builder().build());
-		answers(model, "gpt-5-mini");
+		answers(model, "gpt-6-luna");
 
 		VisionExtractionPort.Extraction extraction = new OpenAiExtractionAdapter(model, fdcClient)
 			.extractFromText("a bowl of porridge")
 			.block();
 
-		assertThat(extraction.model()).isEqualTo("gpt-5-mini");
+		assertThat(extraction.model()).isEqualTo("gpt-6-luna");
 		assertThat(extraction.tokens()).isEqualTo(10200);
 		assertThat(extraction.proposal().items()).hasSize(1);
 		assertThat(userMessage(model).getText()).contains("a bowl of porridge");
@@ -194,13 +194,6 @@ class ExtractionAgentTextTest {
 	}
 
 	@Test
-	void anAnswerOfThinkingAloneStaysAsItWas() {
-		ChatResponse only = round(new DefaultUsage(9000, 1200), thinking("signature"));
-
-		assertThat(ExtractionAgent.withoutThinking(only)).isSameAs(only);
-	}
-
-	@Test
 	void theShippedConfigurationReadsMealsWithSonnet() throws IOException {
 		assertThat(new YamlPropertySourceLoader().load("shipped", new FileSystemResource("src/main/resources/application.yaml")))
 			.singleElement()
@@ -222,6 +215,20 @@ class ExtractionAgentTextTest {
 					+ "searches 1 in \\d+ ms, total \\d+ ms 18200 tokens$")
 			.doesNotContain("egg");
 		assertThat(output.getAll()).doesNotContain("boiled");
+	}
+
+	@Test
+	void openAiLogsTheSameNumbers(CapturedOutput output) {
+		OpenAiChatModel model = Mockito.mock(OpenAiChatModel.class);
+		BDDMockito.given(model.getOptions()).willReturn(OpenAiChatOptions.builder().build());
+		searchesThenAnswers(model);
+
+		new OpenAiExtractionAdapter(model, fdcClient).extractFromText("two boiled eggs").block();
+
+		assertThat(output.getAll().lines().filter(line -> line.contains("Extraction:"))).singleElement()
+			.asString()
+			.containsPattern("Extraction: rounds \\[\\d+ ms 8500 tokens, \\d+ ms 9700 tokens\\], "
+					+ "searches 1 in \\d+ ms, total \\d+ ms 18200 tokens$");
 	}
 
 	@Test

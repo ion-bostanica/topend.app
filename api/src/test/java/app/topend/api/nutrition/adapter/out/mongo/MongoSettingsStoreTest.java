@@ -14,6 +14,7 @@ import app.topend.api.data.application.port.out.Records;
 import app.topend.api.nutrition.application.TargetsService;
 import app.topend.api.nutrition.application.port.in.TargetsUseCase;
 import app.topend.api.nutrition.application.port.out.ActivityEnergyPort;
+import app.topend.api.nutrition.application.port.out.PlannedDayTypePort;
 import app.topend.api.nutrition.domain.targets.DayTarget;
 import app.topend.api.nutrition.domain.targets.FastingWindow;
 import app.topend.api.nutrition.domain.targets.GoalPhase;
@@ -66,7 +67,7 @@ class MongoSettingsStoreTest {
 
 	TargetsService service(Instant now, ActivityEnergyPort activity) {
 		return new TargetsService(this.profiles, this.settings, this.weights, activity,
-				Clock.fixed(now, ZoneOffset.UTC));
+				PlannedDayTypePort.NOTHING_PLANNED, Clock.fixed(now, ZoneOffset.UTC));
 	}
 
 	static TargetsUseCase.ProfileInput ae13Profile(String zone, double weightKg, LocalDate weightDate) {

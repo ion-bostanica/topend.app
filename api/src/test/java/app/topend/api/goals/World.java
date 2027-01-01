@@ -183,7 +183,8 @@ class World {
 	}
 
 	private DayTarget target(LocalDate date) {
-		return new DayTarget(date, null, null, false, this.targetKcal, 0, 0, 0, 0, 0, null, 0, 0, false, 80, date, null);
+		return new DayTarget(date, null, null, null, false, this.targetKcal, 0, 0, 0, 0, 0, null, 0, 0, false, 80, date,
+				null);
 	}
 
 	private CareDay marked(LocalDate date) {

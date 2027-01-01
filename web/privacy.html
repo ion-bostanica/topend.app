@@ -9,21 +9,26 @@
 <link rel="stylesheet" href="css/kit.css">
 </head>
 <body>
-<main class="te-pad te-stack">
+<main class="te-pad te-stack pl-privacy">
 <h1 class="display">Privacy</h1>
 <p class="body te-soft">TopEnd is a single-owner service: one person runs it for themselves, on their own server.</p>
 <h2 class="heading">Sign-in</h2>
 <p class="body">Sign-in uses Google with the openid, email and profile scopes. TopEnd uses them only to check that the account signing in is the owner's account id. Anyone else is turned away.</p>
 <h2 class="heading">Your data</h2>
-<p class="body">No data is sold or shared with third parties. The records are on the owner's server, in an encrypted database that is backed up daily. Encrypted copies of the backups lie in the owner's own Oracle storage.</p>
+<p class="body">No data is sold. None is shared with third parties, apart from what an AI provider gets, as named below. The records are on the owner's server, in an encrypted database that is backed up daily. Encrypted copies of the backups lie in the owner's own Oracle storage.</p>
 <h2 class="heading">Sleep and training</h2>
-<p class="body">Sleep and training come from Garmin, read with a key the owner makes in Garmin Connect. TopEnd keeps every night with its recovery measures, and every activity with its time, distance, energy, heart rate and training load. It keeps no positions and no place names. The key is in the encrypted database, and so in its encrypted backups. No night, recovery measure or activity is sent to an AI provider.</p>
+<p class="body">Sleep and training come from Garmin, read with a key the owner makes in Garmin Connect. TopEnd keeps every night with its recovery measures, and every activity with its time, distance, energy, heart rate and training load. It keeps no positions and no place names. The key is in the encrypted database, and so in its encrypted backups.</p>
 <h2 class="heading">Goals, habits and weigh-ins</h2>
 <p class="body">The owner types their weigh-ins, sets their goals and habits, and adds ticks, numbers and sessions to them. TopEnd works out from the saved records how each goal and habit goes, on its own server.</p>
 <h2 class="heading">Dependency tracking</h2>
 <p class="body">The owner names what they track and logs each use with its time and, if they want, an amount. TopEnd works out the running time and the sums on its own server. The names, units and uses show on one screen of the app only.</p>
+<h2 class="heading">Training and day plans</h2>
+<p class="body">The owner sets rules and asks for a training plan for a week or for today. An AI provider writes it, TopEnd checks it against the rules on its own server, and it counts only once the owner confirms it.</p>
 <h2 class="heading">AI providers</h2>
-<p class="body">Medication, care, sleep, training, goals, habits, weigh-ins and dependency tracking are not sent to an AI provider.</p>
+<p class="body">TopEnd uses Anthropic or OpenAI, whichever the owner has set.</p>
+<p class="body"><b>For a meal</b>, the provider gets the photo and the text the owner enters.</p>
+<p class="body"><b>For a plan, and only when the owner asks for one</b>, it gets the goals and habits with their results, weigh-ins, nights with their recovery measures, recorded activities, food totals and targets per day, day types, fasting windows, the plan rules and the confirmed plan. It gets no meal and no food name.</p>
+<p class="body"><b>Never sent</b> are medication, supplements, care routines and their marks, dependency tracking, and any goal or habit that is measured by a medication, a supplement or a routine.</p>
 <h2 class="heading">Contact</h2>
 <p class="body">Write to the support email shown on TopEnd's Google sign-in consent screen.</p>
 <p class="small"><a class="te-link" href="/">Back to TopEnd</a></p>

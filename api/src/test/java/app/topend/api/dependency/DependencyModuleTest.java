@@ -50,7 +50,7 @@ class DependencyModuleTest {
 			.resideInAPackage(MODULE)
 			.should()
 			.dependOnClassesThat(resideInAnyPackage("app.topend.api.nutrition..", "app.topend.api.care..",
-					"app.topend.api.wearable..", "app.topend.api.goals..")
+					"app.topend.api.wearable..", "app.topend.api.goals..", "app.topend.api.planning..")
 				.and(DescribedPredicate.not(zone)))
 			.check(APP);
 		noClasses().that()

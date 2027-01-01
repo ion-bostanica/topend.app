@@ -1,4 +1,5 @@
 import * as garmin from './garmin.js';
+import * as week from './week.js';
 import {toWall, fromWall, deviceZone, level, band, counted, applyVars, keyOf, esc, n, btn, plural} from './log.js';
 
 const WEEK = 7;
@@ -55,7 +56,7 @@ export function kindOf(kind) {
 
 // ---------- the screen ----------
 const small = text => `<p class="te-small te-soft">${text}</p>`;
-const head = (sub = '') => `<header class="top"><h1 class="title" id="s1-h" tabindex="-1">Body</h1>${sub}</header>`;
+const head = (sub = '') => `<header class="top"><h1 class="title" id="s1-h" tabindex="-1">Body</h1>${sub}</header>${S.noZone ? '' : week.block()}`;
 const SKEL = '<section class="blk"><div class="te-stack" aria-busy="true"><span class="te-sr">Loading</span><div class="s1-skel s1-skel--band"></div><div class="s1-skel s1-skel--ring"></div><div class="s1-skel s1-skel--band"></div></div></section>';
 
 function weekHtml() {
@@ -498,6 +499,7 @@ export async function mount(el, shellCtx, {focus = false, state = 'home', opened
     Object.assign(S, {sel: '', asked: '', picked: null, wait: null, failed: false});
     if (state === 'home' && S.loaded && S.today !== today()) S.loaded = false;
   }
+  week.inBody(el, shellCtx, {state, draw: render, anew, reload: again});
   render({focus});
   if (state === 'home' && (anew || again || !S.loaded)) await reload();
 }

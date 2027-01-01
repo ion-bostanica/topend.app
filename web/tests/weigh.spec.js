@@ -6,6 +6,7 @@ import {withPolicy} from './csp.js';
 test.use({serviceWorkers: 'block', timezoneId: 'Europe/Berlin'});
 
 const ANSWER = JSON.parse(fs.readFileSync(new URL('./fixtures/weigh-ins.json', import.meta.url), 'utf8'));
+const PLANS = JSON.parse(fs.readFileSync(new URL('./fixtures/plans.json', import.meta.url), 'utf8'))['week-none'];
 const TODAY = '2026-12-31', NOW = '2026-12-31T12:20:00Z', ZONE = 'Europe/Berlin';
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const HINT = 'One weigh-in counts per day.', PAST = 'Food targets of the days after it change too, up to the next weigh-in.';
@@ -22,6 +23,8 @@ async function setup(page, {weighIns = ANSWER.weighIns} = {}) {
   };
   await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => json(route, 200, {zone: ZONE}));
+  await page.route('**/api/planning', route => json(route, 200, PLANS));
+  await page.route('**/api/planning/rules', route => json(route, 200, {rules: []}));
   await page.route('**/api/care/days?*', route => {
     const q = new URL(route.request().url()).searchParams, days = [];
     for (let at = Date.parse(q.get('from')); at <= Date.parse(q.get('to')); at += 86400000) days.push({date: new Date(at).toISOString().slice(0, 10), items: [], asNeeded: []});

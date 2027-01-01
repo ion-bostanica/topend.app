@@ -120,19 +120,25 @@ function factorsHtml() {
     + `<div class="te-field"><span class="te-legend">Energy per goal phase${tag('phaseShares')}</span><div class="set3">${GOALS.map(share).join('')}</div></div>`);
 }
 
+function sourceHtml(t) {
+  const [, label] = DAY_TYPES.find(([type]) => type === String(t.dayType).toLowerCase()) || [];
+  if (!label) return '';
+  return t.dayTypeSource === 'plan' ? `<span><b>${label} day, from your plan</b></span>` : `<span>${label} day, from Settings</span>`;
+}
+
 // A weekday's type counts every week, so the row's choice carries the weekday, not the date.
 function targetRow(date, t) {
   const i = (new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7, name = `se-day-${i}`;
   return `<article class="se-target"><h3>${onDate(date, {weekday: 'short', day: 'numeric', month: 'short'})}${t && t.fast ? ' <span class="te-tag">Fast</span>' : ''}</h3>`
     + `<div class="te-seg" role="radiogroup" aria-label="Day type, every ${cap(WEEKDAYS[i])}">${radios(name, DAY_TYPES, S.current.week[i])}</div>`
-    + (t ? `<span class="te-num">${n(t.kcal)} <small>kcal</small></span><p class="te-macros te-soft"><span>Protein <b>${n(t.proteinG)} g</b></span><span>Carbs <b>${n(t.carbsG)} g</b></span><span>Fat <b>${n(t.fatG)} g</b></span></p>` : '') + '</article>';
+    + (t ? `<span class="te-num">${n(t.kcal)} <small>kcal</small></span><p class="te-macros te-soft">${sourceHtml(t)}<span>Protein <b>${n(t.proteinG)} g</b></span><span>Carbs <b>${n(t.carbsG)} g</b></span><span>Fat <b>${n(t.fatG)} g</b></span></p>` : '') + '</article>';
 }
 
 function targetsHtml() {
   const first = S.targets[0], from = first ? first.date : todayIn(zone());
   const rows = Array.from({length: DAYS_AHEAD}, (_, i) => shift(from, i)).map(date => targetRow(date, S.targets.find(t => t.date === date))).join('');
   const basis = first ? `From ${kg(first.weightKg)} kg, weighed ${onDate(first.weightDate)}.` : 'No targets yet.';
-  return `<section class="blk blk--rows se-targets" aria-labelledby="st-h"><h2 class="heading" id="st-h">Your next ${DAYS_AHEAD} days${tag('week')}</h2><p class="te-small te-soft">${basis} A day type applies to that weekday every week. On a fast day the target counts only if you eat.</p>${rows}</section>`;
+  return `<section class="blk blk--rows se-targets" aria-labelledby="st-h"><h2 class="heading" id="st-h">Your next ${DAYS_AHEAD} days${tag('week')}</h2><p class="te-small te-soft">${basis} A day type applies to that weekday every week. Days in a confirmed plan use the plan. On a fast day the target counts only if you eat.</p>${rows}</section>`;
 }
 
 function changed(v, was) {
@@ -194,8 +200,17 @@ function waitHtml() {
   return `<section class="blk" aria-labelledby="w-h"><div class="te-stack"><h2 class="heading" id="w-h">Erased, can be undone</h2><p class="te-small te-soft">Until the time named here these records are still on the server and in the backups. They are on no screen and not in the export: undo first to export them. A device without a connection can show its last list until it connects or the next day ends.</p></div>${erases.list.map(waitRow).join('')}</section>`;
 }
 
+// What the AI provider gets, in the words of the drawing (D4 of step 6).
+const LISTS = [
+  ['Meals', 'The photo and the text of a meal, when you log one.'],
+  ['Plans, only when you ask', 'Goals, habits, weight, sleep and recovery, training, food totals, food targets, day types, fasting windows, plan rules and your confirmed plan.'],
+  ['Never', 'Medication, supplements, routines and dependency tracking, and goals or habits measured by them.'],
+];
+
 function privacyHtml() {
-  return `<section class="blk" aria-labelledby="pd-h"><h2 class="heading" id="pd-h">Your data</h2><p class="te-small te-soft">Export every record and photo in one zip, or erase meals, targets, medication and care, sleep and training, goals and habits, dependency tracking, or everything. You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} Medication, care, sleep, training, goals, habits, weigh-ins and dependency tracking are not sent to them. Your Garmin key is not in the export.</p><p class="te-small te-soft">The export shows everything in readable form, what you track under Dependency tracking too. Keep the file safe.</p>`
+  return `<section class="blk" aria-labelledby="pd-h"><h2 class="heading" id="pd-h">Your data</h2><h3 class="body-strong">What the AI provider gets</h3><p class="te-small te-soft">Anthropic or OpenAI, whichever TopEnd is set to.</p><dl class="pl-lists">${LISTS.map(([what, text]) => `<div><dt>${what}</dt><dd>${text}</dd></div>`).join('')}</dl>`
+    + `<p class="te-small te-soft">Export every record and photo in one zip, your plans and plan rules too, or erase one part or everything. You can undo an erase for seven days. Then the records are deleted for good, from the backups too. Copies already sent to the AI providers are outside TopEnd’s reach.</p>`
+    + `<p class="te-small te-soft">The export shows everything in readable form, what you track under Dependency tracking too. Your Garmin key is not in the export. Keep the file safe.</p>`
     + `<div class="te-row">${btn('Export my data', 'se-export')}${btn('Erase my data', 'se-erase', ' te-btn--danger')}</div></section>` + lateHtml() + waitHtml();
 }
 
@@ -379,14 +394,16 @@ const TARGETS_GO = 'your body data, every weigh-in and every settings version';
 const CARE_GO = 'every plan and routine with its earlier versions, and every mark and logged use';
 const SLEEP_GO = 'every night with its recovery measures and every activity from your watch';
 const GOALS_GO = 'every goal and habit with its earlier versions, the numbers you logged, your ticks and the sessions you added';
+const PLANS_GO = 'every plan and every request for one, with its earlier versions, and all your plan rules';
 const PART = {
-  meals: {name: 'Meals', ask: 'Erase your meals?', go: 'Erase meals', gone: MEALS_GO, stay: 'Your targets, medication, care, sleep and training stay.'},
-  targets: {name: 'Targets', ask: 'Erase your targets?', go: 'Erase targets', gone: TARGETS_GO, stay: 'Your meals, medication, care, sleep, training, goals, habits and dependency tracking stay. TopEnd asks for your body data and your weight again before it opens, and syncs with Garmin only after that.'},
-  care: {name: 'Medication and care', ask: 'Erase medication and care?', go: 'Erase medication and care', gone: CARE_GO, stay: 'Your meals, targets, sleep and training stay.'},
-  sleep: {name: 'Sleep and training', ask: 'Erase sleep and training?', go: 'Erase sleep and training', gone: SLEEP_GO, stay: 'The sync stops until you start it again. Past calorie targets use the planned training again. Garmin keeps its own copy. Your meals, targets, medication and care stay.'},
-  goals: {name: 'Goals and habits', ask: 'Erase your goals and habits?', go: 'Erase goals and habits', gone: GOALS_GO, stay: 'Your meals, targets, medication, care, sleep and training stay. Your weigh-ins belong to your targets and stay too.'},
-  dependency: {name: 'Dependency tracking', ask: 'Erase dependency tracking?', go: 'Erase dependency tracking', gone: 'everything you track there, with every use you logged', stay: 'Your meals, targets, medication, care, sleep and training stay. Your goals and habits stay too.'},
-  all: {name: 'Everything', ask: 'Erase all your data?', go: 'Erase everything', gone: 'every meal, AI proposal and meal photo, your body data, weigh-ins and settings, every plan, routine and mark, every night and activity, every goal and habit, and everything under Dependency tracking', stay: 'The sync stops, and your Garmin key is deleted at once: an undo does not bring it back. Encrypted backups keep the key, normally for seven days. Garmin keeps its own copy of your data.'},
+  meals: {name: 'Meals', ask: 'Erase your meals?', go: 'Erase meals', gone: MEALS_GO, stay: 'Your targets, medication, care, sleep, training and plans stay.'},
+  targets: {name: 'Targets', ask: 'Erase your targets?', go: 'Erase targets', gone: TARGETS_GO, stay: 'Your meals, medication, care, sleep, training, goals, habits, dependency tracking and plans stay. TopEnd asks for your body data and your weight again before it opens, and syncs with Garmin only after that.'},
+  care: {name: 'Medication and care', ask: 'Erase medication and care?', go: 'Erase medication and care', gone: CARE_GO, stay: 'Your meals, targets, sleep, training, and week and day plans stay.'},
+  sleep: {name: 'Sleep and training', ask: 'Erase sleep and training?', go: 'Erase sleep and training', gone: SLEEP_GO, stay: 'The sync stops until you start it again. Past calorie targets use the planned training again. Garmin keeps its own copy. Your meals, targets, medication, care and plans stay.'},
+  goals: {name: 'Goals and habits', ask: 'Erase your goals and habits?', go: 'Erase goals and habits', gone: GOALS_GO, stay: 'Your meals, targets, medication, care, sleep and training stay. Your weigh-ins belong to your targets and stay too. Your plans stay, and say that the goal or habit is no longer there.'},
+  dependency: {name: 'Dependency tracking', ask: 'Erase dependency tracking?', go: 'Erase dependency tracking', gone: 'everything you track there, with every use you logged', stay: 'Your meals, targets, medication, care, sleep, training and plans stay. Your goals and habits stay too.'},
+  plans: {name: 'Plans and rules', ask: 'Erase your plans and rules?', go: 'Erase plans and rules', gone: PLANS_GO, stay: 'Your meals, targets, medication, care, sleep, training, goals, habits and dependency tracking stay. Every day gets the food target of its day type in Settings again, days that are over too, until you undo the erase.'},
+  all: {name: 'Everything', ask: 'Erase all your data?', go: 'Erase everything', gone: 'every meal, AI proposal and meal photo, your body data, weigh-ins and settings, every plan, routine and mark, every night and activity, every goal and habit, every week and day plan with your plan rules, and everything under Dependency tracking', stay: 'The sync stops, and your Garmin key is deleted at once: an undo does not bring it back. Encrypted backups keep the key, normally for seven days. Garmin keeps its own copy of your data.'},
 };
 const PARTS = Object.entries(PART).map(([part, {name}]) => [part, name]);
 const SEVEN_DAYS = 7 * 86400000;
@@ -406,7 +423,8 @@ const KINDS = {meals: ['meal', 'meals'], mealVersions: ['meal version', 'meal ve
   planVersions: ['plan version', 'plan versions'], careMarks: ['mark', 'marks'], careUses: ['logged use', 'logged uses'],
   watchDays: ['day', 'days'], activities: ['activity', 'activities'],
   goalVersions: ['goal version', 'goal versions'], goalNumbers: ['typed number', 'typed numbers'], goalOrders: ['saved order', 'saved orders'], habitVersions: ['habit version', 'habit versions'], habitTicks: ['tick', 'ticks'], habitSessions: ['added session', 'added sessions'],
-  trackVersions: ['track version', 'track versions'], trackUses: ['private entry', 'private entries']};
+  trackVersions: ['track version', 'track versions'], trackUses: ['private entry', 'private entries'],
+  planRules: ['rule version', 'rule versions'], planRuleOrder: ['saved order', 'saved orders'], planRequests: ['plan request', 'plan requests'], trainingPlanVersions: ['week or day plan version', 'week and day plan versions']};
 const running = {export: false, erase: false};
 let dialog = null;
 
@@ -596,7 +614,7 @@ const deleteNow = erase => moving(async () => {
 
 const daysText = days => `Since the erase TopEnd has fetched ${n(days)} ${days === 1 ? 'day' : 'days'} from Garmin again. For ${days === 1 ? 'that day' : 'those days'} the newer record stays.`;
 
-function addedText({plans = [], bodyData = false, meals = 0, days = 0, goals = [], habits = [], privateEntries = 0}) {
+function addedText({plans = [], bodyData = false, meals = 0, days = 0, goals = [], habits = [], privateEntries = 0, rulesAndPlans = 0}) {
   const own = [...goals, ...habits], what = [goals.length && 'goals', habits.length && 'habits'].filter(Boolean).join(' and ');
   return [
     bodyData ? 'Your newer body data keeps counting for your targets. The earlier values come back in the history.' : '',
@@ -604,6 +622,7 @@ function addedText({plans = [], bodyData = false, meals = 0, days = 0, goals = [
     own.length ? `The erased ${what} come back beside ${and(own.map(esc))}. If one of them is the same, Goals lists it twice: end or remove one.` : '',
     meals ? `${n(meals)} ${meals === 1 ? 'meal was' : 'meals were'} logged since, and ${meals === 1 ? 'it stays' : 'they stay'}.` : '',
     privateEntries ? `${n(privateEntries)} private ${privateEntries === 1 ? 'entry was' : 'entries were'} added since, and ${privateEntries === 1 ? 'it stays' : 'they stay'}.` : '',
+    rulesAndPlans ? `${n(rulesAndPlans)} ${rulesAndPlans === 1 ? 'rule or plan was' : 'rules or plans were'} added since, and ${rulesAndPlans === 1 ? 'it stays' : 'they stay'}.` : '',
     days ? daysText(days) : '',
   ].filter(Boolean);
 }

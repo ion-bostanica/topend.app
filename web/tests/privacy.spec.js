@@ -10,7 +10,7 @@ test.use({serviceWorkers: 'block', timezoneId: 'UTC'});
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const AI_COPIES = 'Copies already sent to the AI providers, Anthropic or OpenAI, are outside TopEnd’s reach.';
-const NOT_SENT = 'Medication, care, sleep, training, goals, habits, weigh-ins and dependency tracking';
+const COPIES = 'Copies already sent to the AI providers are outside TopEnd’s reach.';
 const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: 'UTC', author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
 const CURRENT = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: {plannedActivityKcal: 600, proteinGPerKg: 2, fatGPerKg: 1}, easy: {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 0.9},
   rest: {plannedActivityKcal: 0, proteinGPerKg: 1.6, fatGPerKg: 0.8}, week: ['hard', 'easy', 'hard', 'easy', 'rest', 'hard', 'rest'], goalPhase: 'staySteady', phaseShares: {loseFat: -0.15, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
@@ -84,10 +84,10 @@ test('an export that fails says so and downloads nothing', async ({page}) => {
 
 test('Erase meals: names what goes, offers Export, needs two confirms, then shows what was erased, until when it can be undone and the AI providers sentence (R66, R9, R105)', async ({page}) => {
   const state = await openPrivacy(page);
-  await expect(page.locator('#se-part')).toContainText(`You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${AI_COPIES} ${NOT_SENT} are not sent to them. Your Garmin key is not in the export.`);
+  await expect(page.locator('#se-part')).toContainText(`You can undo an erase for seven days. Then the records are deleted for good, from the backups too. ${COPIES}`);
   await page.getByRole('button', {name: 'Erase my data'}).click();
   await expect(sheet(page)).toContainText('every meal with its earlier versions, every AI proposal and every meal photo.');
-  await expect(sheet(page)).toContainText('Your targets, medication, care, sleep and training stay.');
+  await expect(sheet(page)).toContainText('Your targets, medication, care, sleep, training and plans stay.');
   const arrives = page.waitForEvent('download');
   await sheet(page).getByRole('button', {name: 'Export my data'}).click();
   await arrives;
@@ -113,9 +113,9 @@ test('the part chosen changes what is named; Everything erases both, and Setting
   await page.getByRole('button', {name: 'Erase my data'}).click();
   await sheet(page).getByRole('radio', {name: 'Targets'}).check();
   await expect(page.locator('#er-what')).toContainText('This erases your body data, every weigh-in and every settings version.');
-  await expect(page.locator('#er-stay')).toContainText('Your meals, medication, care, sleep, training, goals, habits and dependency tracking stay. TopEnd asks for your body data and your weight again before it opens, and syncs with Garmin only after that.');
+  await expect(page.locator('#er-stay')).toContainText('Your meals, medication, care, sleep, training, goals, habits, dependency tracking and plans stay. TopEnd asks for your body data and your weight again before it opens, and syncs with Garmin only after that.');
   await sheet(page).getByRole('radio', {name: 'Everything'}).check();
-  await expect(page.locator('#er-what')).toContainText('every meal, AI proposal and meal photo, your body data, weigh-ins and settings, every plan, routine and mark, every night and activity, every goal and habit, and everything under Dependency tracking.');
+  await expect(page.locator('#er-what')).toContainText('every meal, AI proposal and meal photo, your body data, weigh-ins and settings, every plan, routine and mark, every night and activity, every goal and habit, every week and day plan with your plan rules, and everything under Dependency tracking.');
   await sheet(page).getByRole('button', {name: 'Erase everything'}).click();
   await expect(sheet(page).getByRole('heading', {name: 'Erase all your data?'})).toBeVisible();
   await sheet(page).getByRole('button', {name: 'Erase everything'}).click();
@@ -146,7 +146,7 @@ test('Keep my data, Close and Escape erase nothing, at either confirm', async ({
 
 for (const colorScheme of ['dark', 'light']) {
   for (const width of [375, 1440]) {
-    test(`the privacy page at ${width}, ${colorScheme}: Garmin as a source, the key, no AI provider for the same records as in Settings, and the older promises (R123, R101, R153)`, async ({page}) => {
+    test(`the privacy page at ${width}, ${colorScheme}: Garmin as a source, the key, what an AI provider gets for a meal and for a plan, only when asked, what it never gets, and no older sentence that says otherwise (R123, R101, R153, R164)`, async ({page}) => {
       await page.setViewportSize({width, height: 900});
       await page.emulateMedia({colorScheme, reducedMotion: 'reduce'});
       await page.goto('/privacy.html');
@@ -155,13 +155,17 @@ for (const colorScheme of ['dark', 'light']) {
         'Sleep and training come from Garmin, read with a key the owner makes in Garmin Connect.',
         'TopEnd keeps every night with its recovery measures, and every activity with its time, distance, energy, heart rate and training load.',
         'The key is in the encrypted database, and so in its encrypted backups.',
-        'No night, recovery measure or activity is sent to an AI provider.',
-        `${NOT_SENT} are not sent to an AI provider.`,
+        'An AI provider writes it, TopEnd checks it against the rules on its own server, and it counts only once the owner confirms it.',
+        'TopEnd uses Anthropic or OpenAI, whichever the owner has set.',
+        'For a meal, the provider gets the photo and the text the owner enters.',
+        'For a plan, and only when the owner asks for one, it gets the goals and habits with their results, weigh-ins, nights with their recovery measures, recorded activities, food totals and targets per day, day types, fasting windows, the plan rules and the confirmed plan. It gets no meal and no food name.',
+        'Never sent are medication, supplements, care routines and their marks, dependency tracking, and any goal or habit that is measured by a medication, a supplement or a routine.',
         'The names, units and uses show on one screen of the app only.',
         'TopEnd is a single-owner service',
-        'No data is sold or shared with third parties.',
+        'No data is sold. None is shared with third parties, apart from what an AI provider gets, as named below.',
         "in an encrypted database that is backed up daily. Encrypted copies of the backups lie in the owner's own Oracle storage.",
       ]) await expect(main).toContainText(text);
+      for (const old of ['not sent to', 'is sent to an AI provider', 'sold or shared']) await expect(main).not.toContainText(old);
       const result = await new AxeBuilder({page}).withTags(WCAG).analyze();
       expect(result.violations.map(v => v.id)).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

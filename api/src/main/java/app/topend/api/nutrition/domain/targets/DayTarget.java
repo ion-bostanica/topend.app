@@ -3,14 +3,22 @@ package app.topend.api.nutrition.domain.targets;
 import java.time.LocalDate;
 
 /**
- * One local date's energy and macro targets, with what they were computed from: the weight
- * and its date (R80), the activity energy with the planned and the recorded figure and which of
- * them counts (R87, R126), and whether a fasting window covers the whole day (R28).
+ * One local date's energy and macro targets, with what they were computed from: the day type and
+ * whether a confirmed plan or the week in the settings gave it (R181), the weight and its
+ * date (R80), the activity energy with the planned and the recorded figure and which of them
+ * counts (R87, R126), and whether a fasting window covers the whole day (R28).
  */
-public record DayTarget(LocalDate date, DayType dayType, GoalPhase goalPhase, boolean fast, long kcal, long proteinG,
-		long fatG, long carbsG, long restingKcal, long activityKcal, ActivityEnergy.Source activitySource,
-		long plannedActivityKcal, long recordedActivityKcal, boolean dayComplete, double weightKg,
-		LocalDate weightDate, String settingsId) {
+public record DayTarget(LocalDate date, DayType dayType, DayTypeSource dayTypeSource, GoalPhase goalPhase,
+		boolean fast, long kcal, long proteinG, long fatG, long carbsG, long restingKcal, long activityKcal,
+		ActivityEnergy.Source activitySource, long plannedActivityKcal, long recordedActivityKcal,
+		boolean dayComplete, double weightKg, LocalDate weightDate, String settingsId) {
+
+	/** Where the day type came from (R181). */
+	public enum DayTypeSource {
+
+		plan, settings
+
+	}
 
 	/**
 	 * What was recorded on a day.

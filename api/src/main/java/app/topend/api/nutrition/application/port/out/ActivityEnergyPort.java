@@ -6,7 +6,7 @@ import java.util.Map;
 import app.topend.api.nutrition.domain.targets.DayTarget;
 import reactor.core.publisher.Mono;
 
-/** The training energy that was recorded; what was planned stands in the settings (R87). */
+/** The training energy that was recorded; what is planned for a day type stands in the settings (R87). */
 public interface ActivityEnergyPort {
 
 	/** The days between, both included; a day of which nothing is known may be left out. */

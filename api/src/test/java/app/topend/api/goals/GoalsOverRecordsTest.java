@@ -61,6 +61,7 @@ import app.topend.api.nutrition.domain.ConsumptionProposal;
 import app.topend.api.nutrition.domain.Meal;
 import app.topend.api.nutrition.domain.targets.Profile;
 import app.topend.api.nutrition.domain.weight.WeighIn;
+import app.topend.api.planning.adapter.in.nutrition.PlannedDayTypes;
 import app.topend.api.wearable.adapter.in.nutrition.RecordedTraining;
 import app.topend.api.wearable.adapter.out.mongo.MongoActivityStore;
 import app.topend.api.wearable.adapter.out.mongo.MongoSyncStateStore;
@@ -99,7 +100,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 		SyncRun.class, SyncService.class, WatchRecords.class, WatchDaysService.class, WatchOwnerZone.class,
 		ProfileOwnerZone.class, DaysService.class, PlansService.class, GoalsOwnerZone.class, GoalsService.class,
 		HabitsService.class, StandingsService.class, Sources.class, WeighInValues.class, MealValues.class,
-		WatchValues.class, PlanValues.class, SourceEraseSteps.class })
+		WatchValues.class, PlanValues.class, SourceEraseSteps.class, PlannedDayTypes.class })
 class GoalsOverRecordsTest {
 
 	static final String OWNER = "owner-sub";

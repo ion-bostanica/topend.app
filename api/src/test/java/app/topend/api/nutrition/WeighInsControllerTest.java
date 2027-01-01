@@ -20,6 +20,7 @@ import app.topend.api.nutrition.adapter.in.web.WeighInsController;
 import app.topend.api.nutrition.adapter.out.mongo.SavedBodyWeight;
 import app.topend.api.nutrition.application.TargetsService;
 import app.topend.api.nutrition.application.WeighInsService;
+import app.topend.api.nutrition.application.port.out.PlannedDayTypePort;
 import app.topend.api.nutrition.domain.targets.Profile;
 import app.topend.api.nutrition.domain.weight.WeighIn;
 import app.topend.api.security.ApiPathPrefix;
@@ -84,7 +85,7 @@ class WeighInsControllerTest {
 		@Bean
 		TargetsService targetsService(InMemoryWeighInStore weighIns, InMemoryProfileStore profiles) {
 			return new TargetsService(profiles, new InMemorySettingsStore(), new SavedBodyWeight(weighIns, profiles),
-					(from, to) -> Mono.just(Map.of()), clock());
+					(from, to) -> Mono.just(Map.of()), PlannedDayTypePort.NOTHING_PLANNED, clock());
 		}
 
 		private Clock clock() {

@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-/** No weight reaches an AI provider (R153). */
+/** No weight reaches an AI provider with a meal (R153); for a plan, planning alone reads them (R163). */
 class NutritionModuleTest {
 
 	private static final String WEIGHTS = ".*(Weigh|BodyWeight|Profile).*";
@@ -30,13 +30,24 @@ class NutritionModuleTest {
 	}
 
 	@Test
+	void goalsAndPlanningAloneReadTheWeighIns() {
+		noClasses().that()
+			.resideOutsideOfPackages("app.topend.api.nutrition..", "app.topend.api.goals.adapter.out.nutrition..",
+					"app.topend.api.planning.adapter.out.nutrition..")
+			.should()
+			.dependOnClassesThat()
+			.haveSimpleName("WeighInsUseCase")
+			.check(this.app);
+	}
+
+	@Test
 	void nothingOfTheWeighInsKnowsAnAiProvider() {
 		classes().that()
 			.haveNameMatching("app\\.topend\\.api\\.nutrition\\..*(Weigh|BodyWeight).*")
 			.should()
 			.onlyDependOnClassesThat()
-			.resideOutsideOfPackages("app.topend.api.nutrition.adapter.out.ai..", "org.springframework.ai..",
-					"com.anthropic..", "com.openai..")
+			.resideOutsideOfPackages("app.topend.api.ai..", "app.topend.api.nutrition.adapter.out.ai..",
+					"org.springframework.ai..", "com.anthropic..", "com.openai..")
 			.andShould()
 			.onlyDependOnClassesThat()
 			.doNotHaveSimpleName("VisionExtractionPort")

@@ -6,6 +6,7 @@ import {withPolicy} from './csp.js';
 test.use({serviceWorkers: 'block'});
 
 const OWNER = 'owner@example.com';
+const WEEK_PLANS = JSON.parse(fs.readFileSync(new URL('./fixtures/plans.json', import.meta.url), 'utf8'));
 const LONGEST = 'alexandra.konstantinopoulou.training@example-mail.co.uk';
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const OFFLINE = 'No connection. Nothing is sent until you’re back online.';
@@ -13,7 +14,7 @@ const UNREACHABLE = 'TopEnd can’t reach its server.';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 const STEPS = [
   ['Foundation', 'Live'], ['Meals and targets', 'Live'], ['Medication, supplements and care', 'Live'], ['Sleep and training', 'Live'],
-  ['Goals, habits and dependencies', 'Live'], ['Training and day plans', 'Next'], ['Dashboards', 'Ahead'],
+  ['Goals, habits and dependencies', 'Live'], ['Training and day plans', 'Live'], ['Dashboards', 'Next'],
 ];
 
 const pause = ms => new Promise(r => setTimeout(r, ms));
@@ -78,12 +79,12 @@ for (const width of [375, 1440]) {
     await expect(screens.locator('b')).toHaveText(['Plans and care', 'Dependency tracking', 'Settings']);
     await expect(screens.locator('small')).toHaveText(['8 plans and 3 routines', 'Private: its names show in there only', 'Targets, body weight, fasting windows, Garmin, your data']);
     const release = page.getByRole('region', {name: 'The first release'});
-    await expect(release.getByText('5 of 7 steps are live. Training and day plans come next.')).toBeVisible();
+    await expect(release.getByText('6 of 7 steps are live. Dashboards come next.')).toBeVisible();
     const steps = release.getByRole('listitem');
     await expect(steps.locator('b')).toHaveText(STEPS.map(([name]) => name));
     await expect(steps.locator('span:first-child small')).toHaveText(STEPS.map(([, sub]) => sub));
     await expect(steps.locator('span:last-child small')).toHaveText(STEPS.map((_, i) => `Step ${i + 1}`));
-    expect(await steps.evaluateAll(els => els.map(el => el.style.getPropertyValue('--lv')))).toEqual(['1', '1', '1', '1', '1', '0.12', '0']);
+    expect(await steps.evaluateAll(els => els.map(el => el.style.getPropertyValue('--lv')))).toEqual(['1', '1', '1', '1', '1', '1', '0.12']);
     const [nav, list] = await Promise.all([page.locator('.mo-grid > nav').boundingBox(), release.boundingBox()]);
     if (width >= 1200) expect(list.x).toBeGreaterThan(nav.x + nav.width);
     else expect(list.y).toBeGreaterThan(nav.y + nav.height);
@@ -113,6 +114,60 @@ test('Plans and care opens from More, stands under it, and leads back', async ({
   await expect(tab(page, 'More')).toHaveAttribute('aria-current', 'page');
   await page.locator('#ca-part').getByRole('button', {name: 'More'}).click();
   await expect(page.getByRole('heading', {level: 1, name: 'More'})).toBeFocused();
+});
+
+test('Plan rules opens from Body, stands under it, and leads back (R49)', async ({page}) => {
+  await page.route('**/api/planning', route => json(route, 200, WEEK_PLANS.week));
+  await page.route('**/api/planning/rules', route => json(route, 200, {rules: []}));
+  await page.route('**/api/wearable/garmin', route => json(route, 500, {}));
+  await openApp(page);
+  await tab(page, 'Body').click();
+  await page.locator('#sl-part').getByRole('button', {name: 'Plan rules'}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Plan rules'})).toBeFocused();
+  await expect(page.locator('#live')).toHaveText('Plan rules');
+  await expect(tab(page, 'Body')).toHaveAttribute('aria-current', 'page');
+  await page.locator('#ru-part').getByRole('button', {name: 'Body'}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Body'})).toBeFocused();
+});
+
+test('one week plan opens from Body, stands under it, is read out by its heading, and leads back (R184)', async ({page}) => {
+  await page.route('**/api/planning', route => json(route, 200, WEEK_PLANS['week-next']));
+  await page.route('**/api/planning/rules', route => json(route, 200, {rules: []}));
+  await page.route('**/api/wearable/garmin', route => json(route, 500, {}));
+  await openApp(page);
+  await tab(page, 'Body').click();
+  await page.locator('#sl-part').getByRole('button', {name: /^Next week/}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Next week'})).toBeFocused();
+  await expect(page.locator('#live')).toHaveText('Next week');
+  await expect(tab(page, 'Body')).toHaveAttribute('aria-current', 'page');
+  await page.locator('#wk-part').getByRole('button', {name: 'Body'}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Body'})).toBeFocused();
+});
+
+test('the day plan opens from Today, stands under it, is read out by its name, and leads back (R184)', async ({page}) => {
+  await page.route('**/api/planning', route => json(route, 200, WEEK_PLANS.day));
+  await page.route('**/api/planning/rules', route => json(route, 200, {rules: []}));
+  await openApp(page);
+  await page.locator('#td-part').getByRole('button', {name: 'Open the day plan'}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'My day'})).toBeFocused();
+  await expect(page.locator('#live')).toHaveText('My day');
+  await expect(tab(page, 'Today')).toHaveAttribute('aria-current', 'page');
+  await page.locator('#dy-part').getByRole('button', {name: 'Today', exact: true}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Today'})).toBeFocused();
+});
+
+test('a change of the week plan opens from Body, stands under it, is read out by its heading, and leads back (R174)', async ({page}) => {
+  await page.route('**/api/planning', route => json(route, 200, WEEK_PLANS.week));
+  await page.route('**/api/planning/rules', route => json(route, 200, {rules: []}));
+  await page.route('**/api/wearable/garmin', route => json(route, 500, {}));
+  await openApp(page);
+  await tab(page, 'Body').click();
+  await page.locator('#sl-part').getByRole('button', {name: 'Change the plan'}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Change the week plan'})).toBeFocused();
+  await expect(page.locator('#live')).toHaveText('Change the week plan');
+  await expect(tab(page, 'Body')).toHaveAttribute('aria-current', 'page');
+  await page.locator('#wk-part').getByRole('button', {name: 'Body', exact: true}).click();
+  await expect(page.getByRole('heading', {level: 1, name: 'Body'})).toBeFocused();
 });
 
 test('Dependency tracking opens from More, which names and counts nothing of it, stands under it, and leads back (R156)', async ({page}) => {
@@ -647,9 +702,10 @@ test('after an erase and after an undo every screen reads again', async ({page})
 });
 
 test('a meal logged from Today stands under Nutrition after Done', async ({page}) => {
+  await page.clock.install({time: new Date('2026-12-22T23:30:00Z')});
   await withRecords(page);
   await page.unroute('**/api/nutrition/days?*');
-  const stored = [], day = date => ({date, meals: stored.filter(m => m.eatenAt.startsWith(date))});
+  const local = new Intl.DateTimeFormat('sv-SE', {timeZone: PROFILE.zone}), stored = [], day = date => ({date, meals: stored.filter(m => local.format(new Date(m.eatenAt)) === date)});
   await page.route('**/api/nutrition/days?*', route => { const q = new URL(route.request().url()).searchParams; return json(route, 200, [...new Set([q.get('from'), q.get('to')])].map(day)); });
   await page.route('**/api/nutrition/proposals', route => json(route, 201, {...OATS, id: 'p1', provider: 'anthropic', durationMs: 3000, tokens: 8000, status: 'unconfirmed', createdAt: new Date().toISOString()}));
   await page.route('**/api/nutrition/meals', route => { stored.push({...OATS, ...route.request().postDataJSON()}); return json(route, 201, stored[0]); });
@@ -678,7 +734,7 @@ test('served with the production header every view draws without a violation, it
   await tab(page, 'More').click();
   const steps = page.getByRole('region', {name: 'The first release'}).getByRole('listitem');
   await expect.poll(() => width(steps.first())).toBeCloseTo(1, 2);
-  await expect.poll(() => width(steps.nth(5))).toBeCloseTo(0.12, 2);
+  await expect.poll(() => width(steps.nth(6))).toBeCloseTo(0.12, 2);
   await page.getByRole('button', {name: /^Plans and care/}).click();
   await expect(page.getByRole('heading', {level: 1, name: 'Plans and care'})).toBeFocused();
   await tab(page, 'More').click();

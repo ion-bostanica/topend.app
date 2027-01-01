@@ -1,0 +1,10 @@
+flowchart LR
+  A[You ask for a plan] --> B{Goal or habit?}
+  B -->|neither| C[Offer to make one]
+  B -->|yes| D[Being written]
+  D --> E{Result}
+  E -->|third rewrite fails| F[No plan, rule named]
+  E -->|AI down or slow| G[Say why, try again]
+  E -->|good| H[Waits for your answer]
+  H -->|last day over| I[Goes away]
+  H -->|edit breaks a rule| J[Rule named, still allowed]

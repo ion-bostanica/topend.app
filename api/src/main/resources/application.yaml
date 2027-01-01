@@ -24,7 +24,7 @@ spring:
     openai:
       api-key: ${OPENAI_API_KEY:}
       chat:
-        model: gpt-5-mini
+        model: gpt-6-luna      # meals; it takes tools only with reasoning off (ADR 0027)
         timeout: 10m           # a busy plate = a long tool-calling turn
         max-completion-tokens: 16384
 
@@ -48,6 +48,13 @@ management:
 topend:
   owner-sub: ${TOPEND_OWNER_SUB:}  # the owner's Google `sub`; the service refuses to start without it
   warm-up: ${TOPEND_WARM_UP:false}  # one extraction after each start, about 3,000 tokens; on in docker-compose.prod.yml
+  plans:
+    openai-model: gpt-6.1-terra    # week and day plans on OpenAI; they use no tools (ADR 0027)
+
+logging:
+  level:                           # at warn both write the whole request into the log when an answer is empty
+    org.springframework.ai.anthropic.AnthropicChatModel: error
+    org.springframework.ai.openai.OpenAiChatModel: error
 
 fdc:
   api-key: ${FDC_API_KEY:}       # https://fdc.nal.usda.gov/api-key-signup

@@ -9,12 +9,12 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const web = path.join(repo, 'web');
 const {chromium} = createRequire(path.join(web, 'package.json'))('@playwright/test');
 const PORT = Number(process.env.WEB_PORT || 4205);
-const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${PORT + 1}/step5/index.html`;
+const APP = `http://127.0.0.1:${PORT}`, KIT = step => `http://127.0.0.1:${PORT + 1}/step${step}/index.html`;
 const WIDTHS = [375, 1440, 2550];
 const SCHEMES = ['dark', 'light'];
 const PROPS = ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'min-height', 'border-radius', 'padding-left'];
 
-// The "Your data" block, the second question of an erase and its toast, against step 5 of the kit. The kit's block has no label to find it by.
+// The "Your data" block, the second question of an erase and its toast, against steps 5 and 6 of the kit, and the parts of the privacy page that step 6 draws. The kit's block has no label to find it by.
 const DATA = '.blk[aria-labelledby="pd-h"]', KIT_DATA = '.blk:has(.te-btn--danger)';
 const STATES = {
   data: [DATA, `${DATA} .heading`, `${DATA} .te-small`, `${DATA} .te-btn:not(.te-btn--danger)`, `${DATA} .te-btn--danger`],
@@ -22,10 +22,11 @@ const STATES = {
   toast: ['.te-toast--done', '.te-toast--done strong', '.te-toast--done .te-small', '.te-toast--done .te-link'],
 };
 
-// The parts of step 5: the state of the kit, the part the app erases, and what it answers.
+// The parts of steps 5 and 6: the state of the kit, the part the app erases, what it answers, and the step.
 const ERASES = [
-  ['erase-goals', 'goals', {goalVersions: 2, habitVersions: 3}],
-  ['erase-track', 'dependency', {trackVersions: 2, trackUses: 5}],
+  ['erase-goals', 'goals', {goalVersions: 2, habitVersions: 3}, 5],
+  ['erase-track', 'dependency', {trackVersions: 2, trackUses: 5}, 5],
+  ['erase', 'plans', {planRules: 4, trainingPlanVersions: 5}, 6],
 ];
 
 const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: 'Europe/Berlin', author: 'sub-1', savedAt: '2026-12-20T08:00:00Z'};
@@ -57,10 +58,10 @@ function signature([parts, props, swap]) {
 
 const grab = (page, state, swap = ['', '']) => page.evaluate(signature, [STATES[state], PROPS, swap]);
 
-async function kitStates(browser, width, scheme, [drawn]) {
+async function kitStates(browser, width, scheme, [drawn, , , step]) {
   const page = await browser.newPage({viewport: {width, height: 900}, colorScheme: scheme, reducedMotion: 'reduce'});
   const sig = {};
-  await page.goto(`${KIT}#${drawn}.${scheme}`);
+  await page.goto(`${KIT(step)}#${drawn}.${scheme}`);
   await page.waitForSelector('html[data-ready="1"]');
   await page.evaluate(() => document.fonts.ready);
   sig.data = await grab(page, 'data', [DATA, KIT_DATA]);
@@ -107,6 +108,35 @@ async function appStates(browser, width, scheme, [, part, erased]) {
   return sig;
 }
 
+// The words, the look and the width of each part of the privacy page that is drawn, from its heading to the next one.
+const DRAWN = ['Sleep and training', 'Training and day plans', 'AI providers'];
+function page6([names, props]) {
+  let on = false;
+  return [...document.querySelector('h1.display').parentElement.children].flatMap(el => {
+    if (el.matches('h2')) on = names.includes(el.textContent.trim());
+    if (!on || el.matches('.small')) return [];
+    return [el, ...el.querySelectorAll('b')].map(x => {
+      const cs = getComputedStyle(x);
+      return {name: `${x.tagName.toLowerCase()}.${[...x.classList].join('.')}`, text: x.textContent.replace(/\s+/g, ' ').trim(), width: Math.round(x.getBoundingClientRect().width), ...Object.fromEntries(props.map(p => [p, cs.getPropertyValue(p)]))};
+    });
+  });
+}
+
+async function privacyPage(browser, width, scheme) {
+  const seen = [];
+  for (const url of [`${KIT(6)}#privacy.${scheme}`, `${APP}/privacy.html`]) {
+    const page = await browser.newPage({viewport: {width, height: 900}, colorScheme: scheme, reducedMotion: 'reduce'});
+    await page.goto(url);
+    await page.waitForSelector('h1.display');
+    await page.evaluate(() => document.fonts.ready);
+    seen.push(await page.evaluate(page6, [DRAWN, PROPS]));
+    await page.close();
+  }
+  const [drawn, built] = seen, where = `privacy page @${width} ${scheme}`;
+  if (!drawn.length || drawn.length !== built.length) return [`${where}: ${drawn.length} elements drawn, ${built.length} built`];
+  return drawn.flatMap((k, i) => Object.keys(k).filter(f => f === 'width' ? Math.abs(k[f] - built[i][f]) > 1 : !same(k[f], built[i][f])).map(f => `${where} #${i} ${k.name}: ${f} drawn=${k[f]} built=${built[i][f]}`));
+}
+
 const PX = /^-?\d+(\.\d+)?px$/;
 const same = (k, a) => k === a || (PX.test(k ?? '') && PX.test(a ?? '') && Math.abs(parseFloat(k) - parseFloat(a)) <= 0.5);
 
@@ -123,7 +153,12 @@ function diff(kit, app, state, where) {
 let failures = [];
 const browser = await chromium.launch();
 try {
-  await Promise.all([waitFor(APP + '/index.html'), waitFor(KIT)]);
+  await Promise.all([waitFor(APP + '/index.html'), waitFor(KIT(5)), waitFor(KIT(6))]);
+  for (const width of WIDTHS) for (const scheme of SCHEMES) {
+    const wrong = await privacyPage(browser, width, scheme);
+    console.log(`${wrong.length ? 'FAIL' : 'ok  '} privacy page @${width} ${scheme}`);
+    failures = failures.concat(wrong);
+  }
   for (const width of WIDTHS) for (const scheme of SCHEMES) for (const erase of ERASES) {
     const [kit, app] = [await kitStates(browser, width, scheme, erase), await appStates(browser, width, scheme, erase)];
     for (const state of Object.keys(STATES)) {

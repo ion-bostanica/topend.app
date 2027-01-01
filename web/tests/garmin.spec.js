@@ -9,6 +9,7 @@ test.use({serviceWorkers: 'block', timezoneId: 'America/New_York'});
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const NOW = '2026-12-28T12:20:00Z', ZONE = 'Europe/Berlin', KEY = 'zq-invented-key-7731';
 const STATES = JSON.parse(fs.readFileSync(new URL('./fixtures/garmin.json', import.meta.url), 'utf8'));
+const PLANS = JSON.parse(fs.readFileSync(new URL('./fixtures/plans.json', import.meta.url), 'utf8'));
 const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: ZONE, savedAt: '2026-12-20T08:00:00Z'};
 const day = {plannedActivityKcal: 300, proteinGPerKg: 1.8, fatGPerKg: 1};
 const CURRENT = {id: 's0', effectiveFrom: '2026-12-20', dailyLivingFactor: 1.2, hard: day, easy: day, rest: day, week: Array(7).fill('easy'), goalPhase: 'staySteady', phaseShares: {loseFat: -0.2, getStronger: 0.1, staySteady: 0}, fastingWindows: [], edited: [], savedAt: '2026-12-20T08:00:00Z'};
@@ -27,7 +28,7 @@ async function setup(page, state = 'connect', change = {}) {
     'POST sync': () => [202, set({running: true})],
   };
   const answers = {me: {email: 'owner@example.com'}, 'nutrition/profile': PROFILE, 'nutrition/settings': {current: CURRENT, defaults: []}, 'nutrition/settings/history': [CURRENT], 'nutrition/targets?*': [], 'nutrition/days?*': [],
-    'nutrition/ai-error': {photo: {count: 0}, typed: {count: 0}}, 'data/backup-copy': {lastCopy: NOW, late: false}, 'care/plans': {today: '2026-12-28', zone: ZONE, plans: []}};
+    'nutrition/ai-error': {photo: {count: 0}, typed: {count: 0}}, 'data/backup-copy': {lastCopy: NOW, late: false}, 'care/plans': {today: '2026-12-28', zone: ZONE, plans: []}, planning: PLANS['week-none'], 'planning/rules': {rules: []}};
   for (const [at, body] of Object.entries(answers)) await page.route(`**/api/${at}`, route => json(route, 200, body));
   await page.route('**/api/data/erases', route => json(route, 200, service.erases));
   await page.route('**/api/data/erases/*/undo', route => { service.erases = []; set({hasRecords: true}); return json(route, 200, {}); });

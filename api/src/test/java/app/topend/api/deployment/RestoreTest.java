@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -24,6 +25,23 @@ import app.topend.api.data.application.port.out.EraseLedger.Erase;
 import app.topend.api.data.application.port.out.EraseLedger.State;
 import app.topend.api.data.application.port.out.Records;
 import app.topend.api.deployment.DatabaseMoveTest.Result;
+import app.topend.api.planning.adapter.out.mongo.MongoPlanRequestStore;
+import app.topend.api.planning.adapter.out.mongo.MongoPlanRuleOrderStore;
+import app.topend.api.planning.adapter.out.mongo.MongoPlanRuleStore;
+import app.topend.api.planning.adapter.out.mongo.MongoTrainingPlanStore;
+import app.topend.api.planning.domain.Aim;
+import app.topend.api.planning.domain.Days;
+import app.topend.api.planning.domain.Effort;
+import app.topend.api.planning.domain.KeptRule;
+import app.topend.api.planning.domain.Made;
+import app.topend.api.planning.domain.Overridden;
+import app.topend.api.planning.domain.PlanKind;
+import app.topend.api.planning.domain.PlanRequest;
+import app.topend.api.planning.domain.PlannedSession;
+import app.topend.api.planning.domain.RuleForm;
+import app.topend.api.planning.domain.RuleOrder;
+import app.topend.api.planning.domain.RuleVersion;
+import app.topend.api.planning.domain.TrainingPlanVersion;
 import app.topend.api.wearable.adapter.out.mongo.MongoSyncStateStore;
 import app.topend.api.wearable.domain.SyncState;
 import app.topend.api.wearable.domain.SyncState.StoppedBy;
@@ -379,6 +397,45 @@ class RestoreTest {
 		Files.delete(root.resolve("fault"));
 		restored(archive);
 		assertStoppedByTheRestore();
+	}
+
+	@Test
+	void rulesRequestsAndPlansComeBackAsTheyWere() throws Exception {
+		Instant at = Instant.parse("2027-01-04T08:00:00Z");
+		LocalDate monday = LocalDate.of(2027, 1, 4);
+		RuleVersion rule = new RuleVersion("r-1", "r", null, RuleVersion.Action.version,
+				new RuleForm(RuleForm.Type.most, null, null, 5, null, null, null), "owner", at);
+		RuleOrder order = new RuleOrder(RuleOrder.RULES, List.of("r"), "owner", at);
+		PlanRequest request = new PlanRequest("q", PlanKind.week, monday, monday.plusDays(6), monday, "UTC", at,
+				PlanRequest.End.written, null, "p", new Made("invented", 38, 5200, 1), "owner", at);
+		TrainingPlanVersion plan = new TrainingPlanVersion("p-1", "p", null, TrainingPlanVersion.Action.confirm,
+				PlanKind.week, monday, "UTC",
+				Days.of(Map.of(monday,
+						List.of(new PlannedSession(LocalTime.of(18, 0), "Run", 40, Effort.easy, "Invented.",
+								new Aim(Aim.Kind.goal, "g"))),
+						monday.plusDays(1), List.of())),
+				List.of(KeptRule.of(rule)), List.of(new Overridden("r", at)), null, "owner", at);
+		withTheService((mongo, service) -> {
+			new MongoPlanRuleStore(mongo).add(rule).block(Duration.ofSeconds(30));
+			new MongoPlanRuleOrderStore(mongo).save(order).block(Duration.ofSeconds(30));
+			new MongoPlanRequestStore(mongo).save(request).block(Duration.ofSeconds(30));
+			new MongoTrainingPlanStore(mongo).add(plan).block(Duration.ofSeconds(30));
+		});
+		String archive = backup();
+		eval("for (const n of ['plan_rules', 'plan_rule_order', 'plan_requests', 'training_plan_versions'])"
+				+ " t.getCollection(n).drop()");
+
+		restored(archive);
+
+		withTheService((mongo, service) -> {
+			assertThat(new MongoPlanRuleStore(mongo).all().collectList().block(Duration.ofSeconds(30)))
+				.containsExactly(rule);
+			assertThat(new MongoPlanRuleOrderStore(mongo).find().block(Duration.ofSeconds(30))).isEqualTo(order);
+			assertThat(new MongoPlanRequestStore(mongo).all().collectList().block(Duration.ofSeconds(30)))
+				.containsExactly(request);
+			assertThat(new MongoTrainingPlanStore(mongo).all().collectList().block(Duration.ofSeconds(30)))
+				.containsExactly(plan);
+		});
 	}
 
 	interface Check {

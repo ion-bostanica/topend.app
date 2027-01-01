@@ -11,7 +11,7 @@ const {chromium} = createRequire(path.join(web, 'package.json'))('@playwright/te
 const PORT = Number(process.env.WEB_PORT || 4201), KIT_PORT = PORT + 1;
 const APP = `http://127.0.0.1:${PORT}`, KIT = step => `http://127.0.0.1:${KIT_PORT}/step${step}/index.html`;
 const PAGES = 4;
-const CLOCK = {3: '2026-12-23T12:20:00Z', 4: '2026-12-28T12:20:00Z'}, ZONE = 'Europe/Berlin';
+const CLOCK = {3: '2026-12-23T12:20:00Z', 4: '2026-12-28T12:20:00Z', 6: '2027-01-07T06:20:00Z'}, ZONE = 'Europe/Berlin';
 const PROPS = ['display', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'background-image', 'box-shadow', 'min-height', 'border-radius', 'text-align', 'padding-left', 'padding-top', 'row-gap', 'column-gap'];
 
 const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 80, weightDate: '2026-12-20', zone: ZONE, savedAt: '2026-12-20T08:00:00Z'};
@@ -22,18 +22,28 @@ const care = more => erase('w1', 'care', '2026-12-21T17:40:00Z', more), meals = 
 const fetched = erase('w1', 'sleep', '2026-12-26T12:20:00Z', {added: {plans: [], bodyData: false, meals: 0, days: 3}});
 
 // Step 5 draws Your data, the erase of targets, of goals and habits, of dependency tracking and of everything (tests/d4-today-goals.browser.mjs). It also writes
-// "erases" for "removes" and has two parts more, so the sheets of step 4 are compared with both.
-function asStep5() {
+// "erases" for "removes" and has two parts more, and step 6 one more, which stays with the others, so the sheets of step 4 are compared with all of it.
+function asStep6() {
   const words = document.querySelector('dialog .sheet > p'), all = document.querySelector('dialog .ca-seg label:last-child');
   words.textContent = words.textContent.replace('This removes ', 'This erases ');
+  for (const p of document.querySelectorAll('dialog .sheet > p')) p.textContent = p.textContent.replace('medication and care stay.', 'medication, care and plans stay.');
   if (!all) return;
-  for (const name of ['Goals and habits', 'Dependency tracking']) {
+  for (const name of ['Goals and habits', 'Dependency tracking', 'Plans and rules']) {
     const own = all.cloneNode(true);
     own.querySelector('span').textContent = name;
     own.querySelector('input').removeAttribute('name');
     all.before(own);
   }
 }
+
+// A list that waits names its day, as step 3 draws it.
+function withDay() {
+  const row = document.querySelector('.blk article.te-meal'), words = row.querySelector('p');
+  words.textContent = words.textContent.replace('Erased today.', 'Erased Thu 7 Jan.');
+  for (const button of row.querySelectorAll('button')) button.setAttribute('aria-label', `${button.getAttribute('aria-label')}, Thu 7 Jan`);
+}
+// Step 6 leaves out what the first sheet says of entries not sent yet (R95), so the app's sheet is compared without it.
+const bare = () => document.querySelector('#er-unsent')?.remove();
 
 // ---------- the drawn states: what waits, the steps that lead there, and the parts to compare ----------
 const WAITING = {kit: 'section[aria-labelledby="w-h"]', app: 'section[aria-labelledby="w-h"]'};
@@ -45,8 +55,8 @@ const confirm = (part, name) => async page => { await choose(part)(page); await 
 const confirmCare = confirm('care', 'Erase medication and care');
 const first = (page, act) => page.locator(`[data-act="${act}"][data-id="w1"]`).click();
 const STATES = {
-  erase: {step: 4, fix: asStep5, act: choose('sleep'), parts: [SHEET]},
-  'erase-ask': {step: 4, fix: asStep5, act: confirm('sleep', 'Erase sleep and training'), parts: [SHEET]},
+  erase: {step: 4, fix: asStep6, act: choose('sleep'), parts: [SHEET]},
+  'erase-ask': {step: 4, fix: asStep6, act: confirm('sleep', 'Erase sleep and training'), parts: [SHEET]},
   'undo-ask': {step: 4, erases: [fetched], act: page => first(page, 'se-undo'), parts: [SHEET]},
   erased: {act: async page => { await confirmCare(page); await button(page, 'Erase medication and care').click(); }, parts: [TOAST, WAITING]},
   waiting: {erases: [care(), meals], parts: [WAITING]},
@@ -54,6 +64,11 @@ const STATES = {
   'undo-ask-plans': {drawn: 'undo-ask', erases: [care({added: {plans: ['Magnesium'], bodyData: false, meals: 0, days: 0}}), meals], act: page => first(page, 'se-undo'), parts: [SHEET]},
   undone: {erases: [care(), meals], act: page => first(page, 'se-undo'), parts: [TOAST, WAITING]},
   'erase-stuck': {erases: [care({state: 'undoing'}), meals], parts: [WAITING]},
+  'erase-plans': {step: 6, drawn: 'erase', bare, act: choose('plans'), parts: [SHEET]},
+  'erase-plans-sure': {step: 6, drawn: 'erase-sure', act: confirm('plans', 'Erase plans and rules'), parts: [SHEET]},
+  'erase-goals': {step: 6, bare, act: choose('goals'), parts: [SHEET]},
+  'erase-all': {step: 6, bare, act: choose('all'), parts: [SHEET]},
+  'waiting-plans': {step: 6, drawn: 'waiting', fix: withDay, erases: [erase('w1', 'plans', CLOCK[6])], parts: [{kit: '.blk article.te-meal', app: 'section[aria-labelledby="w-h"] article.te-meal'}]},
   // The set-up writes its soft text in full ink, for contrast on its glow (.ob in kit.css).
   again: {erases: [erase('w1', 'targets', '2026-12-23T08:15:00Z')], setup: true, ink: true, parts: [{kit: '.s1-note', app: '.ob .s1-note'}]},
 };
@@ -132,7 +147,8 @@ async function shot(browser, state, width, scheme, side, data) {
       await page.waitForSelector('html[data-ready="1"]');
     } else await openApp(page, how, data);
     for (const part of how.parts) await page.waitForSelector(part[side]);
-    if (side === 'kit' && how.fix) await page.evaluate(how.fix);
+    const change = side === 'kit' ? how.fix : how.bare;
+    if (change) await page.evaluate(change);
     await settle(page);
     if (process.env.SHOTS) await page.screenshot({path: path.join(process.env.SHOTS, `${state}-${width}-${scheme}-${side}.png`)});
     return await Promise.all(how.parts.map(part => page.evaluate(signature, [part[side], PROPS])));

@@ -118,7 +118,7 @@ for (const width of [375, 1440]) {
       await day(page, 'Mon 21 Dec').click();
       await expect(day(page, 'Mon 21 Dec')).toHaveAttribute('aria-pressed', 'true');
       await expect(day(page, 'Mon 21 Dec')).toBeFocused();
-      await expect(page.locator('#s1-h + .nu-sub')).toHaveText('Mon 21 DecEasy day');
+      await expect(page.locator('#s1-h + .nu-sub')).toHaveText('Mon 21 DecEasy day, from Settings');
       await expect(level.locator('.te-hero')).toContainText('0');
       await expect(level).not.toHaveClass(/te-level--over/);
 
@@ -371,6 +371,28 @@ for (const write of ['Delete', 'Change']) {
   });
 }
 
+for (const width of [375, 1440]) {
+  test(`at ${width}: the day type says that it comes from the plan, with the way to the week plan, or from Settings (R181)`, async ({page}) => {
+    await page.setViewportSize({width, height: 900});
+    const plan = {dayType: 'hard', dayTypeSource: 'plan'};
+    await setup(page, {fast: ['2026-12-20', '2026-12-19'], meals: [meal('a', '2026-12-20', '12:00', 500, {name: 'Broth'})],
+      training: {[TODAY]: plan, '2026-12-21': {dayType: 'rest', dayTypeSource: 'settings'}, '2026-12-20': plan, '2026-12-19': plan, '2026-12-18': null}});
+    await open(page);
+    const tags = page.locator('.nu-sub .te-tag'), way = page.locator('.nu-sub').getByRole('button', {name: 'Open the week plan'});
+    await expect(tags).toHaveText(['Hard day, from your plan']);
+    expect((await way.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await axe(page);
+    for (const [label, texts, ways] of [['Mon 21 Dec', ['Rest day, from Settings'], 0], ['Sun 20 Dec', ['Fast day, meals logged', 'Hard day, from your plan'], 1], ['Sat 19 Dec', ['Fast'], 0], ['Fri 18 Dec', [], 0]]) {
+      await day(page, label).click();
+      await expect(tags).toHaveText(texts);
+      await expect(way).toHaveCount(ways);
+    }
+    await day(page, 'Tue 22 Dec').click();
+    await way.click();
+    await expect(page.getByRole('heading', {level: 1, name: 'Body'})).toBeFocused();
+  });
+}
+
 test('the weight line names the weight and date the shown day’s targets rest on, and opens the sheet; a saved weight shows at once (R80, R43)', async ({page}) => {
   const calls = await setup(page, {training: {[TODAY]: {weightKg: 79.94, weightDate: '2026-12-21'}, '2026-12-17': null}}), sent = [];
   await page.route('**/api/nutrition/weigh-ins', route => {
@@ -570,6 +592,7 @@ test('no sideways overflow at any width; week, level and meals stand side by sid
   await setup(page, {fast: ['2026-12-21'], meals: [meal('a', TODAY, '07:00', 1200, {name: 'Oats with yogurt, blueberries, almonds and honey'}), meal('b', TODAY, '11:30', 600, {name: 'Chicken salad'})]});
   await open(page);
   for (const width of [375, 900, 1199, 1200, 1440, 2046, 2550]) {
+    // Everything below is found and read in one step: the screen draws its days anew when the width passes 1200 px.
     await page.setViewportSize({width, height: 900});
     expect(await page.evaluate(() => { const m = document.querySelector('.s1-main'); return [document.documentElement.scrollWidth - innerWidth, m.scrollWidth - m.clientWidth]; }), `at ${width}`).toEqual([0, 0]);
     const [week, level, meals, macros] = await places(page, ['.nu-week', '.nu-level', '.nu-meals', '.nu-macros']);
@@ -582,9 +605,8 @@ test('no sideways overflow at any width; week, level and meals stand side by sid
       expect(level.y).toBeGreaterThanOrEqual(week.bottom);
       expect(meals.y).toBeGreaterThanOrEqual(level.bottom);
       expect(macros.y).toBeGreaterThanOrEqual(meals.bottom);
-      expect((await page.locator('.te-week').boundingBox()).height).toBe(128);
+      expect(await page.evaluate(() => document.querySelector('.te-week').getBoundingClientRect().height)).toBe(128);
     }
-    // Found and read in one step: the screen draws its days anew when the width passes 1200 px.
     expect(await page.evaluate(() => [...document.querySelectorAll('.te-day')].map(el => getComputedStyle(el, '::before').content)), `at ${width}`).toEqual(WEEK.map((date, i) => i === 5 ? '"Fast"' : width < 1200 ? 'none' : i === 6 ? '"1,800"' : '"0"'));
   }
 });

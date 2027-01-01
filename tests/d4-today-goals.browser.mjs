@@ -9,20 +9,24 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const web = path.join(repo, 'web');
 const {chromium} = createRequire(path.join(web, 'package.json'))('@playwright/test');
 const PORT = Number(process.env.WEB_PORT || 4241), KIT_PORT = PORT + 1;
-const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${KIT_PORT}/step5/index.html`;
+const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${KIT_PORT}/step5/index.html`, KIT6 = KIT.replace('step5', 'step6');
 const PAGES = 4, WIDTHS = [375, 1440, 2550], SCHEMES = ['dark', 'light'], ZONE = 'Europe/Berlin';
 const TODAY = '2026-12-31', NOW = `${TODAY}T12:20:00Z`;
+const PLANS = JSON.parse(fs.readFileSync(path.join(web, 'tests/fixtures/plans.json'), 'utf8'))['week-none'];
 const PROPS = ['display', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'background-image', 'box-shadow', 'min-height', 'border-radius', 'text-align', 'padding-left', 'padding-right', 'padding-top', 'row-gap', 'column-gap', 'stroke', 'stroke-width', 'fill'];
 // Pieces with a size of their own; the rest takes the width of its column, which the drawing of Today does not have.
 const FIXED = /\.(td-check|go-auto|te-btn)\b/;
 
 // ---------- what the app says beside the drawing ----------
-// Your data names the records of the earlier steps too (R99, R123). A list that waits names its day, as step 3 draws it.
+// A list that waits names its day, as step 3 draws it. What an erase takes and leaves names the plans too, in the words of step 6.
 const WORDS = [
-  ['Goals, habits, weigh-ins and dependency tracking are not sent to them.', 'Medication, care, sleep, training, goals, habits, weigh-ins and dependency tracking are not sent to them. Your Garmin key is not in the export.'],
   ['Erased today.', 'Erased Thu 31 Dec.'],
   ['Undo erasing: Dependency tracking', 'Undo erasing: Dependency tracking, Thu 31 Dec'],
   ['Delete now: Dependency tracking', 'Delete now: Dependency tracking, Thu 31 Dec'],
+  ['goals, habits and dependency tracking stay.', 'goals, habits, dependency tracking and plans stay.'],
+  ['Your weigh-ins belong to your targets and stay too.', 'Your weigh-ins belong to your targets and stay too. Your plans stay, and say that the goal or habit is no longer there.'],
+  ['sleep and training stay. Your goals and habits stay too.', 'sleep, training and plans stay. Your goals and habits stay too.'],
+  ['every goal and habit, and everything under', 'every goal and habit, every week and day plan with your plan rules, and everything under'],
 ];
 // An erase of everything also says what an undo leaves out.
 const ALSO = {
@@ -35,7 +39,9 @@ const LOG = {kit: 'section[aria-labelledby="lo-h"]', app: '#td-part section[aria
 const UNSENT = {kit: 'section[aria-labelledby="us-h"]', app: '#td-part section[aria-labelledby="us-h"]'};
 const FAILED = {kit: '.s1-note:has([data-act="reload"])', app: '#td-part .s1-note:has([data-act="td-habits"])'};
 const WEIGHT = {kit: '.blk:has([data-act="go"][data-to="goals"])', app: '.se-body'};
+// Step 6 draws Your data anew; its drawing leaves out the line about the file and the Garmin key.
 const DATA = {kit: '.blk:has(.te-btn--danger)', app: 'section[aria-labelledby="pd-h"]'};
+const FILE = 'The export shows everything in readable form, what you track under Dependency tracking too. Your Garmin key is not in the export. Keep the file safe.';
 const WAITING = {kit: '.blk article.te-meal', app: 'section[aria-labelledby="w-h"] article.te-meal'};
 const SHEET = {kit: 'dialog .sheet', app: 'dialog .sheet', sized: true};
 const PHONE = 'Phone out of the bedroom';
@@ -68,7 +74,8 @@ const STATES = {
   'today-failed': {down: true, parts: [FAILED, LOG], absent: HABITS},
   'today-private': {act: openPrivate, parts: [SHEET]},
   'today-two': {places: TWO, act: openPrivate, parts: [SHEET]},
-  settings: {settings: true, parts: [WEIGHT, DATA], absent: {kit: '.blk input', app: '.se-body input'}},
+  settings: {settings: true, parts: [WEIGHT], absent: {kit: '.blk input', app: '.se-body input'}},
+  'settings-data': {step: 6, drawn: 'settings', settings: true, fix: withFile, parts: [DATA]},
   'erase-goals': {settings: true, act: choose('goals'), parts: [SHEET]},
   'erase-goals-ask': {settings: true, drawn: 'erase-goals', act: choose('goals'), both: second, parts: [SHEET]},
   'erase-track': {settings: true, act: choose('dependency'), parts: [SHEET]},
@@ -96,6 +103,19 @@ function asBuilt(words) {
   for (const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); walk.nextNode();) if (put(walk.currentNode.data) !== walk.currentNode.data) walk.currentNode.data = put(walk.currentNode.data);
   for (const el of document.querySelectorAll('[aria-label]')) el.setAttribute('aria-label', put(el.getAttribute('aria-label')));
   for (const el of document.querySelectorAll('.ca-seg input')) el.disabled = false;
+  const last = document.querySelector('dialog .ca-seg label:last-child');
+  if (!last) return;
+  const plans = last.cloneNode(true), input = plans.querySelector('input');
+  input.removeAttribute('name');
+  input.checked = false;
+  plans.querySelector('span').textContent = 'Plans and rules';
+  last.before(plans);
+}
+
+function withFile(text) {
+  const row = document.querySelector('.blk:has(.te-btn--danger) > .te-row'), line = row.previousElementSibling.cloneNode(true);
+  line.textContent = text;
+  row.before(line);
 }
 
 const PROFILE = {id: 'p1', heightCm: 180, birthDate: '1990-01-01', sex: 'male', weightKg: 84, weightDate: '2026-10-29', zone: ZONE, savedAt: '2026-10-29T08:00:00Z'};
@@ -148,6 +168,8 @@ async function openApp(page, how, answer) {
     return json(route, {today: TODAY, zone: ZONE, firstDay: null, next: null, days});
   });
   await page.route('**/api/habits/today', route => how.down ? json(route, {}, 503) : json(route, how.none ? {...answer, habits: []} : answer));
+  await page.route('**/api/planning', route => json(route, PLANS));
+  await page.route('**/api/planning/rules', route => json(route, {rules: []}));
   const places = how.none ? [] : how.places || ONE;
   await page.route('**/api/dependency/places', route => json(route, places));
   await page.goto(APP + '/');
@@ -169,11 +191,11 @@ async function shot(browser, state, width, scheme, side, answer) {
     const page = await context.newPage(), how = STATES[state];
     page.setDefaultTimeout(15000);
     if (side === 'kit') {
-      await page.goto(`${KIT}#${how.drawn || state}.${scheme}`);
+      await page.goto(`${how.step === 6 ? KIT6 : KIT}#${how.drawn || state}.${scheme}`);
       await page.waitForSelector('html[data-ready="1"]');
     } else await openApp(page, how, answer);
     await how.both?.(page);
-    if (side === 'kit') await page.evaluate(asBuilt, [...WORDS, ...(ALSO[state] || [])]);
+    if (side === 'kit') await page.evaluate(how.fix || asBuilt, how.fix ? FILE : [...WORDS, ...(ALSO[state] || [])]);
     for (const part of how.parts) await page.locator(part[side]).filter({visible: true}).first().waitFor();
     await page.evaluate(() => document.fonts.ready);
     await page.mouse.move(0, 0);

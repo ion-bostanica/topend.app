@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import {test, expect} from '@playwright/test';
 
 test.use({serviceWorkers: 'allow'});
@@ -108,7 +109,7 @@ test('the service worker serves the shell files and navigations to / from its ca
   page.on('response', r => { fromWorker[new URL(r.url()).pathname] = r.fromServiceWorker(); });
   await page.reload();
   await expect(page.locator('.s1-app')).toBeVisible();
-  for (const path of ['/', '/css/kit.css', '/js/app.js', '/js/shell.js', '/js/today.js', '/js/weigh.js', '/js/sleep.js', '/js/care.js', '/js/track-form.js', '/js/settings.js', '/js/garmin.js']) expect(fromWorker[path], path).toBe(true);
+  for (const path of ['/', '/css/kit.css', '/js/app.js', '/js/shell.js', '/js/today.js', '/js/weigh.js', '/js/sleep.js', '/js/week.js', '/js/plans.js', '/js/plan-form.js', '/js/day-plan.js', '/js/care.js', '/js/track-form.js', '/js/settings.js', '/js/garmin.js']) expect(fromWorker[path], path).toBe(true);
   expect(fromWorker['/api/me']).not.toBe(true);
 });
 
@@ -139,6 +140,30 @@ test('the service worker never answers /api, /oauth2, /login or /logout from its
     return out;
   }, NETWORK_ONLY);
   for (const p of NETWORK_ONLY) expect(offline[p], p).toBe('network error');
+});
+
+test('nothing of a plan is kept by the service worker, and without a connection Today and Body say that plans need one (R187)', async ({page, context}) => {
+  const answer = body => route => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+  await context.route('**/api/nutrition/profile', answer({zone: 'Europe/Berlin'}));
+  await context.route('**/api/planning', answer(JSON.parse(fs.readFileSync(new URL('./fixtures/plans.json', import.meta.url), 'utf8')).week));
+  await context.route('**/api/planning/rules', answer({rules: []}));
+  await visitOnce(page, context);
+  const body = page.getByRole('button', {name: 'Body', exact: true}).filter({visible: true}), week = page.locator('#sl-part .pl-sec');
+  await body.click();
+  await expect(week).toContainText('Intervals');
+  const kept = await page.evaluate(async () => {
+    const all = [];
+    for (const key of await caches.keys()) { const cache = await caches.open(key); for (const r of await cache.keys()) all.push(r.url, /\.(js|css|webmanifest)$|\/$/.test(r.url) ? await (await cache.match(r)).text() : ''); }
+    return all.join('\n');
+  });
+  expect(kept).not.toMatch(/\/api\/planning$/m);
+  expect(kept).not.toContain('Short fast parts bring the 10 km time down.');
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('.s1-app')).toHaveAttribute('data-state', 'offline');
+  await expect(page.locator('#td-part .pl-today')).toHaveText('Today’s trainingPlans need a connection. Nothing of a plan is kept on this device.');
+  await body.click();
+  await expect(week).toHaveText('Week planPlans need a connection. Nothing of a plan is kept on this device.');
 });
 
 test('the service worker cache is named for the build', async ({page, context}) => {

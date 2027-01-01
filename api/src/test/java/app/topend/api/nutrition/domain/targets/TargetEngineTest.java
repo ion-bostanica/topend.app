@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -33,7 +34,7 @@ class TargetEngineTest {
 		assertThat(settings.goalPhase()).isEqualTo(GoalPhase.staySteady);
 
 		DayTarget target = TargetEngine.target(MONDAY, profile(Profile.Sex.male), settings, weight(80),
-				DayTarget.Recorded.NOTHING);
+				DayTarget.Recorded.NOTHING, Optional.empty());
 
 		assertThat(target.restingKcal()).isEqualTo(1780);
 		assertThat(target.activityKcal()).isEqualTo(600);
@@ -79,7 +80,7 @@ class TargetEngineTest {
 				"owner-sub", NOW);
 
 		DayTarget target = TargetEngine.target(MONDAY, profile(Profile.Sex.male), losing, weight(80),
-				DayTarget.Recorded.NOTHING);
+				DayTarget.Recorded.NOTHING, Optional.empty());
 
 		assertThat(target.kcal()).isEqualTo(Math.round(2736 * 0.85));
 		assertThat(target.goalPhase()).isEqualTo(GoalPhase.loseFat);
@@ -93,7 +94,7 @@ class TargetEngineTest {
 				"owner-sub", NOW);
 
 		DayTarget target = TargetEngine.target(MONDAY, profile(Profile.Sex.female), proteinHeavy, weight(80),
-				DayTarget.Recorded.NOTHING);
+				DayTarget.Recorded.NOTHING, Optional.empty());
 
 		assertThat(target.proteinG() * 4 + target.fatG() * 9).isGreaterThan(target.kcal());
 		assertThat(target.carbsG()).isZero();
@@ -115,7 +116,7 @@ class TargetEngineTest {
 	@Test
 	void theTargetCountsTheRecordingAndNamesBothFigures() {
 		DayTarget target = TargetEngine.target(MONDAY, profile(Profile.Sex.male), TargetSettings.DEFAULTS,
-				weight(80), new DayTarget.Recorded(1000, true));
+				weight(80), new DayTarget.Recorded(1000, true), Optional.empty());
 
 		assertThat(target.kcal()).isEqualTo(2136 + 1000);
 		assertThat(target.activityKcal()).isEqualTo(1000);
@@ -150,9 +151,9 @@ class TargetEngineTest {
 				"s-1", MONDAY, "owner-sub", NOW);
 
 		assertThat(TargetEngine.target(MONDAY, profile(Profile.Sex.male), fasting, weight(80),
-				DayTarget.Recorded.NOTHING).fast()).isTrue();
+				DayTarget.Recorded.NOTHING, Optional.empty()).fast()).isTrue();
 		assertThat(TargetEngine.target(MONDAY.plusDays(1), profile(Profile.Sex.male), fasting, weight(80),
-				DayTarget.Recorded.NOTHING).fast()).isFalse();
+				DayTarget.Recorded.NOTHING, Optional.empty()).fast()).isFalse();
 	}
 
 }

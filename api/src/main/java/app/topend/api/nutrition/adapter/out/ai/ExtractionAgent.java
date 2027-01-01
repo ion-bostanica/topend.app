@@ -1,11 +1,10 @@
 package app.topend.api.nutrition.adapter.out.ai;
 
-import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import app.topend.api.ai.RoundMeter;
 import app.topend.api.nutrition.adapter.out.fdc.FdcClient;
 import app.topend.api.nutrition.adapter.out.fdc.FoodSearchTool;
 import app.topend.api.nutrition.application.port.out.VisionExtractionPort;
@@ -13,18 +12,10 @@ import app.topend.api.nutrition.domain.ConsumptionProposal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.client.ChatClientRequest;
-import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.ResponseEntity;
-import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
-import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
-import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
-import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
-import org.springframework.core.Ordered;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.util.MimeTypeUtils;
 import reactor.core.publisher.Mono;
@@ -90,84 +81,10 @@ final class ExtractionAgent {
 						rounds.tokens());
 			}
 			finally {
-				log.info("Extraction: rounds {}, searches {} in {} ms, total {} ms {} tokens", rounds.rounds,
-						tool.searches(), tool.searchTime().toMillis(), millisSince(start), rounds.tokens());
+				log.info("Extraction: rounds {}, searches {} in {} ms, total {} ms {} tokens", rounds.rounds(),
+						tool.searches(), tool.searchTime().toMillis(), RoundMeter.millisSince(start), rounds.tokens());
 			}
 		}).subscribeOn(Schedulers.boundedElastic());
-	}
-
-	private static long millisSince(long start) {
-		return Duration.ofNanos(System.nanoTime() - start).toMillis();
-	}
-
-	/** The provider's thinking arrives as answers of its own, ahead of the one that counts (docs/solutions/thinking-block-read-as-the-answer.md). */
-	static ChatResponse withoutThinking(ChatResponse round) {
-		if (round == null) {
-			return null;
-		}
-		List<Generation> answers = round.getResults().stream().filter(answer -> !isThinking(answer)).toList();
-		return answers.isEmpty() || answers.size() == round.getResults().size() ? round
-				: new ChatResponse(answers, round.getMetadata());
-	}
-
-	private static boolean isThinking(Generation answer) {
-		AssistantMessage message = answer.getOutput();
-		return !message.hasToolCalls()
-				&& (message.getMetadata().containsKey("signature") || message.getMetadata().containsKey("data"));
-	}
-
-	/**
-	 * Times every model round and adds up the usage. The tool loop's advisor returns only the last
-	 * round's usage, so this one sits inside the loop, next to the model. For the same reason it is
-	 * the place that drops the thinking from each round.
-	 */
-	private static final class RoundMeter implements CallAdvisor {
-
-		private final List<Round> rounds = new CopyOnWriteArrayList<>();
-
-		@Override
-		public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
-			long start = System.nanoTime();
-			long tokens = 0;
-			try {
-				ChatClientResponse response = chain.nextCall(request);
-				tokens = tokensOf(response.chatResponse());
-				return response.mutate().chatResponse(withoutThinking(response.chatResponse())).build();
-			}
-			finally {
-				this.rounds.add(new Round(millisSince(start), tokens));
-			}
-		}
-
-		private static long tokensOf(ChatResponse round) {
-			Usage usage = round == null ? null : round.getMetadata().getUsage();
-			Integer tokens = usage == null ? null : usage.getTotalTokens();
-			return tokens == null ? 0 : tokens;
-		}
-
-		long tokens() {
-			return this.rounds.stream().mapToLong(Round::tokens).sum();
-		}
-
-		@Override
-		public String getName() {
-			return "Round meter";
-		}
-
-		@Override
-		public int getOrder() {
-			return Ordered.LOWEST_PRECEDENCE - 1;
-		}
-
-	}
-
-	private record Round(long millis, long tokens) {
-
-		@Override
-		public String toString() {
-			return this.millis + " ms " + this.tokens + " tokens";
-		}
-
 	}
 
 }

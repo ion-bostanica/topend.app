@@ -2,9 +2,10 @@ import * as pending from './pending.js';
 import * as weigh from './weigh.js';
 import * as goals from './goals.js';
 import * as dependency from './dependency.js';
+import * as dayPlan from './day-plan.js';
 import {toWall, deviceZone, btn, plural, keyOf, applyVars, keptWhere, dialogs, day as dayOn, longDay as longDayOn, esc as escaped} from './log.js';
 
-const PARTS = [['morning', 'Morning', 'in the morning'], ['midday', 'Midday', 'at midday'], ['evening', 'Evening', 'in the evening'], ['bedtime', 'Bedtime', 'at bedtime']];
+export const PARTS = [['morning', 'Morning', 'in the morning'], ['midday', 'Midday', 'at midday'], ['evening', 'Evening', 'in the evening'], ['bedtime', 'Bedtime', 'at bedtime']];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const UNITS = {tablet: 'tablets', capsule: 'capsules', drop: 'drops', puff: 'puffs'};
 const WEEK = 7;
@@ -40,7 +41,7 @@ const deviceDay = () => wall().slice(0, 10);
 const today = () => S.week && !stale() ? S.week.today : deviceDay();
 const day = date => dayOn(date, today());
 const longDay = date => longDayOn(date, today());
-const dose = (amount, unit) => amount ? `${amount} ${amount === 1 ? unit : UNITS[unit] || unit}` : '';
+export const dose = (amount, unit) => amount ? `${amount} ${amount === 1 ? unit : UNITS[unit] || unit}` : '';
 const often = n => n.schedule === 'daily' ? 'every day' : n.schedule === 'every' ? `every ${n.every} days` : `every ${n.weekdays.length === 1 ? FULL.find(x => x.toUpperCase() === n.weekdays[0]) : DAYS.filter((_, i) => n.weekdays.includes(FULL[i].toUpperCase())).join(', ').replace(/, ([^,]*)$/, ' and $1')}`;
 const back = () => shellState === 'offline' ? 'you’re back online' : 'TopEnd can reach its server';
 
@@ -260,12 +261,13 @@ const topHtml = (tag = '') => {
 function waitingHtml() {
   if (shellState !== 'home') {
     if (S.sel) return topHtml() + `<section class="blk"><p class="te-small te-soft">This day shows when ${back()}.</p></section>` + unsentHtml();
-    return topHtml() + (S.looked ? alone(`<section class="s1-note"><h2>No list on this device</h2><p class="te-small te-soft">TopEnd keeps the last list until the end of the next day. Today’s list shows when ${back()}.</p></section>${unsentHtml()}${habitsHtml()}${logHtml()}`) : '');
+    return topHtml() + (S.looked ? alone(`${dayPlan.block()}<section class="s1-note"><h2>No list on this device</h2><p class="te-small te-soft">TopEnd keeps the last list until the end of the next day. Today’s list shows when ${back()}.</p></section>${unsentHtml()}${habitsHtml()}${logHtml()}`) : '');
   }
+  const planned = S.sel ? '' : dayPlan.block({quiet: !S.failed}), training = planned && alone(planned);
   if (S.failed === 'noZone') return topHtml() + `<section class="s1-note" aria-labelledby="f-h"><h2 id="f-h">No body data or targets.</h2><p class="te-small">Set up TopEnd again to see your day.</p><div class="te-row">${act('Set up', 'td-setup', ' te-btn--primary te-btn--small')}</div></section>` + unsentHtml();
   // Load again reads the habits too, so a failure of theirs is not said beside it.
-  if (S.failed) return topHtml() + `<section class="s1-note" aria-labelledby="f-h"><h2 id="f-h">${S.sel ? 'This' : 'Your'} day could not load.</h2><div class="te-row">${act('Load again', 'td-reload', ' te-btn--primary te-btn--small')}</div></section>` + unsentHtml() + habitsHtml('') + logHtml();
-  return topHtml() + SKEL;
+  if (S.failed) return topHtml() + `<section class="s1-note" aria-labelledby="f-h"><h2 id="f-h">${S.sel ? 'This' : 'Your'} day could not load.</h2><div class="te-row">${act('Load again', 'td-reload', ' te-btn--primary te-btn--small')}</div></section>` + training + unsentHtml() + habitsHtml('') + logHtml();
+  return topHtml() + training + SKEL;
 }
 
 function nothingDue(date) {
@@ -283,7 +285,7 @@ function yesterdayHtml() {
 function screenHtml() {
   const date = shownDay();
   if (!S.week || !dayOf(date)) return waitingHtml();
-  if (!S.week.firstDay) return topHtml() + `<div class="te-empty"><b class="te-fig" aria-hidden="true">0</b><h2>Nothing planned yet</h2><p>Add what you take and do. It stands here on the days it is due.</p><div class="te-row">${addPlan()}${act('Add a care routine', 'td-new', '', 'routine')}</div></div>` + alone(unsentHtml() + habitsHtml() + logHtml());
+  if (!S.week.firstDay) return topHtml() + `<div class="te-empty"><b class="te-fig" aria-hidden="true">0</b><h2>Nothing planned yet</h2><p>Add what you take and do. It stands here on the days it is due.</p><div class="te-row">${addPlan()}${act('Add a care routine', 'td-new', '', 'routine')}</div></div>` + alone(dayPlan.block() + unsentHtml() + habitsHtml() + logHtml());
   const items = itemsOn(date), left = items.filter(it => !isMarked(it)).length;
   if (S.foldedFor !== date) {
     S.foldedFor = date;
@@ -291,7 +293,7 @@ function screenHtml() {
   }
   const tag = items.length ? `<span class="te-tag">${left ? `${left} to mark` : 'All marked'}</span>` : '';
   const last = stale() && date === S.week.today ? `<section class="s1-note"><h2>The last list TopEnd read</h2><p class="te-small te-soft">Today’s list shows when ${back()}. A mark here counts for ${longDay(date)}.</p></section>` : '';
-  return topHtml(tag) + `<div class="td-grid"><div class="td-list">${last}${unsentHtml()}${items.length ? partsHtml(items) : nothingDue(date)}${isToday(date) ? yesterdayHtml() : ''}${habitsHtml()}${logHtml()}</div>${items.length ? ringHtml(date, items) : ''}${needHtml(date)}${daysHtml(date)}</div>`;
+  return topHtml(tag) + `<div class="td-grid"><div class="td-list">${S.sel && !isToday(S.sel) ? '' : dayPlan.block()}${last}${unsentHtml()}${items.length ? partsHtml(items) : nothingDue(date)}${isToday(date) ? yesterdayHtml() : ''}${habitsHtml()}${logHtml()}</div>${items.length ? ringHtml(date, items) : ''}${needHtml(date)}${daysHtml(date)}</div>`;
 }
 
 // ---------- drawing ----------
@@ -727,6 +729,7 @@ export async function mount(el, shellCtx, {focus = false, state = 'home', opened
     if (state === 'home' && stale()) S.week = null;
     if (state === 'home' && habitsOld()) S.habits = null;
   }
+  dayPlan.inToday(el, shellCtx, {state, draw: render, anew: opened || focus, reload});
   render({focus});
   if (focus || opened || reload || state !== 'home' || !S.week || S.failed) await fill({opened: opened || focus});
 }
