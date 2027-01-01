@@ -17,6 +17,7 @@ const PROPS = ['display', 'font-size', 'font-weight', 'line-height', 'letter-spa
 
 // The service's own answers (checked against it by WatchDaysControllerTest), with the whole training loads the drawing invents.
 const read = name => JSON.parse(fs.readFileSync(path.join(web, `tests/fixtures/${name}.json`), 'utf8'));
+const {'week-none': PLANS} = read('plans');
 const FIXTURE = read('sleep-days'), SYNC = read('garmin');
 const GARMIN = {...SYNC.connected, lastSyncAt: '2026-12-28T06:08:00Z'}, YESTERDAY_AT = '2026-12-27T06:05:00Z';
 const PLAN = {'2026-12-23': ['easy', 300], '2026-12-25': ['rest', 0], [YESTERDAY]: ['easy', 300]};
@@ -112,6 +113,9 @@ async function settle(page) {
   await page.evaluate(() => Promise.race([Promise.allSettled(document.getAnimations().map(a => a.finished)), new Promise(ok => setTimeout(ok, 1000))]));
 }
 
+// The week plan, new in step 6, stands over the parts that step 4 drew; tests/d1-week-plan.browser.mjs compares it. It is drawn anew, so it is taken out right before the page is read.
+const dropWeekPlan = page => page.evaluate(() => { for (const el of document.querySelectorAll('#sl-part > .pl-sec')) el.remove(); });
+
 async function openApp(page, state) {
   const how = STATES[state], days = dayList(), json = (route, body) => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
   how.change?.(days);
@@ -132,12 +136,15 @@ async function openApp(page, state) {
     standing = how.ends ? {...standing, ...how.ends} : running;
     await route.fulfill({status: 202, contentType: 'application/json', body: JSON.stringify(running)});
   });
+  await page.route('**/api/planning', route => how.state ? how.state(route) : json(route, PLANS));
+  await page.route('**/api/planning/rules', route => json(route, {rules: []}));
   await page.route('**/api/wearable/days?*', route => how.days ? how.days(route) : json(route, span(route)));
   await page.goto(APP + '/');
   await page.waitForSelector('.s1-app[data-state="home"] #s1-h');
   if (how.offline) { await page.context().setOffline(true); await page.waitForSelector('.s1-off'); }
   await page.locator('nav[aria-label="Main"]').filter({visible: true}).getByRole('button', {name: 'Body', exact: true}).click();
-  await page.waitForSelector(`#sl-part ${how.ready || '.sl-grid'}`);
+  await page.waitForSelector(`#sl-part > :not(.pl-sec)${how.ready ? `:is(${how.ready}, :has(${how.ready}))` : '.sl-grid'}`);
+  await page.waitForSelector('#sl-part > .pl-sec [aria-busy]', {state: 'detached'});
   if (how.act) await how.act(page);
   if (how.shows) await page.locator('#sl-part .nu-sub', {hasText: how.shows}).waitFor();
   if (how.then) await page.waitForSelector(how.then);
@@ -154,6 +161,7 @@ async function shot(browser, state, width, scheme, side) {
     } else await openApp(page, state);
     for (const part of parts) await page.waitForSelector(part);
     await settle(page);
+    if (side === 'app') await dropWeekPlan(page);
     if (process.env.SHOTS) {
       await page.screenshot({path: path.join(process.env.SHOTS, `${state}-${width}-${scheme}-${side}.png`)});
     }

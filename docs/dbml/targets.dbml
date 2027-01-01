@@ -4,7 +4,8 @@
 // version is kept (R6, R80, R129). Day factors, phase shares and fasting windows are embedded
 // documents, drawn as tables for the diagram. Ids are UUID strings.
 // The author of every version is the signed-in owner's Google sub, never the request body (R7).
-// Targets are not stored: each date's are computed on read (R26).
+// Targets are not stored: each date's are computed on read (R26). A day in a confirmed plan takes its day type
+// from the plan, any other day from week below (R181); the target names which.
 
 Enum sex {
   male
@@ -59,7 +60,7 @@ Table target_settings {
   hard embedded [not null, note: 'day_factors; default 600 kcal, 2.0 g/kg protein, 1.0 g/kg fat']
   easy embedded [not null, note: 'day_factors; default 300 kcal, 1.8 g/kg protein, 0.9 g/kg fat']
   rest embedded [not null, note: 'day_factors; default 0 kcal, 1.6 g/kg protein, 0.8 g/kg fat']
-  week "day_type[]" [not null, note: '7 entries, Monday first; default hard easy hard easy rest hard rest']
+  week "day_type[]" [not null, note: '7 entries, Monday first; default hard easy hard easy rest hard rest; a confirmed plan goes before it (R181)']
   goal_phase goal_phase [not null, note: 'default staySteady']
   phase_shares embedded [not null, note: 'default loseFat -0.15, getStronger +0.10, staySteady 0']
   fasting_windows embedded [not null, note: 'array of fasting_window; default none']

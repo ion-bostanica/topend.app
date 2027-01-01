@@ -15,12 +15,15 @@ const SCHEMES = ['dark', 'light'];
 const ZONE = 'Europe/Berlin';
 const PROPS = ['display', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'min-height', 'border-radius', 'text-align', 'padding-left', 'padding-right', 'padding-top', 'row-gap', 'column-gap'];
 
-// Step 4 changes the line under the date and the target, step 5 adds the weight. The menu is compared by d2-shell, the rest of the screen by d1-laptop-layouts.
-const TRAINING = {step: 'step4', today: '2026-12-28', parts: ['.nu-part > .top', '.nu-level .te-top']};
+// Step 4 changes the line under the date and the target, step 5 adds the weight, step 6 says where the day type comes from. The menu is compared by d2-shell, the rest of the screen by d1-laptop-layouts.
+const TRAINING = {step: 'step4', fix: () => { document.querySelector('.nu-sub .te-tag').append(', from Settings'); }, today: '2026-12-28', parts: ['.nu-part > .top', '.nu-level .te-top']};
+const DAY_TYPE = {step: 'step6', today: '2027-01-07', parts: ['.nu-part > .top > .title', '.nu-part .nu-sub']}, PLANNED = {kcal: 3150, activityKcal: 600, activitySource: 'planned', recordedActivityKcal: 0};
 const STATES = {
   'nutrition-plan': {...TRAINING, target: {kcal: 2600, activityKcal: 600, activitySource: 'planned', recordedActivityKcal: 64}},
   'nutrition-recorded': {...TRAINING, target: {kcal: 2720, activityKcal: 720, activitySource: 'recorded', recordedActivityKcal: 720}},
   nutrition: {step: 'step5', today: '2026-12-31', parts: ['.nu-part > .go-sec'], target: {kcal: 2600, activityKcal: 600, activitySource: 'planned', recordedActivityKcal: 64, weightKg: 79.9, weightDate: '2026-12-30'}},
+  'day-plan': {...DAY_TYPE, drawn: 'nutrition-plan', target: {...PLANNED, dayType: 'hard', dayTypeSource: 'plan'}},
+  'day-settings': {...DAY_TYPE, drawn: 'nutrition-settings', target: {...PLANNED, dayType: 'easy', dayTypeSource: 'settings'}},
 };
 const meal = (today, id, utc, name, kcal) => ({id, source: 'photo', eatenAt: `${today}T${utc}:00Z`, version: 1, items: [{name, quantity: 100, unit: 'g', kcal, macros: {proteinG: 20, carbs: {totalG: 40}, fat: {totalG: 10}}, micros: []}], totals: {kcal, proteinG: 20, carbsG: 40, fatG: 10}, aiError: {kcal: 0}, changedAt: null});
 const mealsOf = today => [meal(today, 'a', '06:40', 'Oats, yogurt', 425), meal(today, 'b', '11:30', 'Chicken, rice, olive oil', 745)];
@@ -78,8 +81,9 @@ async function shot(browser, state, width, scheme, side) {
   try {
     const page = await context.newPage();
     if (side === 'kit') {
-      await page.goto(`${KIT}/${STATES[state].step}/index.html#${state}.${scheme}`);
+      await page.goto(`${KIT}/${STATES[state].step}/index.html#${STATES[state].drawn || state}.${scheme}`);
       await page.waitForSelector('html[data-ready="1"]');
+      if (STATES[state].fix) await page.evaluate(STATES[state].fix);
     } else await openApp(page, state);
     await page.evaluate(() => document.fonts.ready);
     await page.mouse.move(0, 0);

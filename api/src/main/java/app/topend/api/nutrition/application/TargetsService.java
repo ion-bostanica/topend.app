@@ -7,11 +7,13 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import app.topend.api.nutrition.application.port.in.TargetsUseCase;
 import app.topend.api.nutrition.application.port.out.ActivityEnergyPort;
 import app.topend.api.nutrition.application.port.out.BodyWeightPort;
+import app.topend.api.nutrition.application.port.out.PlannedDayTypePort;
 import app.topend.api.nutrition.application.port.out.ProfileStore;
 import app.topend.api.nutrition.application.port.out.SettingsStore;
 import app.topend.api.nutrition.domain.targets.DayTarget;
@@ -24,7 +26,8 @@ import reactor.core.publisher.Mono;
 
 /**
  * Profile and settings are saved as versions and never changed (R6, R80); a date's targets
- * are computed on read from the settings version in effect on it (R26).
+ * are computed on read from the settings version in effect on it (R26) and the day type of a
+ * confirmed plan (R181).
  */
 @Service
 public class TargetsService implements TargetsUseCase {
@@ -37,20 +40,23 @@ public class TargetsService implements TargetsUseCase {
 
 	private final ActivityEnergyPort activities;
 
+	private final PlannedDayTypePort plans;
+
 	private final Clock clock;
 
 	@Autowired
 	public TargetsService(ProfileStore profiles, SettingsStore settings, BodyWeightPort weights,
-			ActivityEnergyPort activities) {
-		this(profiles, settings, weights, activities, Clock.systemUTC());
+			ActivityEnergyPort activities, PlannedDayTypePort plans) {
+		this(profiles, settings, weights, activities, plans, Clock.systemUTC());
 	}
 
 	public TargetsService(ProfileStore profiles, SettingsStore settings, BodyWeightPort weights,
-			ActivityEnergyPort activities, Clock clock) {
+			ActivityEnergyPort activities, PlannedDayTypePort plans, Clock clock) {
 		this.profiles = profiles;
 		this.settings = settings;
 		this.weights = weights;
 		this.activities = activities;
+		this.plans = plans;
 		this.clock = clock;
 	}
 
@@ -120,14 +126,15 @@ public class TargetsService implements TargetsUseCase {
 			.switchIfEmpty(Mono.error(NoProfile::new))
 			.flatMap(profile -> Mono
 				.zip(this.settings.history().collectList(), this.weights.weightsBetween(from, to),
-						this.activities.recordedBetween(from, to))
+						this.activities.recordedBetween(from, to), this.plans.plannedBetween(from, to))
 				.map(read -> {
 					DayTarget.BodyWeight typed = new DayTarget.BodyWeight(profile.weightKg(), profile.weightDate());
 					return from.datesUntil(to.plusDays(1))
 						.map(date -> TargetEngine.target(date, profile,
 								TargetSettings.inEffectOn(date, read.getT1()),
 								read.getT2().getOrDefault(date, typed),
-								read.getT3().getOrDefault(date, DayTarget.Recorded.NOTHING)))
+								read.getT3().getOrDefault(date, DayTarget.Recorded.NOTHING),
+								Optional.ofNullable(read.getT4().get(date))))
 						.toList();
 				}));
 	}

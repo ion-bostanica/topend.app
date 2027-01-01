@@ -11,6 +11,7 @@ const {chromium} = createRequire(path.join(web, 'package.json'))('@playwright/te
 const PORT = Number(process.env.WEB_PORT || 4193), KIT_PORT = PORT + 1;
 const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${KIT_PORT}/step3/index.html`;
 const PAGES = 4;
+const PLANS = JSON.parse(fs.readFileSync(path.join(web, 'tests/fixtures/plans.json'), 'utf8'))['week-none'];
 const NOW = '2026-12-23T12:20:00Z', TODAY = '2026-12-23', YESTERDAY = '2026-12-22', SUNDAY = '2026-12-20';
 const PROPS = ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'background-image', 'box-shadow', 'min-height', 'border-radius', 'text-align', 'padding-left', 'padding-top', 'row-gap', 'column-gap', 'grid-template-columns', 'stroke', 'stroke-width', 'stroke-dasharray', 'fill', 'opacity'];
 
@@ -48,7 +49,7 @@ const STATES = {
     await page.getByText('Done at 07:42').first().waitFor();
     await page.context().setOffline(true);
   }, wait: '.s1-off'},
-  'offline-old': {day: YESTERDAY, act: async page => { await kept(page); await cutOff(page); }, wait: '.td-grid'},
+  'offline-old': {day: YESTERDAY, act: async page => { await kept(page); await cutOff(page); }, wait: '.td-days'},
   'offline-none': {day: SUNDAY, act: async page => { await keepBoth(page, SUNDAY); await cutOff(page); }, wait: '.s1-note .s1-row'},
   unsent: {act: async page => { await keepBoth(page, TODAY); await page.clock.setFixedTime(new Date(NOW)); await again(page); }, wait: '.s1-note .s1-row'},
   refused: {act: async page => {
@@ -103,11 +104,14 @@ async function daysOf(state) {
 }
 
 // Every visible element of the screen and the sheet. The screen is measured from its own top, so a scroll does not count.
-// Log came with step 5 and is compared in tests/d4-today-goals.browser.mjs, so it leaves the app's page first, with the list that held nothing else.
+// Log came with step 5 and is compared in tests/d4-today-goals.browser.mjs, Today's training with step 6 and in tests/d3-day-plan.browser.mjs,
+// so both leave the app's page first, each with the list that held nothing else.
 function signature(props) {
-  const log = document.querySelector('#td-part section[aria-labelledby="lo-h"]'), list = log?.parentElement;
-  log?.remove();
-  if (list && !list.childElementCount) list.closest('.td-grid').remove();
+  for (const id of ['lo-h', 'tt-h']) {
+    const later = document.querySelector(`#td-part section[aria-labelledby="${id}"]`), list = later?.parentElement;
+    later?.remove();
+    if (list && !list.childElementCount) list.closest('.td-grid').remove();
+  }
   const part = document.querySelector('.s1-main .nu-part'), top = part.getBoundingClientRect();
   return [part, document.querySelector('dialog')].filter(Boolean).flatMap(box => [box, ...box.querySelectorAll('*')]).filter(el => el.checkVisibility() && el.getClientRects().length).map(el => {
     const cs = getComputedStyle(el), r = el.getBoundingClientRect(), from = part.contains(el) ? top : {x: 0, y: 0};
@@ -137,6 +141,8 @@ async function openApp(page, state, all) {
   await page.route('**/api/me', route => json(route, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => json(route, {zone: 'Europe/Berlin'}));
   await page.route('**/api/care/plans', route => json(route, {today, zone: 'Europe/Berlin', plans: []}));
+  await page.route('**/api/planning', route => json(route, PLANS));
+  await page.route('**/api/planning/rules', route => json(route, {rules: []}));
   await page.route('**/api/habits/today', route => json(route, {today, zone: 'Europe/Berlin', habits: []}));
   await page.route('**/api/care/days?*', route => {
     if (how.read) return how.read(route);
@@ -144,7 +150,7 @@ async function openApp(page, state, all) {
     return json(route, {today, zone: 'Europe/Berlin', firstDay, next: how.next || {name: 'Cetirizine', date: '2026-12-24'}, days: days.filter(d => d.date >= q.get('from') && d.date <= q.get('to'))});
   });
   await page.goto(APP + '/');
-  await page.waitForSelector(`#td-part ${how.ready || '.td-grid'}`);
+  await page.waitForSelector(`#td-part ${how.ready || '.td-days'}`);
   if (how.act) await how.act(page, data);
   if (how.wait) await page.waitForSelector(how.wait);
 }

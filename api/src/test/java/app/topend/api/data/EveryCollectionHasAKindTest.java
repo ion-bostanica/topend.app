@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import app.topend.api.MongoContainerConfig;
@@ -38,6 +39,18 @@ import app.topend.api.nutrition.domain.MealProposal;
 import app.topend.api.nutrition.domain.targets.Profile;
 import app.topend.api.nutrition.domain.targets.TargetSettings;
 import app.topend.api.nutrition.domain.weight.WeighInDraft;
+import app.topend.api.planning.adapter.in.nutrition.PlannedDayTypes;
+import app.topend.api.planning.adapter.out.profile.PlanningOwnerZone;
+import app.topend.api.planning.application.PlanRulesService;
+import app.topend.api.planning.application.PlanningGate;
+import app.topend.api.planning.application.TrainingPlansService;
+import app.topend.api.planning.application.port.in.RuleDraft;
+import app.topend.api.planning.application.port.in.TrainingPlansUseCase.PlanDraft;
+import app.topend.api.planning.application.port.in.TrainingPlansUseCase.Proposal;
+import app.topend.api.planning.application.port.out.RequestStore;
+import app.topend.api.planning.domain.Days;
+import app.topend.api.planning.domain.PlanKind;
+import app.topend.api.planning.domain.PlanRequest;
 import app.topend.api.wearable.adapter.in.erase.SyncEraseSteps;
 import app.topend.api.wearable.adapter.in.nutrition.RecordedTraining;
 import app.topend.api.wearable.adapter.out.mongo.MongoSyncStateStore;
@@ -71,7 +84,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Import({ MongoContainerConfig.class, ConsumptionService.class, TargetsService.class, SavedBodyWeight.class,
 		WeighInsService.class, RecordedTraining.class, MongoSyncStateStore.class, SyncGate.class, SyncControl.class,
 		WatchRecords.class, SyncEraseSteps.class, GoalsService.class, HabitsService.class, GoalsOwnerZone.class,
-		DependencyService.class, DependencyOwnerZone.class })
+		DependencyService.class, DependencyOwnerZone.class, PlannedDayTypes.class, PlanRulesService.class,
+		TrainingPlansService.class, PlanningOwnerZone.class, PlanningGate.class })
 class EveryCollectionHasAKindTest {
 
 	static final String OWNER = "owner-sub";
@@ -104,6 +118,15 @@ class EveryCollectionHasAKindTest {
 	DependencyService dependency;
 
 	@Autowired
+	PlanRulesService planRules;
+
+	@Autowired
+	TrainingPlansService trainingPlans;
+
+	@Autowired
+	RequestStore planRequests;
+
+	@Autowired
 	SyncGate gate;
 
 	@Autowired
@@ -128,7 +151,8 @@ class EveryCollectionHasAKindTest {
 		assertThat(collections()).contains("meals", "meal_versions", "proposals", "photos", "profile_versions",
 				"target_settings", "weigh_ins", "wearable_days", "wearable_activities", "goal_versions", "goal_orders",
 				"goal_numbers", "habit_versions", "habit_ticks", "habit_sessions", "track_versions",
-				"track_uses", WITHOUT_KIND);
+				"track_uses", "plan_rules", "plan_rule_order", "plan_requests", "training_plan_versions",
+				WITHOUT_KIND);
 		everyCollectionHasOneKind();
 		EraseService erases = new EraseService(this.stores, List.of(this.syncSteps),
 				new MongoEraseLedger(this.mongo), new MongoErasedRecords(this.mongo), new MarkerBackupEraser(""));
@@ -206,6 +230,7 @@ class EveryCollectionHasAKindTest {
 		this.weighIns.remove(yesterday, "w-2", OWNER).block();
 		saveGoalsAndHabits(yesterday);
 		saveTrack();
+		savePlans(LocalDate.now(ZoneOffset.UTC));
 		LocalDate day = LocalDate.of(2026, 12, 27);
 		Instant start = Instant.parse("2026-12-27T08:00:00Z");
 		this.sync.connect(new WatchKey("key"), day.plusYears(1), day).block();
@@ -235,6 +260,19 @@ class EveryCollectionHasAKindTest {
 			.block();
 		this.habits.session("y", new EntryDraft("s-1", null, null, yesterday, null, 45.0, null, null, 0L), OWNER)
 			.block();
+	}
+
+	private void savePlans(LocalDate today) {
+		Instant now = Instant.now();
+		this.planRules.create("r", "r-1", new RuleDraft("most", null, null, 5, null, null, null), OWNER).block();
+		this.planRules.order(List.of("r"), OWNER).block();
+		this.planRequests
+			.save(new PlanRequest("q", PlanKind.week, today, today.plusDays(6), today, "UTC", now, null, null, null, null,
+					OWNER, now))
+			.block();
+		Days days = Days.of(Map.of(today, List.of(), today.plusDays(1), List.of()));
+		this.trainingPlans.propose(new Proposal("p-1", "p", PlanKind.week, days, null), OWNER).block();
+		this.trainingPlans.save("p", new PlanDraft("p-2", "p-1", null, "confirm", null, null), OWNER).block();
 	}
 
 	private void saveTrack() {

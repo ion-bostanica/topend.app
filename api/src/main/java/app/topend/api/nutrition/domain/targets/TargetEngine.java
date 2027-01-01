@@ -1,6 +1,7 @@
 package app.topend.api.nutrition.domain.targets;
 
 import java.time.LocalDate;
+import java.util.Optional;
 
 /**
  * Computes one date's targets on read (R26, decision 25). Resting energy is Mifflin-St Jeor
@@ -24,9 +25,12 @@ public final class TargetEngine {
 		return base + (profile.sex() == Profile.Sex.male ? 5 : -161);
 	}
 
+	/** @param planned the day type of a confirmed plan; without one the week in the settings gives it (R181) */
 	public static DayTarget target(LocalDate date, Profile profile, TargetSettings settings,
-			DayTarget.BodyWeight weight, DayTarget.Recorded recorded) {
-		DayType type = settings.dayTypeOn(date);
+			DayTarget.BodyWeight weight, DayTarget.Recorded recorded, Optional<DayType> planned) {
+		DayType type = planned.orElseGet(() -> settings.dayTypeOn(date));
+		DayTarget.DayTypeSource source = planned.isPresent() ? DayTarget.DayTypeSource.plan
+				: DayTarget.DayTypeSource.settings;
 		TargetSettings.DayFactors factors = settings.factorsFor(type);
 		DayTarget.ActivityEnergy activity = new DayTarget.ActivityEnergy(factors.plannedActivityKcal(), recorded);
 		double resting = restingKcal(profile, weight.kg(), date);
@@ -37,8 +41,8 @@ public final class TargetEngine {
 		long fat = Math.round(factors.fatGPerKg() * weight.kg());
 		long carbs = Math.max(0, Math.round((kcal - protein * KCAL_PER_G_PROTEIN - fat * KCAL_PER_G_FAT) / KCAL_PER_G_CARBS));
 		boolean fast = settings.fastingWindows().stream().anyMatch(window -> window.covers(date, profile.zoneId()));
-		return new DayTarget(date, type, settings.goalPhase(), fast, kcal, protein, fat, carbs, Math.round(resting),
-				Math.round(activity.kcal()), activity.source(), Math.round(activity.plannedKcal()),
+		return new DayTarget(date, type, source, settings.goalPhase(), fast, kcal, protein, fat, carbs,
+				Math.round(resting), Math.round(activity.kcal()), activity.source(), Math.round(activity.plannedKcal()),
 				Math.round(recorded.kcal()), recorded.complete(), weight.kg(), weight.date(), settings.id());
 	}
 

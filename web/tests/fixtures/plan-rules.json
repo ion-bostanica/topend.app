@@ -1,0 +1,17 @@
+{
+  "none": {"rules": []},
+  "rules": {
+    "rules": [
+      {"id": "r1", "versionId": "r1-1", "type": "hard", "least": null, "days": null, "most": null, "from": null, "to": null, "text": null, "words": "No two hard days in a row", "checked": true},
+      {"id": "r2", "versionId": "r2-1", "type": "rest", "least": 2, "days": ["SUNDAY"], "most": null, "from": null, "to": null, "text": null, "words": "Rest days: at least 2 a week, and always Sunday", "checked": true},
+      {"id": "r5", "versionId": "r5-1", "type": "text", "least": null, "days": null, "most": null, "from": null, "to": null, "text": "Long runs on Saturday when the weather allows", "words": "Long runs on Saturday when the weather allows", "checked": false},
+      {"id": "r3", "versionId": "r3-1", "type": "most", "least": null, "days": null, "most": 5, "from": null, "to": null, "text": null, "words": "At most 5 sessions a week", "checked": true},
+      {"id": "r4", "versionId": "r4-1", "type": "window", "least": null, "days": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"], "most": null, "from": "21:00", "to": "07:00", "text": null, "words": "No session between 21:00 and 07:00, on Monday to Friday", "checked": true},
+      {"id": "r6", "versionId": "r6-1", "type": "text", "least": null, "days": null, "most": null, "from": null, "to": null, "text": "Keep Wednesday short. I work late", "words": "Keep Wednesday short. I work late", "checked": false}
+    ]
+  },
+  "changed": {"code": "changed", "at": "2027-01-07T11:00:00.002Z"},
+  "refused": {"code": "most"},
+  "check": {"broken": [{"id": "r4", "words": "No session between 21:00 and 07:00, on Monday to Friday", "why": "Run on Friday 8 January is at 21:30, for 40 minutes."}]},
+  "broken": {"code": "broken", "broken": [{"id": "r4", "words": "No session between 21:00 and 07:00, on Monday to Friday", "why": "Run on Friday 8 January is at 21:30, for 40 minutes."}]}
+}

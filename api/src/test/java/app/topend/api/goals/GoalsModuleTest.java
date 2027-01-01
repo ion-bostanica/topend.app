@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-/** Goals read the other features, each in an adapter, and none of them knows goals (ADR 0024). */
+/** Goals read the other features, each in an adapter, and planning alone knows goals (ADR 0024, ADR 0025). */
 class GoalsModuleTest {
 
 	private final JavaClasses app = new ClassFileImporter().withImportOption(new ImportOption.DoNotIncludeTests())
@@ -63,9 +63,9 @@ class GoalsModuleTest {
 	}
 
 	@Test
-	void noOtherModuleKnowsGoals() {
+	void planningAloneKnowsGoals() {
 		noClasses().that()
-			.resideOutsideOfPackage("app.topend.api.goals..")
+			.resideOutsideOfPackages("app.topend.api.goals..", "app.topend.api.planning..")
 			.should()
 			.dependOnClassesThat()
 			.resideInAPackage("app.topend.api.goals..")

@@ -85,7 +85,7 @@ for (const width of [375, 1440]) {
     await expect(targets(page).first()).toContainText('Wed 23 Dec');
     await expect(targets(page).first().getByRole('radio', {name: 'Hard'})).toBeChecked();
     await expect(targets(page).first()).toContainText('2,760 kcal');
-    await expect(page.locator('.se-targets')).toContainText('From 80.0 kg, weighed 20 Dec 2026. A day type applies to that weekday every week. On a fast day the target counts only if you eat.');
+    await expect(page.locator('.se-targets')).toContainText('From 80.0 kg, weighed 20 Dec 2026. A day type applies to that weekday every week. Days in a confirmed plan use the plan. On a fast day the target counts only if you eat.');
     for (const unit of await page.locator('#se-part .te-unit').allTextContents()) expect(['kg', 'kcal', 'g/kg', '%', '×', 'h']).toContain(unit);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
@@ -545,11 +545,30 @@ test('Garmin stands above "Your data", and a save keeps the key being typed ther
   await expect(page.getByLabel('Last day of the key')).toHaveValue('2027-06-01');
 });
 
-test('"Your data" names the parts, and says which records go to no AI provider and the Garmin key to no export (R121, R123, R151, R153)', async ({page}) => {
+test('a day in the next 7 says whether its type comes from the plan or from Settings, and the choice in its row stays that of Settings (R181)', async ({page}) => {
+  await setup(page);
+  const day = (date, dayType, dayTypeSource) => ({date, dayType, dayTypeSource, fast: false, kcal: 2400, proteinG: 150, fatG: 80, carbsG: 200, weightKg: 80, weightDate: '2026-12-20'});
+  await page.route('**/api/nutrition/targets?*', route => json(route, 200, [day(LOCAL_TODAY, 'rest', 'plan'), day('2026-12-24', 'easy', 'settings')]));
+  await openSettings(page);
+  await expect(targets(page).nth(0).locator('.te-macros')).toHaveText('Rest day, from your planProtein 150 gCarbs 200 gFat 80 g');
+  await expect(targets(page).nth(0).getByRole('radio', {name: 'Hard'})).toBeChecked();
+  await expect(targets(page).nth(1).locator('.te-macros')).toHaveText('Easy day, from SettingsProtein 150 gCarbs 200 gFat 80 g');
+  await expect(targets(page).nth(2).locator('.te-macros')).toHaveCount(0);
+});
+
+test('"Your data" lists what the AI provider gets for a meal, for a plan and never, and keeps the Garmin key out of the export (R121, R123, R151, R164)', async ({page}) => {
   await setup(page);
   await openSettings(page);
   const data = page.getByRole('region', {name: 'Your data', exact: true});
-  await expect(data).toContainText('or erase meals, targets, medication and care, sleep and training, goals and habits, dependency tracking, or everything.');
-  await expect(data).toContainText('Medication, care, sleep, training, goals, habits, weigh-ins and dependency tracking are not sent to them. Your Garmin key is not in the export.');
-  await expect(data).toContainText('The export shows everything in readable form, what you track under Dependency tracking too. Keep the file safe.');
+  await expect(data.getByRole('heading', {level: 3})).toHaveText('What the AI provider gets');
+  await expect(data).toContainText('Anthropic or OpenAI, whichever TopEnd is set to.');
+  await expect(data.locator('dt')).toHaveText(['Meals', 'Plans, only when you ask', 'Never']);
+  await expect(data.locator('dd')).toHaveText([
+    'The photo and the text of a meal, when you log one.',
+    'Goals, habits, weight, sleep and recovery, training, food totals, food targets, day types, fasting windows, plan rules and your confirmed plan.',
+    'Medication, supplements, routines and dependency tracking, and goals or habits measured by them.',
+  ]);
+  await expect(data).toContainText('Export every record and photo in one zip, your plans and plan rules too, or erase one part or everything.');
+  await expect(data).toContainText('The export shows everything in readable form, what you track under Dependency tracking too. Your Garmin key is not in the export. Keep the file safe.');
+  await expect(data).not.toContainText('not sent to');
 });

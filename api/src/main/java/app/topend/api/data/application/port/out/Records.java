@@ -55,45 +55,50 @@ public interface Records {
 	 * @param habits the names of the habits
 	 * @param privateEntries how many tracks of dependency tracking and uses of them there are; never a
 	 * name (R149)
+	 * @param rulesAndPlans how many plan rules and confirmed training plans there are
 	 */
 	record Live(List<String> plans, boolean bodyData, long meals, long days, List<String> goals,
-			List<String> habits, long privateEntries) {
+			List<String> habits, long privateEntries, long rulesAndPlans) {
 
 		/** For records the owner never sees by themselves, such as proposals and photos. */
-		public static final Live NOTHING = new Live(List.of(), false, 0, 0, List.of(), List.of(), 0);
+		public static final Live NOTHING = new Live(List.of(), false, 0, 0, List.of(), List.of(), 0, 0);
 
 		public static Live ofPlans(List<String> names) {
-			return new Live(List.copyOf(names), false, 0, 0, List.of(), List.of(), 0);
+			return new Live(List.copyOf(names), false, 0, 0, List.of(), List.of(), 0, 0);
 		}
 
 		public static Live ofBodyData(boolean present) {
-			return new Live(List.of(), present, 0, 0, List.of(), List.of(), 0);
+			return new Live(List.of(), present, 0, 0, List.of(), List.of(), 0, 0);
 		}
 
 		public static Live ofMeals(long count) {
-			return new Live(List.of(), false, count, 0, List.of(), List.of(), 0);
+			return new Live(List.of(), false, count, 0, List.of(), List.of(), 0, 0);
 		}
 
 		public static Live ofDays(long count) {
-			return new Live(List.of(), false, 0, count, List.of(), List.of(), 0);
+			return new Live(List.of(), false, 0, count, List.of(), List.of(), 0, 0);
 		}
 
 		public static Live ofGoals(List<String> names) {
-			return new Live(List.of(), false, 0, 0, List.copyOf(names), List.of(), 0);
+			return new Live(List.of(), false, 0, 0, List.copyOf(names), List.of(), 0, 0);
 		}
 
 		public static Live ofHabits(List<String> names) {
-			return new Live(List.of(), false, 0, 0, List.of(), List.copyOf(names), 0);
+			return new Live(List.of(), false, 0, 0, List.of(), List.copyOf(names), 0, 0);
 		}
 
 		public static Live ofPrivateEntries(long count) {
-			return new Live(List.of(), false, 0, 0, List.of(), List.of(), count);
+			return new Live(List.of(), false, 0, 0, List.of(), List.of(), count, 0);
+		}
+
+		public static Live ofRulesAndPlans(long count) {
+			return new Live(List.of(), false, 0, 0, List.of(), List.of(), 0, count);
 		}
 
 		public Live and(Live other) {
 			return new Live(both(this.plans, other.plans), this.bodyData || other.bodyData, this.meals + other.meals,
 					this.days + other.days, both(this.goals, other.goals), both(this.habits, other.habits),
-					this.privateEntries + other.privateEntries);
+					this.privateEntries + other.privateEntries, this.rulesAndPlans + other.rulesAndPlans);
 		}
 
 		private static List<String> both(List<String> some, List<String> others) {

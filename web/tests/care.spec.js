@@ -6,6 +6,7 @@ import {withPolicy} from './csp.js';
 test.use({serviceWorkers: 'block', timezoneId: 'Pacific/Auckland'});
 
 const ANSWER = JSON.parse(fs.readFileSync(new URL('./fixtures/care-plans.json', import.meta.url), 'utf8'));
+const TRAINING = JSON.parse(fs.readFileSync(new URL('./fixtures/plans.json', import.meta.url), 'utf8'))['week-none'];
 const TODAY = ANSWER.today;
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const AWAY = 'TopEnd can’t reach its server.';
@@ -20,6 +21,8 @@ async function setup(page, {plans = ANSWER.plans} = {}) {
   const service = {plans: structuredClone(plans), today: TODAY, read: null, next: null, calls: []};
   await page.route('**/api/me', route => json(route, 200, {email: 'owner@example.com'}));
   await page.route('**/api/nutrition/profile', route => json(route, 200, {zone: 'Europe/Berlin'}));
+  await page.route('**/api/planning', route => json(route, 200, TRAINING));
+  await page.route('**/api/planning/rules', route => json(route, 200, {rules: []}));
   await page.route('**/api/care/plans**', async route => {
     const req = route.request(), url = new URL(req.url()), [, id, what] = /\/care\/plans(?:\/([^/]+))?(?:\/([^/]+))?$/.exec(url.pathname);
     if (req.method() === 'GET') return service.read ? service.read(route) : json(route, 200, {today: service.today, zone: 'Europe/Berlin', plans: service.plans});

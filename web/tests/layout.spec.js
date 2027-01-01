@@ -13,6 +13,7 @@ const {week: NIGHTS} = JSON.parse(fs.readFileSync(new URL('./fixtures/sleep-days
 const GOALS = JSON.parse(fs.readFileSync(new URL('./fixtures/goals.json', import.meta.url), 'utf8'));
 const {weighIns: WEIGH_INS} = JSON.parse(fs.readFileSync(new URL('./fixtures/weigh-ins.json', import.meta.url), 'utf8'));
 const DEPENDENCY = JSON.parse(fs.readFileSync(new URL('./fixtures/dependency.json', import.meta.url), 'utf8'));
+const {'week-over': PLANS, 'proposal-planned': PROPOSED, day: DAY} = JSON.parse(fs.readFileSync(new URL('./fixtures/plans.json', import.meta.url), 'utf8')), {rules: RULES} = JSON.parse(fs.readFileSync(new URL('./fixtures/plan-rules.json', import.meta.url), 'utf8'));
 const json = (route, status, body) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
 const food = (name, kcal, quantity) => ({name, fdcId: 170000, quantity, unit: 'g', liquid: false, kcal, macros: {proteinG: kcal / 15, carbs: {totalG: kcal / 9}, fat: {totalG: kcal / 40}}, micros: [], confidence: 0.9});
 const meal = (id, utc, name, kcal) => ({id, source: 'photo', eatenAt: `${TODAY}T${utc}:00Z`, version: 1, items: [food(name, kcal, 100)], totals: {kcal, proteinG: kcal / 15, carbsG: kcal / 9, fatG: kcal / 40}, aiError: {kcal: 38}, changedAt: null});
@@ -41,6 +42,8 @@ async function setup(page, {target = true} = {}) {
   await page.route('**/api/nutrition/proposals', route => json(route, 201, PROPOSAL));
   await page.route('**/api/wearable/garmin', route => json(route, 200, {...GARMIN, zone: 'UTC'}));
   await page.route('**/api/wearable/days?*', route => json(route, 200, span(route).map((date, i) => ({...NIGHTS[i], date}))));
+  await page.route('**/api/planning', route => json(route, 200, {...PLANS, waiting: {...PROPOSED.waiting, ...DAY.waiting}}));
+  await page.route('**/api/planning/rules', route => json(route, 200, RULES));
   await page.route('**/api/goals', route => json(route, 200, GOALS.goals));
   await page.route('**/api/goals/now?*', route => json(route, 200, GOALS.nowWeight));
   await page.route('**/api/nutrition/weigh-ins', route => json(route, 200, WEIGH_INS));
@@ -55,6 +58,8 @@ const heading = (page, name) => expect(page.getByRole('heading', {level: 1, name
 const go = (page, name) => page.getByRole('button', {name, exact: true}).filter({visible: true}).click();
 const openNutrition = async page => { await go(page, 'Nutrition'); await expect(page.locator('.te-week')).toBeVisible(); };
 const openSleep = async page => { await go(page, 'Body'); await expect(page.locator('.sl-grid')).toBeVisible(); };
+const openPlan = async page => { await openSleep(page); await go(page, 'Open the plan'); await expect(page.locator('#wk-part .pl-days')).toBeVisible(); };
+const openDay = async page => { await go(page, 'Open the day plan'); await expect(page.locator('#dy-part .pl-part').first()).toBeVisible(); };
 const openGoals = async page => { await go(page, 'Goals'); await expect(page.locator('.go-grid')).toBeVisible(); };
 const openMore = async page => { await go(page, 'More'); await heading(page, 'More'); };
 const openDependency = async page => { await openMore(page); await page.getByRole('button', {name: /^Dependency tracking/}).click(); await expect(page.locator('.go-cuts')).toBeVisible(); };
@@ -83,8 +88,10 @@ const STILL = {scrolled: [0, 0], over: [0, 0, 0], bar: 0};
 
 const SCREENS = {
   Today: {open: async () => {}, grid: '#td-part'},
+  'My day': {open: openDay, grid: '#dy-part'},
   Nutrition: {open: openNutrition, grid: '.nu-grid'},
   'Body': {open: openSleep, grid: '.sl-grid'},
+  'Week plan': {open: openPlan, grid: '#wk-part'},
   Goals: {open: openGoals, grid: '.go-grid'},
   More: {open: openMore, grid: '.mo-grid'},
   'Log a meal': {open: openLog, grid: '.lg-grid'},

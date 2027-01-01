@@ -9,7 +9,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 /**
  * The watch's module reads the profile's time zone, hands nutrition the recorded energy of a day and hands its
- * records to export and erase. Goals alone read it (ADR 0024).
+ * records to export and erase. Goals and planning alone read it (ADR 0024, ADR 0025).
  */
 class WearableModuleTest {
 
@@ -62,15 +62,15 @@ class WearableModuleTest {
 			.resideInAPackage("app.topend.api.wearable..")
 			.should()
 			.dependOnClassesThat()
-			.resideInAnyPackage("app.topend.api.nutrition.adapter.out.ai..", "org.springframework.ai..",
-					"com.anthropic..", "com.openai..")
+			.resideInAnyPackage("app.topend.api.ai..", "app.topend.api.nutrition.adapter.out.ai..",
+					"org.springframework.ai..", "com.anthropic..", "com.openai..")
 			.check(this.app);
 	}
 
 	@Test
-	void onlyGoalsKnowTheWatch() {
+	void onlyGoalsAndPlanningKnowTheWatch() {
 		noClasses().that()
-			.resideOutsideOfPackages("app.topend.api.wearable..", "app.topend.api.goals..")
+			.resideOutsideOfPackages("app.topend.api.wearable..", "app.topend.api.goals..", "app.topend.api.planning..")
 			.should()
 			.dependOnClassesThat()
 			.resideInAPackage("app.topend.api.wearable..")

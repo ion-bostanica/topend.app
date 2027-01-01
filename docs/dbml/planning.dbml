@@ -1,0 +1,175 @@
+// TopEnd — Planning data model (plan rules, plan requests, week and day plans)
+// Canonical source. ER diagram rendered via dbdiagram.io.
+// Stored in MongoDB (ADR 0007): one collection per table with a primary key; plan_rules and
+// training_plan_versions are append-only (ADR 0017, R172, R174). A table without a primary key is an
+// embedded document, drawn as a table for the diagram.
+// The author of every record is the signed-in owner's Google sub, never the request body (R7).
+// What is confirmed for a date, what waits for an answer and a day's type are worked out on read and
+// never stored (ADR 0028). Dates and times of day of a plan are text, so no time zone can move them.
+// All of it is the part plans of export and erase (R185). Medication and care plans are care.dbml.
+
+Enum rule_type {
+  hard
+  rest
+  most
+  window
+  text
+}
+
+Enum rule_action {
+  version
+  removal
+}
+
+Enum plan_kind {
+  week
+  day
+}
+
+Enum plan_action {
+  propose
+  edit
+  confirm
+  change
+  reject
+  remove
+}
+
+Enum request_end {
+  written
+  rule
+  part
+  silent
+  slow
+  restart
+  erased
+}
+
+Enum effort {
+  hard
+  easy
+}
+
+Enum aim_kind {
+  goal
+  habit
+}
+
+// The fields of a rule; those its type does not use are null (R170).
+Table rule_form {
+  type rule_type [not null, note: 'never changes after the first version; hard, rest and most at most once each']
+  least int [null, note: 'rest: 1 to 6 days a week, or null when only weekdays are fixed']
+  days "varchar[]" [null, note: 'rest: weekdays always free, at most six; window: weekdays it starts on']
+  most int [null, note: 'most: 1 to 21 sessions a week']
+  from varchar [null, note: 'window: HH:mm']
+  to varchar [null, note: 'window: HH:mm; not after from = on the next day']
+  text varchar [null, note: 'text: guidance, at most 300 characters']
+}
+
+// One record per version and removal of a rule, in the order of saved_at; the last one counts (R172).
+Table plan_rules {
+  id varchar [pk, note: '_id = the versionId of the device']
+  rule_id varchar [not null, note: 'made on the device with the first version; there is no table of rules']
+  after varchar [null, ref: - plan_rules.id, note: 'the version it was saved over; null for the first (R178)']
+  action rule_action [not null]
+  form rule_form [null, note: 'embedded; null for a removal']
+  author varchar [not null]
+  saved_at timestamp [not null, note: 'later than every earlier record of the collection']
+}
+
+// The owner's order of the rules; replaced by the next save.
+Table plan_rule_order {
+  id varchar [pk, note: '_id: rules']
+  ids "varchar[]" [not null, note: 'rule_id; one that is not named comes last']
+  author varchar [not null]
+  saved_at timestamp [not null]
+}
+
+// What the AI took for a plan.
+Table made {
+  model varchar [not null]
+  seconds int [not null]
+  tokens bigint [not null]
+  answers int [not null]
+}
+
+// A plan the owner asked for: saved when asked, once more when it ends.
+Table plan_requests {
+  id varchar [pk, note: '_id, made on the device']
+  kind plan_kind [not null]
+  first date [not null]
+  last date [not null, note: 'the same as first for a day plan']
+  asked_on date [not null, note: 'local date in zone']
+  zone varchar [not null]
+  asked_at timestamp [not null, note: 'a proposal of the kind from before it waits no longer (R176)']
+  end request_end [null, note: 'null while it is written']
+  rule_id varchar [null, note: 'end = rule: the rule that kept failing']
+  plan_id varchar [null, note: 'end = written']
+  made made [null, note: 'embedded']
+  author varchar [not null]
+  saved_at timestamp [not null, note: 'the last save']
+}
+
+Table aim {
+  kind aim_kind [not null]
+  id varchar [not null, note: 'goal_id or habit_id of goals.dbml, never its name (R186)']
+}
+
+Table planned_session {
+  start varchar [not null, note: 'HH:mm on the wall clock']
+  kind varchar [not null, note: 'at most 80 characters when the owner saves it']
+  minutes int [not null, note: 'ends by midnight']
+  effort effort [not null]
+  reason varchar [null, note: 'at most 160 characters; null for one the owner made']
+  aim aim [not null]
+}
+
+Table planned_day {
+  date date [not null]
+  sessions "planned_session[]" [not null, note: 'none = a rest day; at most three']
+}
+
+// A rule as it was when the plan was checked (R49, R172).
+Table kept_rule {
+  rule_id varchar [not null]
+  version_id varchar [not null, ref: > plan_rules.id]
+  form rule_form [not null]
+  words varchar [not null, note: 'the rule as the owner read it']
+  checked boolean [not null, note: 'false = guidance only']
+}
+
+Table overridden {
+  rule_id varchar [not null]
+  at timestamp [not null, note: 'the first confirm against it (R83)']
+}
+
+Table built_from {
+  kind varchar [not null]
+  days int [not null]
+  number int [not null]
+}
+
+Table written {
+  reason varchar [null, note: 'day plan only: why it differs from what was confirmed (R180)']
+  built_from "built_from[]" [not null]
+  made made [not null]
+}
+
+// One record per version of a week or day plan, in the order of saved_at. The last confirm, change or
+// remove that names a date sets it, whatever its kind, from its own saved_on on (R175, R177, R180).
+Table training_plan_versions {
+  id varchar [pk, note: '_id, made on the device; of a proposal by the service']
+  plan_id varchar [not null, note: 'there is no table of plans']
+  after varchar [null, ref: - training_plan_versions.id, note: 'the version it was saved over; null for a proposal (R178)']
+  action plan_action [not null]
+  kind plan_kind [not null]
+  source varchar [not null, note: 'ai for a proposal, typed for every other']
+  saved_on date [not null, note: 'local date in zone']
+  zone varchar [not null]
+  days "planned_day[]" [not null, note: 'change = only the days that differ; remove = the days removed']
+  rules "kept_rule[]" [not null, note: 'in the owner\'s order']
+  overridden "overridden[]" [not null]
+  written written [null, note: 'propose only']
+  author varchar [not null]
+  saved_at timestamp [not null, note: 'later than every earlier record of the collection']
+}

@@ -136,8 +136,10 @@ function weightHtml(date) {
 function dayScreen() {
   if (!S.loaded) return head('Nutrition', '') + waitingHtml() + unsentHtml() + (shellState !== 'home' || S.failed ? weightHtml() : '');
   const date = S.dates[S.sel], t = targetOf(date);
-  const type = fastDay(date) ? 'Fast' : isFast(date) ? 'Fast day, meals logged' : t && DAY_TYPE[String(t.dayType).toLowerCase()];
-  const sub = `<span>${date === today() ? 'Today, ' : ''}${dayName(date)}</span>${type ? `<span class="te-tag">${type}</span>` : ''}`;
+  const planned = !fastDay(date) && !!t && t.dayTypeSource === 'plan', named = t && DAY_TYPE[String(t.dayType).toLowerCase()];
+  const type = named && `${named}, from ${planned ? 'your plan' : 'Settings'}`;
+  const tags = fastDay(date) ? ['Fast'] : isFast(date) ? ['Fast day, meals logged', planned && type] : [type];
+  const sub = `<span>${date === today() ? 'Today, ' : ''}${dayName(date)}</span>${tags.filter(Boolean).map(tag => `<span class="te-tag">${tag}</span>`).join('')}${planned ? '<button class="te-link" type="button" data-act="n-plan">Open the week plan</button>' : ''}`;
   return head('Nutrition', sub, trainingHtml(date)) + weightHtml(date) + `<div class="nu-grid">${weekHtml()}<div class="nu-level">${energyHtml(date)}</div>${mealsHtml(date)}${macrosHtml(date)}</div>`;
 }
 
@@ -377,6 +379,7 @@ const ACTS = {
     ctx.say(`${dayName(S.dates[S.sel])}.`);
   },
   weigh: () => weigh.open(WEIGHING),
+  'n-plan': () => ctx.go('sleep'),
   'n-reload': () => { S.failed = false; render(); reload(); },
   'n-edit': el => startEdit(el.dataset.id),
   'n-delete': el => confirmDelete(el.dataset.id),

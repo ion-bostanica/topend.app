@@ -15,5 +15,5 @@ described in `docs/specs/topend.md`; its own plan was removed when it merged. St
 | S3 | Step 3: medication, supplements and care routines | topend.app | Done | S2 | docs/storms/2026-12-23-first-release-step3-care/README.md | — | 2026-12-23 | 2026-12-25 |
 | S4 | Step 4: Garmin sleep and training | topend.app | Done | S3 | docs/storms/2026-12-28-first-release-step4-garmin/README.md | — | 2026-12-28 | 2026-12-29 |
 | S5 | Step 5: goals, habits and dependency tracking | topend.app | Done | S4 | docs/storms/2026-12-30-first-release-step5-goals/README.md | — | 2026-12-29 | 2026-12-31 |
-| S6 | Step 6: training and day plans | topend.app | Planned | S5 | docs/plans/2026-12-13-001-feat-first-release-plan.md | — | | |
+| S6 | Step 6: training and day plans | topend.app | Doing | S5 | docs/storms/2026-12-31-first-release-step6-plans/README.md | — | 2026-12-31 | |
 | S7 | Step 7: dashboards | topend.app | Planned | S6 | docs/plans/2026-12-13-001-feat-first-release-plan.md | — | | |

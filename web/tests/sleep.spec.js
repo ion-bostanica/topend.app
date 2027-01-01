@@ -6,7 +6,7 @@ import {withPolicy} from './csp.js';
 test.use({serviceWorkers: 'block', timezoneId: 'Pacific/Auckland'});
 
 const read = name => JSON.parse(fs.readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
-const DAYS = read('sleep-days'), SYNC = read('garmin'), GARMIN = SYNC.connected;
+const DAYS = read('sleep-days'), SYNC = read('garmin'), GARMIN = SYNC.connected, PLANS = read('plans'), RULES = read('plan-rules').rules;
 const TODAY = '2026-12-28', YESTERDAY = '2026-12-27', NAP = '2026-12-26', NOT_WORN = '2026-12-25', OLDER = '2026-11-18', NEVER = '2026-11-16', NOW = '2026-12-28T12:20:00Z';
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const PLAN = {[TODAY]: ['hard', 600], [YESTERDAY]: ['easy', 300], [NOT_WORN]: ['rest', 0], '2026-12-23': ['easy', 300]};
@@ -48,6 +48,8 @@ async function setup(page, {change = () => {}, now = NOW, garmin = {}} = {}) {
   };
   await page.route('**/api/wearable/garmin/sync', asks('sync'));
   await page.route('**/api/wearable/days/*/fetch', asks('day'));
+  await page.route('**/api/planning', route => service.answer.plans ? service.answer.plans(route) : json(route, 200, PLANS['week-none']));
+  await page.route('**/api/planning/rules', route => json(route, 200, RULES));
   await page.route('**/api/data/erases', route => service.answer.erases ? service.answer.erases(route) : json(route, 200, service.erases));
   await page.route('**/api/wearable/days?*', route => {
     const q = new URL(route.request().url()).searchParams;
@@ -281,7 +283,7 @@ const STATES = {
     await expect(button(page, 'Start again in Settings')).toBeVisible();
     await weekStays(page);
   }},
-  loading: {prepare: service => { service.answer.days = never; }, act: async page => { await goTo(page); await expect(part(page).locator('[aria-busy="true"]')).toBeVisible(); }},
+  loading: {prepare: service => { service.answer.days = never; }, act: async page => { await goTo(page); await expect(part(page).locator('> .blk [aria-busy="true"]')).toBeVisible(); }},
   'load-failed': {prepare: service => { service.answer.days = route => json(route, 500, {}); }, act: async (page, service) => {
     await goTo(page);
     await expect(region(page, 'Sleep and training could not load.')).toBeVisible();
@@ -320,6 +322,40 @@ for (const width of [375, 1440]) {
 }
 
 // ---------- the days ----------
+test('Body leads to the plan rules, also without days from the watch, but not without a connection or a profile (R49)', async ({page, context}) => {
+  const service = await setup(page);
+  await open(page);
+  await expect(region(page, 'Week plan').getByRole('button', {name: 'Plan rules'})).toBeVisible();
+  await context.setOffline(true);
+  await expect(button(page, 'Plan rules')).toHaveCount(0);
+  await context.setOffline(false);
+  await expect(button(page, 'Plan rules')).toBeVisible();
+  service.sync = SYNC.connect;
+  await tab(page, 'Body').click();
+  await expect(part(page)).toContainText('Nothing from your watch yet');
+  await expect(button(page, 'Plan rules')).toBeVisible();
+  service.answer.garmin = noZone;
+  await tab(page, 'Body').click();
+  await expect(part(page)).toContainText('No body data or targets.');
+  await expect(button(page, 'Plan rules')).toHaveCount(0);
+});
+
+test('the week plan stands above the recorded training, and neither waits for the other (R184)', async ({page}) => {
+  const service = await setup(page);
+  service.answer.days = never;
+  service.answer.plans = route => json(route, 200, PLANS.week);
+  await goTo(page);
+  await expect(region(page, 'Week plan').locator('.pl-day').first()).toContainText('Thursday 7 January');
+  await expect(part(page).locator('.sl-grid')).toHaveCount(0);
+  service.answer.days = null;
+  service.answer.plans = route => json(route, 500, {});
+  await page.reload();
+  await tab(page, 'Body').click();
+  await expect(part(page).locator('.sl-grid')).toBeVisible();
+  await expect(region(page, 'Week plan')).toContainText('The week plan could not load.');
+  expect(await part(page).evaluate(el => [...el.children].map(x => x.className))).toEqual(['top', 'pl-sec', 'sl-grid']);
+});
+
 test('Back to today brings today back, with the focus on the heading and the page at its top', async ({page}) => {
   await setup(page);
   await open(page);
@@ -520,7 +556,7 @@ test('a session that ended leads to the sign-in, and nothing read before it is s
     screen.mount(el, {say() {}, toast() {}, api: () => new Promise(() => {})}, {state: 'home', focus: true});
     return el.textContent;
   });
-  expect(held).toBe('BodyLoading');
+  expect(held).toBe('BodyWeek planLoading the week planLoading');
 });
 
 test('after an erase or an undo the days are read again', async ({page}) => {

@@ -11,7 +11,7 @@ const load = createRequire(path.join(web, 'package.json'));
 const {chromium} = load('@playwright/test');
 const AxeBuilder = load('@axe-core/playwright').default;
 const PORT = Number(process.env.WEB_PORT || 4195), KIT_PORT = PORT + 1;
-const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${KIT_PORT}/step5/index.html`;
+const APP = `http://127.0.0.1:${PORT}`, KIT = `http://127.0.0.1:${KIT_PORT}/step6/index.html`;
 const WIDTHS = [375, 1440, 2550];
 const SCHEMES = ['dark', 'light'];
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];

@@ -14,6 +14,7 @@ import app.topend.api.nutrition.adapter.in.web.TargetsController;
 import app.topend.api.nutrition.adapter.out.mongo.SavedBodyWeight;
 import app.topend.api.nutrition.application.TargetsService;
 import app.topend.api.nutrition.application.port.in.TargetsUseCase;
+import app.topend.api.nutrition.application.port.out.PlannedDayTypePort;
 import app.topend.api.nutrition.application.port.out.ProfileStore;
 import app.topend.api.nutrition.application.port.out.SettingsStore;
 import app.topend.api.nutrition.application.port.out.WeighInStore;
@@ -92,6 +93,7 @@ abstract class TrainingTargetScenarios {
 		this.records = new WatchRecords(dayStore(), activityStore(), this.gate, Clock.fixed(NOW, ZoneOffset.UTC));
 		this.targets = new TargetsService(profileStore(), settingsStore(),
 				new SavedBodyWeight(weighInStore(), profileStore()), new RecordedTraining(dayStore(), activityStore()),
+				PlannedDayTypePort.NOTHING_PLANNED,
 				Clock.fixed(SETTINGS_FROM.atTime(9, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
 		this.client = WebTestClient.bindToController(new TargetsController(this.targets)).build();
 		this.targets

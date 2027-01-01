@@ -1,0 +1,60 @@
+/* New in step 6, on the kit's tokens. Phone first; columns from 1200 px. */
+.pl-sec, .pl-main, .pl-aside, .pl-side, .pl-two, .pl-part { display: grid; gap: var(--space-3); align-content: start; min-width: 0; }
+.pl-two { gap: var(--space-5); } .pl-aside { gap: var(--space-5); } .pl-main, .pl-main > *, .pl-aside > * { min-width: 0; }
+.pl-side > :not(.te-folds) { padding-inline: var(--gutter); }
+.pl-side .te-lines { gap: var(--space-2); } .pl-side .te-lines dd { flex: 0 1 auto; }
+.te-fold .pl-side > * { padding-inline: 0; }
+.pl-side > * + .heading { margin-top: var(--space-3); }
+/* A day row: the light is how hard the day is, and the word says it too. */
+.pl-days { display: grid; gap: var(--space-3); }
+.pl-top { min-height: 48px; padding-block: var(--space-2); }
+.pl-top h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); font-size: 17px; line-height: 24px; font-weight: 600; } .pl-top > :last-child { font-size: 14px; line-height: 20px; font-weight: 600; }
+.pl-ses, .pl-item { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 0 var(--space-3); padding: var(--space-3) var(--gutter); }
+.pl-ses + .pl-ses, .pl-item + li, .pl-ses + .pl-item { box-shadow: inset 0 1px 0 var(--well); }
+.pl-ses time, .pl-item time { font-size: 15px; line-height: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pl-ses h4, .pl-item h4 { margin: 0; font-size: 17px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; }
+.pl-facts { font-size: 15px; line-height: 22px; }
+.pl-acts { gap: 0 var(--space-4); }
+.pl-rec { margin: 0 var(--gutter) var(--space-2); padding-left: calc(52px + var(--space-3)); font-size: 15px; line-height: 22px; font-weight: 600; }
+.pl-add { padding: 0 var(--gutter) 0 calc(var(--gutter) + 52px + var(--space-3)); }
+.pl-plain .pl-ses { padding-block: var(--space-2); }
+.pl-today > .pl-rec { margin: 0; padding-left: calc(var(--gutter) + 52px + var(--space-3)); } .pl-gone { padding: var(--space-3) var(--gutter); }
+[hidden].te-small { display: none; }
+/* In the day plan the sessions carry the light and the saved items do not. */
+.s1-note + .pl-part { margin-top: var(--space-3); }
+.pl-part > .heading, .pl-none { padding-inline: var(--gutter); }
+.pl-ses--lit { position: relative; overflow: hidden; margin-inline: var(--inset); padding: var(--space-3) var(--inset); border-radius: var(--radius-glass); background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); }
+.pl-ses--lit::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; transform-origin: left; transform: scaleX(var(--lv)); background: linear-gradient(to right, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); }
+.pl-part li + .pl-ses--lit { box-shadow: inset 0 0 0 1px var(--rim); } .pl-part .pl-ses--lit + li { margin-top: var(--space-2); } .pl-part .pl-ses--lit + .pl-item { box-shadow: none; }
+/* The rules of a plan, each with its mark and its words. */
+.pl-rules { display: grid; gap: var(--space-2); }
+.pl-rules li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--space-2); font-size: 15px; line-height: 22px; overflow-wrap: anywhere; } .pl-rules--soft li { grid-template-columns: minmax(0, 1fr); }
+.pl-rules i { display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; background: var(--well); font-style: normal; font-size: 13px; line-height: 20px; font-weight: 700; }
+.pl-rules .is-no i { background: var(--over); color: var(--over-ink); } .pl-rules svg { width: 14px; height: 14px; fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.te-fold .pl-rules i { background: var(--ground); } .te-fold .pl-rules .is-no i { background: var(--over); }
+.pl-rules small { display: block; font-size: 14px; line-height: 20px; color: var(--ink-soft); }
+.pl-broken { display: grid; gap: var(--space-2); } .pl-broken .ca-err { margin: 0; }
+/* While it is written: one line that breathes. */
+.pl-line { height: 3px; border-radius: var(--radius-pill); background: linear-gradient(to right, var(--glow-1), var(--glow-2) 72%, var(--glow-3)); box-shadow: var(--glow-line); animation: te-breathe var(--dur-breathe) ease-in-out infinite alternate; }
+.pl-sent { display: grid; gap: var(--space-2); font-size: 15px; line-height: 22px; }
+.pl-of span { padding-block: var(--space-2); } .pl-of small { display: block; font-size: 13px; line-height: 17px; font-weight: 500; }
+.pl-form { padding: 0; max-width: none; } .pl-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); align-items: start; } .pl-pair > * { min-width: 0; }
+textarea.pl-text { height: auto; min-height: 128px; padding: 14px 16px; line-height: 24px; font-family: inherit; resize: vertical; }
+.pl-list > li { padding-inline: var(--gutter); } .pl-list > li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .pl-list > li > .te-link { flex: none; }
+.pl-list i { flex: none; width: 24px; font-style: normal; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.pl-order > li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.te-band[aria-disabled="true"] { cursor: default; } .te-band[aria-disabled="true"] b { color: var(--ink-soft); }
+.pl-rulesgrid, .pl-day2 { display: grid; gap: var(--space-5); align-content: start; } .pl-rulesgrid > *, .pl-day2 > * { min-width: 0; align-content: start; }
+.go-today { display: grid; gap: var(--space-3); align-content: start; } .go-today .td-items { margin: 0; }
+.pl-lists { display: grid; gap: var(--space-3); } .pl-lists dt { font-size: 15px; line-height: 22px; font-weight: 600; } .pl-lists dd { font-size: 15px; line-height: 22px; color: var(--ink-soft); }
+.pl-privacy { height: 100vh; height: 100dvh; } .pl-privacy > div { max-width: 760px; }
+@container app (min-width: 1200px) {
+  .pl-two { grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); column-gap: var(--space-6); max-width: 1320px; }
+  /* A broken rule stands above the days on a phone, and beside them here. */
+  .pl-two.is-bad { grid-template-rows: auto 1fr; } .pl-two.is-bad > .pl-main { grid-area: 1 / 1 / span 2 / 2; } .pl-two.is-bad > .pl-act { grid-area: 1 / 2; margin-inline: 0; } .pl-two.is-bad > .pl-aside { grid-area: 2 / 2; }
+  .pl-aside .s1-note, .pl-aside .te-fold { margin-inline: 0; }
+  .pl-aside > .pl-side > :not(.te-folds) { padding-inline: 0; }
+  .pl-day2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--space-6); max-width: 1320px; }
+  .pl-rulesgrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--space-6); max-width: 1320px; } .pl-foot { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .pl-line { animation: none; } }

@@ -28,6 +28,7 @@ import app.topend.api.goals.domain.Week;
 import app.topend.api.goals.domain.Week.Mark;
 import app.topend.api.goals.domain.Week.State;
 import app.topend.api.nutrition.application.TargetsService;
+import app.topend.api.nutrition.application.port.out.PlannedDayTypePort;
 import app.topend.api.nutrition.application.port.out.ProfileStore;
 import app.topend.api.nutrition.application.port.out.SettingsStore;
 import app.topend.api.nutrition.domain.targets.DayTarget;
@@ -191,7 +192,8 @@ class StandingsServiceTest {
 					"Europe/Berlin", World.OWNER, this.world.now)));
 		BDDMockito.given(settings.history()).willReturn(Flux.empty());
 		return new TargetsService(profiles, settings, (from, to) -> Mono.just(Map.of()),
-				new RecordedTraining(this.world.watch.dayStore, this.world.watch.activityStore), this.world.clock)
+				new RecordedTraining(this.world.watch.dayStore, this.world.watch.activityStore),
+				PlannedDayTypePort.NOTHING_PLANNED, this.world.clock)
 			.targets(MONDAY, TODAY)
 			.block();
 	}

@@ -1,6 +1,7 @@
 import {createRequire} from 'node:module';
 import {spawn} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import fs from 'node:fs';
 import path from 'node:path';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -10,6 +11,7 @@ const KIT = pathToFileURL(path.join(repo, 'docs/design/2026-12-23-laptop-layouts
 const PORT = Number(process.env.WEB_PORT || 4207);
 const APP = `http://127.0.0.1:${PORT}`;
 const WIDTHS = [375, 1440];
+const PLANS = JSON.parse(fs.readFileSync(path.join(web, 'tests/fixtures/plans.json'), 'utf8'))['week-none'];
 const SCHEMES = ['dark', 'light'];
 const PROPS = ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'background-color', 'min-height', 'border-radius', 'padding-left', 'column-gap'];
 // The drawing puts its frame of 375 or 1440 px in a window with its own controls around it; at these sizes it is not scaled.
@@ -129,6 +131,8 @@ async function appStates(browser, width, scheme) {
   await page.route('**/api/nutrition/settings', route => json(route, 200, {current: CURRENT, defaults: []}));
   await page.route('**/api/nutrition/settings/history', route => json(route, 200, [CURRENT]));
   await page.route('**/api/nutrition/proposals', route => json(route, 201, PROPOSAL));
+  await page.route('**/api/planning', route => json(route, 200, PLANS));
+  await page.route('**/api/planning/rules', route => json(route, 200, {rules: []}));
   const sig = {};
   await page.goto(APP + '/');
   await page.waitForSelector('.s1-app[data-state="home"] #s1-h');
@@ -150,6 +154,8 @@ async function appStates(browser, width, scheme) {
   await page.getByRole('button', {name: 'More', exact: true}).filter({visible: true}).click();
   await page.getByRole('button', {name: /^Settings/}).click();
   await page.waitForSelector('.se-target');
+  // Step 6 says beside the macros where a day type comes from, which this drawing does not have; tests/d8-settings.browser.mjs compares it with the one of step 6.
+  await page.addStyleTag({content: '.se-target .te-macros span:not(:has(b)) { display: none; }'});
   sig.settings = await grab(page, 'settings', 1, width);
   await context.close();
   return sig;

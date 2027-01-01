@@ -16,11 +16,11 @@ The four share one page of the kit, `docs/design/kit/step5/`, so each folder nam
 
 | D-ID | what the code does instead | authorised by | kit |
 |---|---|---|---|
-| D1 | After its last day a number to keep is held against its target: "The average at the end was 7:25 h. The target was 7:30 h.", or with the minutes between them; the drawing named the line and gave the distance as hours | Ion Bostanica, 2026-12-31 (step 5 accepted) | pending |
-| D1 | A typed goal without a recent entry at its last day says "The last entry up to <day> is from <day>, more than 30 days before it." | Ion Bostanica, 2026-12-31 (step 5 accepted) | pending |
-| D1 | In the list a goal that says Reached shows a full level, also when it was reached against the line's average | Ion Bostanica, 2026-12-31 (step 5 accepted) | pending |
-| D1 | Values after a goal's last day are left out of its chart | Ion Bostanica, 2026-12-31 (step 5 accepted) | pending |
-| D1 | A weight that waits names its day, "Weight, 79.6 kg, today" | Ion Bostanica, 2026-12-31 (step 5 accepted) | pending |
-| D1 | When the source stopped and enough days up to the last one count, a goal keeps Reached or Not reached (R142); the drawing's rule showed No new data | Ion Bostanica, 2026-12-31 (step 5 accepted) | pending |
+| D1 | After its last day a number to keep is held against its target: "The average at the end was 7:25 h. The target was 7:30 h.", or with the minutes between them; the drawing named the line and gave the distance as hours | Ion Bostanica, 2026-12-31 (step 5 accepted) | synced 2026-12-31 |
+| D1 | A typed goal without a recent entry at its last day says "The last entry up to <day> is from <day>, more than 30 days before it." | Ion Bostanica, 2026-12-31 (step 5 accepted) | synced 2026-12-31 |
+| D1 | In the list a goal that says Reached shows a full level, also when it was reached against the line's average | Ion Bostanica, 2026-12-31 (step 5 accepted) | synced 2026-12-31 |
+| D1 | Values after a goal's last day are left out of its chart | Ion Bostanica, 2026-12-31 (step 5 accepted) | synced 2026-12-31 |
+| D1 | A weight that waits names its day, "Weight, 79.6 kg, today" | Ion Bostanica, 2026-12-31 (step 5 accepted) | synced 2026-12-31 |
+| D1 | When the source stopped and enough days up to the last one count, a goal keeps Reached or Not reached (R142); the drawing's rule showed No new data | Ion Bostanica, 2026-12-31 (step 5 accepted) | synced 2026-12-31 |
 
-The drawing files hold these rows since 2026-12-31, and the comparison tests check them. They stay `pending` until the kit page is published again: it belongs to another Claude account than the session that wrote them (the owner's answer of 2026-12-31: update the files, publish later).
+The drawing files hold these rows since 2026-12-31, and the comparison tests check them. The kit page was published again on 2026-12-31 (version `1798739314-6b19`), every file with the checksum of the local build.

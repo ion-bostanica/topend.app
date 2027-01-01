@@ -50,10 +50,11 @@ class CareModuleTest {
 			.check(this.app);
 	}
 
+	/** What the owner takes never reaches a plan the AI writes (ADR 0025). */
 	@Test
-	void nutritionAndDataDoNotKnowCare() {
+	void nutritionDataAndPlanningDoNotKnowCare() {
 		noClasses().that()
-			.resideInAnyPackage("app.topend.api.nutrition..", "app.topend.api.data..")
+			.resideInAnyPackage("app.topend.api.nutrition..", "app.topend.api.data..", "app.topend.api.planning..")
 			.should()
 			.dependOnClassesThat()
 			.resideInAPackage("app.topend.api.care..")

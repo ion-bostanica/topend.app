@@ -8,6 +8,8 @@ test.use({serviceWorkers: 'block', timezoneId: 'Pacific/Auckland'});
 const ANSWER = JSON.parse(fs.readFileSync(new URL('./fixtures/care-days.json', import.meta.url), 'utf8'));
 // The habits of the contract, a week earlier, so that their day is the one of the plans; one of them is ticked by hand.
 const HABITS = JSON.parse(fs.readFileSync(new URL('./fixtures/goals.json', import.meta.url), 'utf8').replace(/\d{4}-\d\d-\d\d/g, d => new Date(Date.parse(d) - 7 * 86400000).toISOString().slice(0, 10))).today;
+// The plans of the contract, moved to the day of the others.
+const PLANS = JSON.parse(fs.readFileSync(new URL('./fixtures/plans.json', import.meta.url), 'utf8').replace(/\d{4}-\d\d-\d\d/g, d => new Date(Date.parse(d) - 15 * 86400000).toISOString().slice(0, 10)));
 const TODAY = ANSWER.today, YESTERDAY = '2026-12-22', NOW = '2026-12-23T12:20:00Z';
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const AWAY = 'TopEnd can’t reach its server.';
@@ -18,7 +20,7 @@ const markOf = (it, state, madeAt) => ({id: `seed-${it.plan}-${it.part}`, state,
 // A fake service over the fixture's days. Marks and uses count by the service's rule: never one that another names,
 // else the one made last. `next` answers the next write; as a function it answers every write, and 'save' from it
 // means: save it after all.
-async function setup(page, {change = () => {}, now = NOW, habits = [], places = []} = {}) {
+async function setup(page, {change = () => {}, now = NOW, habits = [], places = [], plans = PLANS['week-none']} = {}) {
   await page.clock.setFixedTime(new Date(now));
   const service = {answer: structuredClone(ANSWER), now: Date.parse(now), read: null, next: null, calls: [], reads: [], records: [], older: {}, habits: structuredClone(habits), habitReads: 0, readHabits: null, tick: null, ticks: [], places, readPlaces: null, use: null, used: []};
   change(service.answer);
@@ -50,6 +52,8 @@ async function setup(page, {change = () => {}, now = NOW, habits = [], places = 
     for (let d = from; d <= to; d = shift(d, 1)) days.push(dayOn(d));
     return json(route, 200, {...service.answer, days});
   });
+  await page.route('**/api/planning', route => json(route, 200, plans));
+  await page.route('**/api/planning/rules', route => json(route, 200, {rules: []}));
   await page.route('**/api/habits/today', route => { service.habitReads++; return service.readHabits ? service.readHabits(route) : json(route, 200, {today: service.answer.today, zone: 'Europe/Berlin', habits: service.habits}); });
   await page.route('**/api/dependency/places', route => service.readPlaces ? service.readPlaces(route) : json(route, 200, service.places));
   await page.route('**/api/dependency/tracks/*/uses', async route => {
@@ -111,7 +115,7 @@ async function open(page) {
 }
 async function openToday(page) {
   await open(page);
-  await expect(part(page).locator('.td-grid')).toBeVisible();
+  await expect(part(page).locator('.td-days')).toBeVisible();
 }
 // The app opened without a connection: the sign-in is known and the list stands on the device.
 async function openOffline(page) {
@@ -894,6 +898,27 @@ test('the first send runs out of time and reaches the service later: the last st
 });
 
 // ---------- the rest ----------
+test('today’s training stands first under today, also with nothing planned and when the day could not load, and never under an earlier day (R184)', async ({page}) => {
+  const service = await setup(page, {plans: PLANS.week}), training = part(page).getByRole('region', {name: 'Today’s training'});
+  await openToday(page);
+  await expect(part(page).locator('.td-list > *').first()).toHaveAccessibleName('Today’s training');
+  await expect(training).toContainText('18:00Intervals60 min · Hard');
+  await bar(page, '2026-12-20').click();
+  await expect(title(page)).toHaveText('Sun 20 Dec');
+  await expect(training).toHaveCount(0);
+  await button(page, 'Back to today').click();
+  await expect(training).toBeVisible();
+  service.answer.firstDay = null;
+  await tab(page, 'More').click();
+  await tab(page, 'Today').click();
+  await expect(part(page)).toContainText('Nothing planned yet');
+  await expect(training).toContainText('Intervals');
+  service.read = route => json(route, 503, {});
+  await page.reload();
+  await expect(part(page)).toContainText('Your day could not load.');
+  await expect(training).toContainText('Intervals');
+});
+
 test('nothing due: the next item, also from a plan that starts later, or that none is due again', async ({page}) => {
   const service = await setup(page, {change: a => { STATES['nothing-due'].change(a); a.firstDay = '2027-01-04'; a.next = {name: 'Iron', date: '2027-01-04'}; for (const d of a.days) d.items = d.asNeeded = []; }});
   await openToday(page);
