@@ -4,7 +4,7 @@ reason:
 approved_by: Ion Bostanica
 approved_on: 2026-12-31
 approval_digest: sha256:f13704f2e252afe01dd63795363aa50aae0c682cebbb25a617513c4b685a5459
-state: open
+state: closed
 design_manifest: docs/design/2026-12-31-first-release-step6/README.md
 ---
 # Storm: First release step 6, training and day plans
@@ -135,6 +135,13 @@ None.
 
 | Plan | IDs | State |
 |---|---|---|
-| `docs/plans/2026-12-31-001-feat-training-and-day-plans-plan.md` | R48, R49, R50, R51, R52, R75, R83, R160, R161, R162, R163, R164, R165, R166, R167, R168, R169, R170, R171, R172, R173, R174, R175, R176, R177, R178, R179, R180, R181, R182, R184, R185, R186, R187, R188, R189, AD1, AD2, AD3, AD4, D1, D2, D3, D4 | open |
+| `docs/plans/2026-12-31-001-feat-training-and-day-plans-plan.md` | R48, R49, R50, R51, R52, R75, R83, R160, R161, R162, R163, R164, R165, R166, R167, R168, R169, R170, R171, R172, R173, R174, R175, R176, R177, R178, R179, R180, R181, R182, R184, R185, R186, R187, R188, R189, AD1, AD2, AD3, AD4, D1, D2, D3, D4 | shipped |
 
 ## Permanent documents
+
+- Functional spec: [docs/specs/topend.md](../../specs/topend.md)
+- AD1: [docs/adr/0025-planning-is-its-own-module-and-never-reads-care.md](../../adr/0025-planning-is-its-own-module-and-never-reads-care.md)
+- AD2: [docs/adr/0026-a-plan-is-a-saved-request-checked-in-code.md](../../adr/0026-a-plan-is-a-saved-request-checked-in-code.md)
+- AD3: [docs/adr/0027-openai-model-per-feature.md](../../adr/0027-openai-model-per-feature.md)
+- AD4: [docs/adr/0028-a-confirmed-plan-sets-the-day-type.md](../../adr/0028-a-confirmed-plan-sets-the-day-type.md)
+- Designs: [docs/design/2026-12-31-first-release-step6/README.md](../../design/2026-12-31-first-release-step6/README.md)
